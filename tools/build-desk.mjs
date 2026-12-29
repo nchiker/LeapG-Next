@@ -1,0 +1,32 @@
+// The desktop card set (phase 2a): the loader, the kernel and the two test programs -> build/card/ROMS/LEAPG.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('..', import.meta.url));
+const at = (p) => root + p;
+const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit' });
+rmSync(at('build/desk'), { recursive: true, force: true });
+mkdirSync(at('build/desk'), { recursive: true });
+run('node', ['tools/assets.mjs']);
+const asm = (args) => {
+  try { execFileSync('sjasmplus', ['--nologo', '--msg=war', ...args], { cwd: root, stdio: 'inherit' }); } catch { process.exit(1); }
+};
+asm(['--sym=build/desk/desk.sym', 'src/desk.asm']);
+// the loader saves to build/HOME.ROM, which the drawing tests own: keep theirs
+let other = null;
+try { other = readFileSync(at('build/HOME.ROM')); } catch {}
+asm(['-DNBANKS=8', 'src/loader.asm']);
+const home = readFileSync(at('build/HOME.ROM'));
+if (other) writeFileSync(at('build/HOME.ROM'), other);
+writeFileSync(at('build/desk/HOME.ROM'), home);
+const banks = Buffer.concat(['kernel', 'prog0', 'prog1'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))));
+if (banks.length !== 65536) throw new Error('banks: ' + banks.length);
+writeFileSync(at('build/desk/BANKS.BIN'), banks);
+const card = at('build/card/ROMS/LEAPG/');
+mkdirSync(card, { recursive: true });
+writeFileSync(card + 'HOME.ROM', home);
+writeFileSync(card + 'BANKS.BIN', banks);
+writeFileSync(card + 'NAME.TXT', 'LeapG desktop\n');
+writeFileSync(card + 'NEEDS.TXT', '512K SCLD2 DMA SPEED\n');
+writeFileSync(card + 'SPEED.TXT', '8\n');
+console.log('built', card);

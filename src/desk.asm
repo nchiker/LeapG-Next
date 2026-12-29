@@ -1,0 +1,1402 @@
+; The desktop kernel, phase 2a (docs/CONTEXTS.md): resident programs, overlapping windows repainted by visible
+; rectangles. Slots 0-3: this and the drawing layer. 4-5: the program being called. 6: its data. 7: records and stack.
+; Coordinates are logical (x 0-511, y 0-191, a y unit two lines). Rectangles are half open: x0, x1 (words), y0, y1.
+        DEVICE NOSLOT64K
+SELECT  equ $27
+DATA    equ $2F
+
+NPROG   equ 2
+NWIN    equ 2                   ; window n belongs to program n
+MAXD    equ 8
+
+DONE    equ $E046
+FRAMES  equ $E044
+ZCNT    equ $F000               ; open windows
+ZLIST   equ $F001               ; their numbers, front first
+DCNT    equ $F009
+DLIST   equ $F010               ; 8 x (x0, x1, y1, y0)
+EX0     equ $F040
+EX1     equ $F042
+EY0     equ $F044
+EY1     equ $F045
+WX      equ $F046
+WY      equ $F048
+WH      equ $F049
+WW      equ $F04A
+SAVEC   equ $F04C               ; 8 bytes: a clip put by
+WNUM    equ $F054
+NEWX    equ $F056
+NEWY    equ $F058
+OLDX    equ $F05A
+OLDY    equ $F05C
+OLDH    equ $F05D
+OLDW    equ $F05E
+LASTKEY equ $F060
+TICKS   equ $F061               ; frames toward the next second
+TSEEN   equ $F062               ; FRAMES at the last look
+SECS    equ $F063               ; seconds to hand out this time round
+OX1     equ $F064               ; a move: the old box's right and bottom
+OY1     equ $F066
+CUR     equ $F068               ; the record being drawn (the drawing calls use IX and IY)
+WINS    equ $F080               ; NWIN x 16
+WIN_X   equ 0
+WIN_Y   equ 2
+WIN_H   equ 3
+WIN_W   equ 4
+WIN_TTL equ 6
+WIN_LEN equ 8
+WIN_OPEN equ 9
+WIN_N   equ 10
+
+        MACRO REG r, v
+        ld bc,r*256+v
+        call setreg
+        ENDM
+
+        org $0000
+        di
+        ld sp,$FF00
+        jp start
+        ds $38-$,0
+        jp isr
+        ds $40-$,0
+        jp start
+isr:    push af
+        push hl
+        ld hl,(FRAMES)
+        inc hl
+        ld (FRAMES),hl
+        pop hl
+        pop af
+        ei
+        reti
+
+start:  di
+        ld sp,$FF00
+        im 1
+        xor a
+        ld (DONE),a
+        out ($FE),a
+        ld hl,ZCNT              ; kernel variables
+        ld de,ZCNT+1
+        ld bc,$FF
+        ld (hl),a
+        ldir
+        call G_INIT
+        ld hl,windows
+        ld de,WINS
+        ld bc,NWIN*16
+        ldir
+        xor a                   ; each program: its data bank cleared, then init
+.p:     push af
+        call mapprog
+        ld hl,$C000
+        ld de,$C001
+        ld bc,$1FFF
+        ld (hl),0
+        ldir
+        pop af
+        push af
+        call winrec
+        call $8000
+        pop af
+        inc a
+        cp NPROG
+        jr c,.p
+        ld a,1                  ; both windows open, the first in front
+        call k_open
+        xor a
+        call k_open
+        xor a
+        ld (DCNT),a
+        call K_PAINTALL
+        ld a,$A5
+        ld (DONE),a
+        ei
+IDLE:   halt
+        call keys
+        call ticks
+        call flush
+        jr IDLE
+
+setreg: ld a,b
+        out (SELECT),a
+        ld a,c
+        out (DATA),a
+        ret
+
+; ---- programs ----------------------------------------------------------------------------------------------------
+; A = program: its two code banks (added 4 + 2a, 5 + 2a) in slots 4 and 5, its data (8 + a) in slot 6
+mapprog:ld e,a
+        add a,a
+        add a,4
+        ld c,a
+        ld b,$14
+        call setreg
+        inc c
+        ld b,$15
+        call setreg
+        ld a,e
+        add a,4+2*NPROG
+        ld c,a
+        ld b,$16
+        jp setreg
+
+; A = window: IX = its record
+winrec: add a,a
+        add a,a
+        add a,a
+        add a,a
+        add a,WINS&255
+        ld ixl,a
+        ld ixh,WINS/256
+        ret
+
+windows:dw 48
+        db 24, 100              ; y, h
+        dw 288
+        dw title0
+        db title1-title0, 0, 0
+        ds 5,0
+        dw 200
+        db 72, 96
+        dw 272
+        dw title1
+        db title2-title1, 0, 1
+        ds 5,0
+title0: db "Counter"
+title1: db "Second Counter"
+title2:
+
+; ---- the list of windows ------------------------------------------------------------------------------------------
+; A = window: taken out of the list, if it is in it
+zremove:ld c,a
+        ld a,(ZCNT)
+        or a
+        ret z
+        ld b,a
+        ld hl,ZLIST
+        ld d,h
+        ld e,l
+        ld a,c
+.s:     ld c,a
+        ld a,(hl)
+        inc hl
+        cp c
+        jr z,.drop
+        ld (de),a
+        inc de
+        jr .n
+.drop:  push hl
+        ld hl,ZCNT
+        dec (hl)
+        pop hl
+.n:     ld a,c
+        djnz .s
+        ret
+
+; A = window: in front of all
+zfront: push af
+        call zremove
+        ld hl,ZLIST+NWIN-2
+        ld de,ZLIST+NWIN-1
+        ld bc,NWIN-1
+        lddr
+        pop af
+        ld (ZLIST),a
+        ld hl,ZCNT
+        inc (hl)
+        ret
+
+; A = window: open it (or raise it); what changes is damaged
+k_open: push af
+        call dfronttitle        ; the window losing the front
+        pop af
+        push af
+        call winrec
+        ld (ix+WIN_OPEN),1
+        pop af
+        call zfront
+        jp dwindow
+
+k_close:ld a,(ZCNT)
+        or a
+        ret z
+        ld a,(ZLIST)
+        push af
+        call winrec
+        ld (ix+WIN_OPEN),0
+        call dwindow
+        pop af
+        call zremove
+        jp dfronttitle
+
+; damage: the front window's title bar; a whole window with its shadow (IX)
+dfronttitle:
+        ld a,(ZCNT)
+        or a
+        ret z
+        ld a,(ZLIST)
+        call winrec
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        add hl,de
+        ex de,hl
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld a,(ix+WIN_Y)
+        ld b,a
+        add a,12
+        ld c,a
+        jp damage
+dwindow:ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        add hl,de
+        ld de,8
+        add hl,de
+        ex de,hl
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld a,(ix+WIN_Y)
+        ld b,a
+        add a,(ix+WIN_H)
+        add a,4
+        ld c,a
+        jp damage
+
+; a program's call: damage inside its window IX: HL = dx0, DE = dx1, B = dy0, C = dy1
+K_INVWIN:
+        push de
+        ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        add hl,de
+        ex (sp),hl
+        add hl,de
+        ex de,hl
+        pop hl
+        ld a,(ix+WIN_Y)
+        add a,b
+        ld b,a
+        ld a,(ix+WIN_Y)
+        add a,c
+        ld c,a
+        ld a,(ix+WIN_OPEN)
+        or a
+        ret z
+
+; ---- damage -------------------------------------------------------------------------------------------------------
+; HL = x0, DE = x1, B = y0, C = y1. A full list: joined to the first.
+damage: ld a,(DCNT)
+        cp MAXD
+        jr nc,.join
+        inc a
+        ld (DCNT),a
+        dec a
+        call dentry
+        ld (ix+0),l
+        ld (ix+1),h
+        ld (ix+2),e
+        ld (ix+3),d
+        ld (ix+4),c
+        ld (ix+5),b
+        ret
+.join:  ld ix,DLIST
+        push de
+        ld e,(ix+0)
+        ld d,(ix+1)
+        call umin
+        ld (ix+0),l
+        ld (ix+1),h
+        pop hl
+        ld e,(ix+2)
+        ld d,(ix+3)
+        call umax
+        ld (ix+2),l
+        ld (ix+3),h
+        ld a,b
+        cp (ix+5)
+        jr nc,.y1
+        ld (ix+5),a
+.y1:    ld a,c
+        cp (ix+4)
+        ret c
+        ld (ix+4),a
+        ret
+dentry: push hl                 ; A = index: IX = its place
+        push de
+        ld e,a
+        add a,a
+        add a,e
+        add a,a
+        add a,DLIST&255
+        ld ixl,a
+        ld ixh,DLIST/256
+        pop de
+        pop hl
+        ret
+
+flush:  xor a
+.n:     ld hl,DCNT
+        cp (hl)
+        jr nc,.done
+        push af
+        call dentry
+        ld l,(ix+0)
+        ld h,(ix+1)
+        ld e,(ix+2)
+        ld d,(ix+3)
+        ld c,(ix+4)
+        ld b,(ix+5)
+        xor a
+        call paint
+        pop af
+        inc a
+        jr .n
+.done:  xor a
+        ld (DCNT),a
+        ret
+
+umin:   or a                    ; HL = min(HL, DE), unsigned
+        sbc hl,de
+        add hl,de
+        ret c
+        ex de,hl
+        ret
+umax:   or a
+        sbc hl,de
+        add hl,de
+        ret nc
+        ex de,hl
+        ret
+
+; ---- repaint ------------------------------------------------------------------------------------------------------
+; An entry is a rectangle of a window, front first: 3 to a window (body, shadow right, shadow below).
+; paint: HL = x0, DE = x1, B = y0, C = y1, A = the first entry to look at. Draws the rectangle: where the first entry
+; overlaps it, that; then the rest of it, cut into up to four, from the next entry on. Each pixel once.
+paint:  push hl
+        or a
+        sbc hl,de
+        pop hl
+        ret nc
+        ld (WNUM),a
+        ld a,b
+        cp c
+        ret nc
+        push ix
+        push iy
+        push bc                 ; y1, y0
+        push de                 ; x1
+        push hl                 ; x0
+        ld a,(WNUM)
+        push af                 ; the entry
+        ld ix,0
+        add ix,sp               ; +1 entry, +2 x0, +4 x1, +6 y1, +7 y0
+.next:  ld a,(ZCNT)
+        ld b,a
+        add a,a
+        add a,b
+        ld b,a
+        ld a,(ix+1)
+        cp b
+        jr c,.look
+        call rectclip
+        call deskdraw
+        jp .out
+.look:  call entryrect          ; EX0, EX1, EY0, EY1; C = the part
+        ld a,(ix+7)
+        ld hl,EY0
+        cp (hl)
+        jr nc,.y0
+        ld a,(hl)
+.y0:    ld b,a                  ; B = top of the overlap
+        ld a,(ix+6)
+        ld hl,EY1
+        cp (hl)
+        jr c,.y1
+        ld a,(hl)
+.y1:    ld c,a                  ; C = its bottom
+        ld a,b
+        cp c
+        jp nc,.miss
+        ld l,(ix+2)
+        ld h,(ix+3)
+        ld de,(EX0)
+        call umax
+        push hl
+        ld l,(ix+4)
+        ld h,(ix+5)
+        ld de,(EX1)
+        call umin
+        pop de                  ; DE = left, HL = right
+        push hl
+        or a
+        sbc hl,de
+        pop hl
+        jp z,.miss
+        jp c,.miss
+        push bc                 ; y1, y0 of the overlap
+        push hl                 ; right
+        push de                 ; left
+        ld iy,0
+        add iy,sp               ; +0 left, +2 right, +4 y1, +5 y0
+        push ix
+        push iy
+        ld a,(ix+1)
+        call drawentry
+        pop iy
+        pop ix
+        ld l,(ix+2)             ; above
+        ld h,(ix+3)
+        ld e,(ix+4)
+        ld d,(ix+5)
+        ld b,(ix+7)
+        ld c,(iy+5)
+        call .rest
+        ld l,(ix+2)             ; below
+        ld h,(ix+3)
+        ld e,(ix+4)
+        ld d,(ix+5)
+        ld b,(iy+4)
+        ld c,(ix+6)
+        call .rest
+        ld l,(ix+2)             ; left
+        ld h,(ix+3)
+        ld e,(iy+0)
+        ld d,(iy+1)
+        ld b,(iy+5)
+        ld c,(iy+4)
+        call .rest
+        ld l,(iy+2)             ; right
+        ld h,(iy+3)
+        ld e,(ix+4)
+        ld d,(ix+5)
+        ld b,(iy+5)
+        ld c,(iy+4)
+        call .rest
+        pop hl
+        pop hl
+        pop hl
+        jr .out
+.miss:  inc (ix+1)
+        jp .next
+.out:   pop af
+        pop hl
+        pop de
+        pop bc
+        pop iy
+        pop ix
+        ret
+.rest:  ld a,(ix+1)
+        inc a
+        jp paint
+
+; the frame at IX: its rectangle as the clip
+rectclip:
+        ld l,(ix+2)
+        ld h,(ix+3)
+        ld (CX0),hl
+        ld l,(ix+4)
+        ld h,(ix+5)
+        ld (CX1),hl
+        ld l,(ix+7)
+        ld h,0
+        add hl,hl
+        ld (CY0),hl
+        ld l,(ix+6)
+        ld h,0
+        add hl,hl
+        ld (CY1),hl
+        ret
+
+; (ix+1) = the entry: its rectangle into EX0.., and C = its part
+entryrect:
+        ld a,(ix+1)
+        ld b,-1
+.d:     inc b
+        sub 3
+        jr nc,.d
+        add a,3
+        ld c,a                  ; B = place in the list, C = part
+        ld e,b
+        ld d,0
+        ld hl,ZLIST
+        add hl,de
+        ld a,(hl)
+        push ix
+        call winrec
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        ld a,(ix+WIN_Y)
+        ld b,(ix+WIN_H)
+        pop ix
+        ld (EX0),hl
+        add hl,de
+        ld (EX1),hl
+        ld (EY0),a
+        add a,b
+        ld (EY1),a
+        ld a,c
+        or a
+        ret z
+        dec a
+        jr nz,.below
+        ld (EX0),hl             ; right of it: x + w to x + w + 8, from y + 4
+        ld de,8
+        add hl,de
+        ld (EX1),hl
+        ld hl,EY0
+        ld a,(hl)
+        add a,4
+        ld (hl),a
+        inc hl
+        ld a,(hl)
+        add a,4
+        ld (hl),a
+        ret
+.below: ld hl,(EX0)             ; below it: x + 8 to x + w, four units
+        ld de,8
+        add hl,de
+        ld (EX0),hl
+        ld a,(EY1)
+        ld (EY0),a
+        add a,4
+        ld (EY1),a
+        ret
+
+; A = entry, IY = the overlap: draw that much of it
+drawentry:
+        push af
+        ld l,(iy+0)
+        ld h,(iy+1)
+        ld (CX0),hl
+        ld l,(iy+2)
+        ld h,(iy+3)
+        ld (CX1),hl
+        ld l,(iy+5)
+        ld h,0
+        add hl,hl
+        ld (CY0),hl
+        ld l,(iy+4)
+        ld h,0
+        add hl,hl
+        ld (CY1),hl
+        pop af
+        ld b,-1
+.d:     inc b
+        sub 3
+        jr nc,.d
+        add a,3
+        or a
+        ld a,b
+        jr nz,shadow
+        ld e,a                  ; the body of the window at place A
+        ld d,0
+        ld hl,ZLIST
+        add hl,de
+        ld c,(hl)
+        jp drawwin              ; A = place, C = window
+shadow: xor a                   ; black where the clip is
+        call G_SETCOL
+        ld hl,0
+        ld (GA),hl
+        ld (GA+2),hl
+        ld hl,512
+        ld (GA+4),hl
+        ld hl,192
+        ld (GA+6),hl
+        jp G_FILL
+
+        MACRO COL c
+        ld a,c
+        call G_SETCOL
+        ENDM
+; GA = (WX + dx, WY + dy, WW + dw, h)
+        MACRO INWIN ax, ay, aw, ah
+        ld hl,(WX)
+        ld de,ax
+        add hl,de
+        ld (GA),hl
+        ld a,(WY)
+        add a,ay
+        ld l,a
+        ld h,0
+        ld (GA+2),hl
+        ld hl,(WW)
+        ld de,aw
+        add hl,de
+        ld (GA+4),hl
+        ld hl,ah
+        ld (GA+6),hl
+        ENDM
+
+; A = place in the list (0 = front), C = window: chrome and contents, inside the clip
+drawwin:ld (WNUM),a
+        ld a,c
+        push af
+        call winrec
+        ld (CUR),ix
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld (WX),hl
+        ld a,(ix+WIN_Y)
+        ld (WY),a
+        ld a,(ix+WIN_H)
+        ld (WH),a
+        ld l,(ix+WIN_W)
+        ld h,(ix+WIN_W+1)
+        ld (WW),hl
+        COL 15
+        call ga_body
+        call G_FILL
+        COL 0
+        call ga_body
+        call G_FRAME
+        ld a,(WNUM)
+        or a
+        jr nz,.title
+        COL 6                   ; the front window: stripes and a close box
+        INWIN 2, 1, -4, 10
+        call G_FILL
+        COL 5
+        ld a,(WY)
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld de,6
+        add hl,de
+        ld b,4
+.str:   push bc
+        push hl
+        ld (GA+2),hl
+        ld hl,(WX)
+        ld de,8
+        add hl,de
+        ld (GA),hl
+        ld hl,(WW)
+        ld de,-16
+        add hl,de
+        ld (GA+4),hl
+        ld hl,1
+        ld (GA+6),hl
+        call G_FILLN
+        pop hl
+        ld de,4
+        add hl,de
+        pop bc
+        djnz .str
+        COL 15
+        call ga_close
+        call G_FILL
+        COL 0
+        call ga_close
+        call G_FRAME
+.title: ld ix,(CUR)
+        ld l,(ix+WIN_TTL)
+        ld h,(ix+WIN_TTL+1)
+        ld (GA+4),hl
+        ld a,(ix+WIN_LEN)
+        ld (GA+6),a
+        call G_TEXTW            ; HL = its width
+        push hl
+        ex de,hl
+        ld hl,(WW)
+        or a
+        sbc hl,de
+        sra h
+        rr l
+        ld de,(WX)
+        add hl,de               ; HL = the title's x
+        pop de                  ; DE = its width
+        push hl
+        ld a,(WNUM)
+        or a
+        jr nz,.plain
+        push de
+        COL 6
+        pop de
+        pop hl
+        push hl
+        ld bc,-8
+        add hl,bc
+        ld (GA),hl
+        ex de,hl
+        ld bc,16
+        add hl,bc
+        ld (GA+4),hl
+        ld a,(WY)
+        inc a
+        ld l,a
+        ld h,0
+        ld (GA+2),hl
+        ld hl,10
+        ld (GA+6),hl
+        call G_FILL
+        ld a,2
+        jr .pair
+.plain: xor a
+.pair:  call G_SETPAIR
+        pop hl
+        ld (GA),hl
+        ld a,(WY)
+        add a,2
+        ld l,a
+        ld h,0
+        ld (GA+2),hl
+        ld ix,(CUR)
+        ld l,(ix+WIN_TTL)
+        ld h,(ix+WIN_TTL+1)
+        ld (GA+4),hl
+        ld a,(ix+WIN_LEN)
+        ld (GA+6),a
+        call G_TEXT
+        COL 0
+        INWIN 0, 11, 0, 1
+        ld hl,(GA+2)            ; the line under the title: one line
+        add hl,hl
+        ld (GA+2),hl
+        call G_FILLN
+        ; the contents: the program draws, clipped to the inside
+        ld hl,CX0
+        ld de,SAVEC
+        ld bc,8
+        ldir
+        ld hl,(WX)
+        inc hl
+        inc hl
+        ld de,(CX0)
+        call umax
+        ld (CX0),hl
+        ld hl,(WX)
+        ld de,(WW)
+        add hl,de
+        dec hl
+        dec hl
+        ld de,(CX1)
+        call umin
+        ld (CX1),hl
+        ld a,(WY)
+        add a,12
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld de,(CY0)
+        call umax
+        ld (CY0),hl
+        ld a,(WY)
+        ld hl,WH
+        add a,(hl)
+        dec a
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld de,(CY1)
+        call umin
+        ld (CY1),hl
+        ld hl,(CX0)
+        ld de,(CX1)
+        or a
+        sbc hl,de
+        jr nc,.nocontent
+        ld hl,(CY0)
+        ld de,(CY1)
+        or a
+        sbc hl,de
+        jr nc,.nocontent
+        pop af
+        push af
+        call mapprog            ; (window n is program n)
+        pop af
+        push af
+        call winrec
+        call $8003
+.nocontent:
+        ld hl,SAVEC
+        ld de,CX0
+        ld bc,8
+        ldir
+        pop af
+        call winrec             ; the grow box, over the contents
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld (WX),hl
+        ld a,(ix+WIN_Y)
+        ld (WY),a
+        ld a,(ix+WIN_H)
+        ld (WH),a
+        ld l,(ix+WIN_W)
+        ld h,(ix+WIN_W+1)
+        ld (WW),hl
+        COL 15
+        call ga_grow
+        call G_FILL
+        COL 0
+        call ga_grow
+        jp G_FRAME
+
+ga_body:ld hl,(WX)
+        ld (GA),hl
+        ld a,(WY)
+        ld l,a
+        ld h,0
+        ld (GA+2),hl
+        ld hl,(WW)
+        ld (GA+4),hl
+        ld a,(WH)
+        ld l,a
+        ld h,0
+        ld (GA+6),hl
+        ret
+ga_close:
+        ld hl,(WX)
+        ld de,12
+        add hl,de
+        ld (GA),hl
+        ld a,(WY)
+        add a,3
+        ld l,a
+        ld h,0
+        ld (GA+2),hl
+        ld hl,16
+        ld (GA+4),hl
+        ld hl,6
+        ld (GA+6),hl
+        ret
+ga_grow:ld hl,(WX)
+        ld de,(WW)
+        add hl,de
+        ld de,-16
+        add hl,de
+        ld (GA),hl
+        ld a,(WY)
+        ld hl,WH
+        add a,(hl)
+        sub 8
+        ld l,a
+        ld h,0
+        ld (GA+2),hl
+        ld hl,16
+        ld (GA+4),hl
+        ld hl,8
+        ld (GA+6),hl
+        ret
+
+; the desktop where the clip is: the pattern, the menu bar, the strip at the bottom
+deskdraw:
+        ld hl,0
+        ld (GA),hl
+        ld hl,8
+        ld (GA+2),hl
+        ld hl,512
+        ld (GA+4),hl
+        ld hl,176
+        ld (GA+6),hl
+        call G_DESK
+        ld hl,(CY0)
+        ld de,16
+        or a
+        sbc hl,de
+        jr nc,.strip
+        COL 4
+        call .full
+        ld hl,0
+        ld (GA+2),hl
+        ld hl,8
+        ld (GA+6),hl
+        call G_FILL
+        COL 0
+        ld hl,15
+        ld (GA+2),hl
+        ld hl,1
+        ld (GA+6),hl
+        call G_FILLN
+        ld a,3
+        call G_SETPAIR
+        ld hl,16
+        ld (GA),hl
+        ld hl,0
+        ld (GA+2),hl
+        ld hl,menus
+        ld (GA+4),hl
+        ld a,menus_-menus
+        ld (GA+6),a
+        call G_TEXT
+.strip: ld hl,(CY1)
+        ld de,369
+        or a
+        sbc hl,de
+        ret c
+        COL 4
+        call .full
+        ld hl,184
+        ld (GA+2),hl
+        ld hl,8
+        ld (GA+6),hl
+        jp G_FILL
+.full:  ld hl,0
+        ld (GA),hl
+        ld hl,512
+        ld (GA+4),hl
+        ret
+menus:  db "Leap    File    Edit    View"
+menus_:
+
+; Everything, the painter's way: the desk, then each window back to front, whole. (The tests' reference.)
+K_PAINTALL:
+        call G_NOCLIP
+        call deskdraw
+        ld a,(ZCNT)
+.w:     or a
+        ret z
+        dec a
+        push af
+        ld b,a                  ; place
+        add a,a
+        add a,b
+        inc a                   ; its shadows
+        ld c,2
+.s:     push af
+        push bc
+        ld ix,SHFRAME           ; a frame holding just the entry
+        ld (ix+1),a
+        call entryrect
+        call G_NOCLIP
+        ld hl,(EX0)
+        ld (CX0),hl
+        ld hl,(EX1)
+        ld (CX1),hl
+        ld a,(EY0)
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld (CY0),hl
+        ld a,(EY1)
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld (CY1),hl
+        call shadow
+        pop bc
+        pop af
+        inc a
+        dec c
+        jr nz,.s
+        call G_NOCLIP
+        pop af
+        push af
+        ld e,a
+        ld d,0
+        ld hl,ZLIST
+        add hl,de
+        ld c,(hl)
+        call drawwin
+        pop af
+        jr .w
+SHFRAME equ $F0E0
+
+; ---- moving and resizing the front window ----------------------------------------------------------------------------
+; HL = its new x, E = its new y (already inside the desktop): the chip copies it, then what it uncovered is painted
+k_move: push hl
+        push de
+        call flush              ; nothing stale may be copied
+        pop de
+        pop hl
+        ld (NEWX),hl
+        ld a,e
+        ld (NEWY),a
+        ld a,(ZLIST)
+        call winrec
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld (OLDX),hl
+        ld (GA),hl
+        ld a,(ix+WIN_Y)
+        ld (OLDY),a
+        ld l,a
+        ld h,0
+        ld (GA+2),hl
+        ld l,(ix+WIN_W)
+        ld h,(ix+WIN_W+1)
+        ld (OLDW),hl
+        ld (GA+4),hl
+        ld a,(ix+WIN_H)
+        ld (OLDH),a
+        ld l,a
+        ld h,0
+        ld (GA+6),hl
+        ld hl,(NEWX)
+        ld (GA+8),hl
+        ld (ix+WIN_X),l
+        ld (ix+WIN_X+1),h
+        ld a,(NEWY)
+        ld (ix+WIN_Y),a
+        ld l,a
+        ld h,0
+        ld (GA+10),hl
+        call G_NOCLIP
+        call G_COPY
+        ; the old place, with its shadow, less the new body: above, below, left, right
+        ld hl,(OLDX)            ; old: x0 = OLDX, x1 = OLDX + OLDW + 8, y0 = OLDY, y1 = OLDY + OLDH + 4
+        ld de,(OLDW)
+        add hl,de
+        ld de,8
+        add hl,de
+        ld (OX1),hl             ; old x1
+        ld a,(OLDY)
+        ld hl,OLDH
+        add a,(hl)
+        add a,4
+        ld (OY1),a              ; old y1
+        ld a,(NEWY)
+        ld c,a                  ; above: to the new top
+        ld a,(OY1)
+        cp c
+        jr nc,.a
+        ld c,a
+.a:     ld a,(OLDY)
+        ld b,a
+        ld hl,(OLDX)
+        ld de,(OX1)
+        xor a
+        call paint
+        ld a,(NEWY)             ; below: from the new bottom
+        ld hl,OLDH
+        add a,(hl)
+        ld b,a
+        ld a,(OLDY)
+        cp b
+        jr c,.b
+        ld b,a
+.b:     ld a,(OY1)
+        ld c,a
+        ld hl,(OLDX)
+        ld de,(OX1)
+        xor a
+        call paint
+        call .band              ; B, C = the old rows level with the new body
+        ld hl,(NEWX)            ; left of it
+        ld de,(OX1)
+        call umin
+        ex de,hl
+        ld hl,(OLDX)
+        xor a
+        call paint
+        call .band
+        ld hl,(NEWX)            ; right of it
+        ld de,(OLDW)
+        add hl,de
+        ld de,(OLDX)
+        call umax
+        ld de,(OX1)
+        xor a
+        call paint
+        ; the shadow at the new place
+        ld a,(ZLIST)
+        call winrec
+        jp dwindowshadow
+.band:  ld a,(NEWY)
+        ld b,a
+        ld a,(OLDY)
+        cp b
+        jr c,.c
+        ld b,a
+.c:     ld a,(NEWY)
+        ld hl,OLDH
+        add a,(hl)
+        ld c,a
+        ld a,(OY1)
+        cp c
+        ret nc
+        ld c,a
+        ret
+
+; IX = the front window: paint its two shadow strips
+dwindowshadow:
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        add hl,de
+        push hl
+        ld de,8
+        add hl,de
+        ex de,hl
+        pop hl
+        ld a,(ix+WIN_Y)
+        ld b,a
+        add a,(ix+WIN_H)
+        add a,4
+        ld c,a
+        xor a
+        push ix
+        call paint
+        pop ix
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        add hl,de
+        ex de,hl
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld a,(ix+WIN_Y)
+        add a,(ix+WIN_H)
+        ld b,a
+        add a,4
+        ld c,a
+        xor a
+        jp paint
+
+; D = change in x (signed), E = change in y: move the front window, kept on the desktop
+nudge:  ld a,(ZCNT)
+        or a
+        ret z
+        push de
+        ld a,(ZLIST)
+        call winrec
+        pop de
+        ld l,d
+        ld a,d
+        rla
+        sbc a,a
+        ld h,a
+        ld c,(ix+WIN_X)
+        ld b,(ix+WIN_X+1)
+        add hl,bc
+        bit 7,h
+        jr z,.x0
+        ld hl,0
+.x0:    push de
+        push hl
+        ld hl,504               ; 512 - 8 - w
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        or a
+        sbc hl,de
+        ex de,hl
+        pop hl
+        call umin
+        pop de
+        ld a,(ix+WIN_Y)
+        add a,e
+        cp 8
+        jr nc,.y0
+        ld a,8
+.y0:    ld e,a
+        ld a,180                ; 184 - 4 - h
+        sub (ix+WIN_H)
+        cp e
+        jr nc,.y1
+        ld e,a
+.y1:    ld a,(ix+WIN_X)
+        cp l
+        jr nz,.go
+        ld a,(ix+WIN_X+1)
+        cp h
+        jr nz,.go
+        ld a,(ix+WIN_Y)
+        cp e
+        ret z
+.go:    jp k_move
+
+; D = change in width, E = change in height (signed)
+resize: ld a,(ZCNT)
+        or a
+        ret z
+        push de
+        ld a,(ZLIST)
+        call winrec
+        call dwindow            ; the old size
+        ld a,(ZLIST)
+        call winrec
+        pop de
+        ld l,d
+        ld a,d
+        rla
+        sbc a,a
+        ld h,a
+        ld c,(ix+WIN_W)
+        ld b,(ix+WIN_W+1)
+        add hl,bc
+        push de
+        ld de,96
+        call umax
+        push hl
+        ld hl,504
+        ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        or a
+        sbc hl,de
+        ex de,hl
+        pop hl
+        call umin
+        pop de
+        ld (ix+WIN_W),l
+        ld (ix+WIN_W+1),h
+        ld a,(ix+WIN_H)
+        add a,e
+        cp 24
+        jr nc,.h0
+        ld a,24
+.h0:    ld e,a
+        ld a,180
+        sub (ix+WIN_Y)
+        cp e
+        jr nc,.h1
+        ld e,a
+.h1:    ld (ix+WIN_H),e
+        jp dwindow
+
+; ---- keys (2a: the stock ports) ----------------------------------------------------------------------------------
+keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
+        ld hl,LASTKEY
+        ld b,(hl)
+        ld (hl),a
+        or a
+        ret z
+        ld de,$FC00             ; -4, 0
+        cp '5'+128
+        jp z,nudge
+        ld de,$0400
+        cp '8'+128
+        jp z,nudge
+        ld de,$0002
+        cp '6'+128
+        jp z,nudge
+        ld de,$00FE
+        cp '7'+128
+        jp z,nudge
+        ld de,$F800             ; width - 8
+        cp 'o'
+        jp z,resize
+        ld de,$0800
+        cp 'p'
+        jp z,resize
+        ld de,$00FC
+        cp 'q'
+        jp z,resize
+        ld de,$0004
+        cp 'a'
+        jp z,resize
+        cp b                    ; the rest act once a press
+        ret z
+        cp '1'
+        jr nz,.n1
+        xor a
+        jp k_open
+.n1:    cp '2'
+        jr nz,.n2
+        ld a,1
+        jp k_open
+.n2:    cp 'x'
+        jp z,k_close
+        ld c,a
+        ld a,(ZCNT)
+        or a
+        ret z
+        ld a,(ZLIST)
+        push bc
+        call mapprog
+        ld a,(ZLIST)
+        call winrec
+        pop bc
+        ld a,c
+        jp $8006
+
+scan:   ld hl,keytab
+        ld d,0                  ; the key found
+        ld e,0                  ; CAPS
+        ld b,$FE
+.row:   ld a,b
+        in a,($FE)
+        ld c,5
+.bit:   rra
+        jr c,.up
+        push af
+        ld a,(hl)
+        cp 1
+        jr nz,.nc
+        ld e,128
+.nc:    cp 3
+        jr c,.sh                ; a shift key
+        ld d,a
+.sh:    pop af
+.up:    inc hl
+        dec c
+        jr nz,.bit
+        rlc b
+        jr c,.row
+        ld a,d
+        or a
+        ret z
+        or e
+        ret
+keytab: db 1,"zxcv", "asdfg", "qwert", "12345", "09876", "poiuy", 13,"lkjh", " ",2,"mnb"
+
+; ---- the programs' turn ---------------------------------------------------------------------------------------------
+ticks:  ld a,(FRAMES)
+        ld hl,TSEEN
+        ld b,(hl)
+        ld (hl),a
+        sub b
+        ld hl,TICKS
+        add a,(hl)
+        ld c,0
+.s:     cp 60
+        jr c,.r
+        sub 60
+        inc c
+        jr .s
+.r:     ld (hl),a
+        ld a,c
+        ld (SECS),a
+        xor a
+.p:     push af
+        call winrec             ; (window n is program n)
+        ld a,(ix+WIN_OPEN)
+        or a
+        jr z,.n
+        pop af
+        push af
+        call mapprog
+        pop af
+        push af
+        call winrec
+        ld a,(SECS)
+        call $8009
+.n:     pop af
+        inc a
+        cp NPROG
+        jr c,.p
+        ret
+
+        INCLUDE "draw.asm"
+
+; HL = a number: five digits at DE
+K_NUM:  ld bc,-10000
+        call .d
+        ld bc,-1000
+        call .d
+        ld bc,-100
+        call .d
+        ld bc,-10
+        call .d
+        ld bc,-1
+.d:     ld a,'0'-1
+.l:     inc a
+        add hl,bc
+        jr c,.l
+        sbc hl,bc
+        ld (de),a
+        inc de
+        ret
+        ASSERT $ <= $8000
+        ds $8000-$,0
+        SAVEBIN "build/desk/kernel.bin",0,$8000
+
+        INCLUDE "counter.asm"

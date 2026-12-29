@@ -3,6 +3,9 @@
         DEVICE NOSLOT64K
 SELECT  equ $27
 DATA    equ $2F
+        IFNDEF NBANKS
+        DEFINE NBANKS 4         ; command banks to copy (the desktop: 8)
+        ENDIF
 
         MACRO REG r, v
         ld bc,r*256+v
@@ -32,7 +35,7 @@ start:  call present
         ldir
         pop af
         inc a
-        cp 4
+        cp NBANKS
         jr c,.bank
         REG $32,$FF
         REG $14,$FF
@@ -70,7 +73,7 @@ present:xor a
         ld a,$35                ; command banks in the set
         out (SELECT),a
         in a,(DATA)
-        cp 4
+        cp NBANKS
         jr c,.few
         xor a
         ret

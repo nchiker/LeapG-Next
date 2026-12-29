@@ -17,11 +17,11 @@ for (const [f, size] of [['HOME.ROM', 16384], ['BANKS.BIN', 32768]]) {
   if (got !== size) throw new Error(`build/${f} is ${got} bytes, expected ${size}`);
 }
 // The board's card folder. NEEDS.TXT is what makes the menu fit the added parts.
-const card = root + 'build/card/ROMS/LEAPG/';
+const card = root + 'build/card/ROMS/LEAPGT/';
 mkdirSync(card, { recursive: true });
 copyFileSync(root + 'build/HOME.ROM', card + 'HOME.ROM');
 copyFileSync(root + 'build/BANKS.BIN', card + 'BANKS.BIN');
-writeFileSync(card + 'NAME.TXT', 'LeapG desktop\n');
+writeFileSync(card + 'NAME.TXT', 'Leap drawing test\n');
 writeFileSync(card + 'NEEDS.TXT', '512K SCLD2 DMA SPEED\n');
 writeFileSync(card + 'SPEED.TXT', '8\n');
 console.log('built ' + card);

@@ -31,6 +31,9 @@ many pieces it is called; it changes nothing; it works whether or not the progra
 Owner, flags, x (word, even), y, w (word, even), h (in logical units, y a two-line unit), title. The kernel draws the shadow,
 frame, title bar and close box; the program draws the inside. A window stays wholly on the desktop (y 8 to 183).
 
+Windows **resize** (owner, 2026-12-28: yes): a grow box at the bottom right; at least 96 wide and 24 high. A program draws to
+the size its record gives. In 2a, keys `O` / `P` change the width and `Q` / `A` the height.
+
 Calls a program may make: open, close, raise, move, invalidate a rectangle. None repaints at once: they add damage, and the
 loop repaints when the call has returned.
 
@@ -50,8 +53,8 @@ Two programs, each with one window: each counts the keys it has received, which 
 in front, and the seconds it has been open, which shows both run at once. Keys (stock, until phase 2b): `1` / `2` raise (open if closed) a window, the CAPS SHIFT arrows move the front one
 2 pixels or lines (held = repeating), `X` closes it.
 
-- Model: each window painted whole, back to front (the painter's way), against the kernel's picture after every operation;
-  random operations, several seeds. Also: each program's data bank is untouched by the other; slots and `$27` restored.
+- Model: after every operation, the kernel's picture against the same kernel painting everything whole, back to front
+  (`K_PAINTALL`, the painter's way); random operations, several seeds. Also: each program's data bank is untouched by the other; slots and `$27` restored.
 - Planted fault for each new test group.
 - On the board: drag one window across the other. Is it smooth, and does it tear?
 

@@ -4,7 +4,7 @@ import { deflateSync, crc32 } from 'node:zlib';
 const { machineFor } = await import('../vendor/hw-core/core/config.js');
 const at = (p) => new URL('../' + p, import.meta.url);
 const read = (p) => new Uint8Array(readFileSync(at(p)));
-const card = 'build/card/ROMS/LEAPG/';
+const card = 'build/card/ROMS/LEAPGT/';
 const m = machineFor({ rom: 'stock-commands', speed: 8, contention: 'measured', memory: 'plus-512k', video: 'scld2', sound: 'ay-8912', extras: 'none' },
   { home: read(card + 'HOME.ROM'), ex: read('vendor/hw-core/roms/ts2068-1.rom'), commands: read(card + 'BANKS.BIN') });
 for (const ram of [m.added.memory.ram, m.added.video.ram]) for (let i = 0, s = 1; i < ram.length; i++) ram[i] = (s = (s * 75 + 74) % 65537) & 255;
