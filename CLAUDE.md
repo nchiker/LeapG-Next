@@ -15,7 +15,8 @@
 ## Rules
 - Never edit `~/Projects/2068-Hardware-IDE`, `~/Projects/LeapNext` or `~/Projects/LeapG` from here. Copies go in
   `docs/PROVENANCE.md`.
-- Commit or push only when the owner asks.
+- **Commit as the work goes** (owner, 2026-12-28). Push only when the owner asks; there is no remote yet.
+- `docs/HARDWARE_REQUEST.md` (mouse, border colour) is for the owner to hand to a Hardware-IDE session.
 - Tests run headless on the lab's core, copied to `vendor/hw-core` by `tools/pin.mjs` at a fixed commit.
 - The lab is not the board: say what has been seen on the board and what only in the lab.
 - Machine facts: Hardware-IDE `docs/DEVELOPER_GUIDE.md`, `docs/SCLD2_REGISTERS.md`, `docs/LEAPNEXT_CHANGES.md`.
