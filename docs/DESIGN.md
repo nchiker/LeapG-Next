@@ -13,7 +13,7 @@ memory paging and storage.
 **Done means:** from power-up the owner picks LeapG, opens each program from the desktop, moves and closes windows, saves a
 file, finds it in Files and opens it again.
 
-**Not in this version:** network, LeapNext BASIC inside the desktop, resizable windows, printing, a clock (no real-time
+**Not in this version:** network, LeapNext BASIC inside the desktop, printing, a clock (no real-time
 clock is known on the machine).
 
 ## 2. Screen
@@ -129,6 +129,29 @@ before a command is sent.
 - A shared Open / Save dialog that lists the card's files (**sorted by us:** the board lists them unsorted). 8.3 names. The
   registers have no rename. A command advances only while the program polls status; the folder changes at close.
 - **Files** program: list, open by type, copy, delete.
+
+## 7a. Programs written for it (owner, 2026-12-28)
+
+Anyone can write a program for the desktop, in Z80, without the kernel's source. Resizable windows are in (same date).
+
+**The call table (built).** `src/api.inc` is the whole interface: kernel entries at fixed addresses from `$0100`, the
+parameter block, the window record, the memory a program gets and its header. Entries are only added at the end.
+`programs/counter.asm` is built from `api.inc` alone and is the example. The header (four jumps, `LG`, API version, window
+place and size, title) means the kernel knows nothing about a program before reading it. Phase 2b adds the event, menu and
+toolkit calls to the end of the table.
+
+**Loading from the card (to build, after the card read and write step).**
+- One file per program, `NAME.LGP`: the program image as at `$8000`, one or two 8K banks. No relocation: every program runs
+  at `$8000` in its own banks.
+- The Files program opens it: the kernel takes the banks from its pool, reads the file in, clears a data bank, reads the
+  header and calls `init`. A file without `LG`, or with a newer API version, is refused with a message, as is a full machine.
+- **Bank pool:** one bitmap of the added banks and each window's three bank numbers. Count first, then take, so a refusal
+  changes nothing; closing a loaded program gives its banks back. (The rules follow LeapNext's manager, `ln_mgr.inc`; its
+  floor, handles and lifetimes are not needed here.)
+- The fixed two programs and windows of 2a become a table of up to 14; the window records and titles move to make room.
+- A short programmer's guide ships with it.
+- **No protection:** a faulty program can write anywhere but the write-protected kernel slots, and one that loops stops the
+  desktop.
 
 ## 8. Programs
 | Program | From LeapG |

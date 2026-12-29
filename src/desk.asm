@@ -44,6 +44,8 @@ BLO     equ $F070
 BHI     equ $F071
 CUR     equ $F068               ; the record being drawn (the drawing calls use IX and IY)
 WINS    equ $F080               ; NWIN x 16
+TITLES  equ $F0A0               ; NWIN x 32, to $F0DF: the programs' titles
+        ASSERT NWIN <= 2                ; more windows need the records and titles elsewhere
 WIN_X   equ 0
 WIN_Y   equ 2
 WIN_H   equ 3
@@ -76,6 +78,33 @@ isr:    push af
         ei
         reti
 
+        MODULE api
+        INCLUDE "api.inc"
+        ENDMODULE
+        MACRO ENTRY at, to
+        ASSERT $ == at
+        jp to
+        ENDM
+        ds $0100-$,0            ; the call table: see api.inc; add only at the end
+        ENTRY api.G_SETCOL, G_SETCOL
+        ENTRY api.G_FILL, G_FILL
+        ENTRY api.G_FILLN, G_FILLN
+        ENTRY api.G_FRAME, G_FRAME
+        ENTRY api.G_HLINE, G_HLINE
+        ENTRY api.G_SETPAIR, G_SETPAIR
+        ENTRY api.G_TEXT, G_TEXT
+        ENTRY api.G_TEXTC, G_TEXTC
+        ENTRY api.G_TEXTW, G_TEXTW
+        ENTRY api.G_ICON, G_ICON
+        ENTRY api.G_COPY, G_COPY
+        ENTRY api.K_INVWIN, K_INVWIN
+        ENTRY api.K_NUM, K_NUM
+        ENTRY api.K_VERSION, K_VERSION
+
+K_VERSION:
+        ld a,api.API_VER
+        ret
+
 start:  di
         ld sp,$FF00
         im 1
@@ -88,9 +117,10 @@ start:  di
         ld (hl),a
         ldir
         call G_INIT
-        ld hl,windows
-        ld de,WINS
-        ld bc,NWIN*16
+        ld hl,WINS
+        ld de,WINS+1
+        ld bc,NWIN*16-1
+        ld (hl),0
         ldir
         xor a                   ; each program: its data bank cleared, then init
 .p:     push af
@@ -100,6 +130,9 @@ start:  di
         ld bc,$1FFF
         ld (hl),0
         ldir
+        pop af
+        push af
+        call header
         pop af
         push af
         call winrec
@@ -157,21 +190,48 @@ winrec: add a,a
         ld ixh,WINS/256
         ret
 
-windows:dw 48
-        db 24, 100              ; y, h
-        dw 288
-        dw title0
-        db title1-title0, 0, 0
-        ds 5,0
-        dw 200
-        db 72, 96
-        dw 272
-        dw title1
-        db title2-title1, 0, 1
-        ds 5,0
-title0: db "Counter"
-title1: db "Second Counter"
-title2:
+; A = program, mapped: its window record from its header. A program without one gets no title and a small window.
+header: ld c,a
+        call winrec
+        ld (ix+WIN_N),c
+        ld a,c                  ; its title's place: TITLES + 32 * program
+        rrca
+        rrca
+        rrca
+        add a,TITLES&255
+        ld e,a
+        ld d,TITLES/256
+        ld (ix+WIN_TTL),e
+        ld (ix+WIN_TTL+1),d
+        ld (ix+WIN_W),96
+        ld (ix+WIN_Y),8
+        ld (ix+WIN_H),24
+        ld hl,($800C)
+        ld bc,"G"*256+"L"
+        or a
+        sbc hl,bc
+        ret nz
+        ld hl,($800F)
+        ld (ix+WIN_X),l
+        ld (ix+WIN_X+1),h
+        ld hl,($8011)
+        ld (ix+WIN_Y),l
+        ld (ix+WIN_H),h
+        ld hl,($8013)
+        ld (ix+WIN_W),l
+        ld (ix+WIN_W+1),h
+        ld a,($8015)
+        cp 32
+        jr c,.len
+        ld a,31
+.len:   ld (ix+WIN_LEN),a
+        or a
+        ret z
+        ld c,a
+        ld b,0
+        ld hl,$8016
+        ldir
+        ret
 
 ; ---- the list of windows ------------------------------------------------------------------------------------------
 ; A = window: taken out of the list, if it is in it
@@ -1600,4 +1660,3 @@ K_NUM:  ld bc,-10000
         ds $8000-$,0
         SAVEBIN "build/desk/kernel.bin",0,$8000
 
-        INCLUDE "counter.asm"

@@ -1,0 +1,40 @@
+; The kernel's calls, at fixed addresses: all a program needs to build (with no kernel source). Entries are only ever
+; added at the end, so a program built today keeps working when the kernel changes. API_VER rises when entries are added.
+;
+; A call may change every register, IX and IY included, and the alternate AF. Drawing is clipped to what the kernel set.
+; Coordinates: x 0-511, y 0-191 (a y unit is two screen lines).
+;
+; A PROGRAM runs at $8000-$BFFF (16K of its own) with $C000-$DFFF (8K of its own data, zero at start). It begins:
+;       org $8000
+;       jp init         ; once                          IX = its window record
+;       jp draw         ; paint its window's contents   IX = its window record
+;       jp key          ; A = a key, window in front    IX = its window record
+;       jp tick         ; A = seconds since last call (often 0)         IX = its window record
+;       db "LG", API_VER
+;       dw x : db y, h : dw w                           ; its window at first
+;       db length, "Title"                              ; up to 31 characters
+API_VER equ 1
+
+; the window record (read only)
+WIN_X   equ 0                   ; word
+WIN_Y   equ 2
+WIN_H   equ 3
+WIN_W   equ 4                   ; word
+
+; parameters of the drawing calls: words
+GA      equ $E000               ; +0 x, +2 y, +4 w, +6 h, +8 to x, +10 to y; text: +0 x, +2 y, +4 string, +6 count (byte)
+
+G_SETCOL  equ $0100             ; A = colour 0-15 for the fills and lines
+G_FILL    equ $0103             ; GA x, y, w, h
+G_FILLN   equ $0106             ; the same, h in screen lines
+G_FRAME   equ $0109             ; GA x, y, w, h: an outline
+G_HLINE   equ $010C             ; HL = x, DE = y, BC = w
+G_SETPAIR equ $010F             ; A = text colours: 0 black on white, 1 white on grey, 2 blue on pale blue, 3 black on cream
+G_TEXT    equ $0112             ; GA x, y, string, count. HL = x after the last letter
+G_TEXTC   equ $0115             ; as G_TEXT, faster, over an area just filled with the pair's paper
+G_TEXTW   equ $0118             ; GA string, count. HL = width
+G_ICON    equ $011B             ; A = icon 0-4, GA x, y
+G_COPY    equ $011E             ; GA x, y, w, h, to x, to y
+K_INVWIN  equ $0121             ; IX = window record; HL = x0, DE = x1, B = y0, C = y1 inside the window: paint it again
+K_NUM     equ $0124             ; HL = a number: its five digits to DE
+K_VERSION equ $0127             ; A = the kernel's API_VER

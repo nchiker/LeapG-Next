@@ -12,6 +12,9 @@ const asm = (args) => {
   try { execFileSync('sjasmplus', ['--nologo', '--msg=war', ...args], { cwd: root, stdio: 'inherit' }); } catch { process.exit(1); }
 };
 asm(['--sym=build/desk/desk.sym', 'src/desk.asm']);
+// programs see api.inc only
+asm(['-Isrc', '-DOUT="build/desk/prog0.bin"', 'programs/counter.asm']);
+asm(['-Isrc', '-DSECOND', '-DOUT="build/desk/prog1.bin"', 'programs/counter.asm']);
 // the loader saves to build/HOME.ROM, which the drawing tests own: keep theirs
 let other = null;
 try { other = readFileSync(at('build/HOME.ROM')); } catch {}
