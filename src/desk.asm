@@ -1273,7 +1273,7 @@ ga_grow:ld hl,(WX)
         ld (GA+6),hl
         ret
 
-; the desktop where the clip is: the pattern, the menu bar, the strip at the bottom
+; the desktop where the clip is: the pattern, the menu bar, the kernel's line at the bottom when it has one
 deskdraw:
         ld hl,0
         ld (GA),hl
@@ -1281,7 +1281,7 @@ deskdraw:
         ld (GA+2),hl
         ld hl,512
         ld (GA+4),hl
-        ld hl,176
+        ld hl,184               ; to the last line
         ld (GA+6),hl
         call G_DESK
         ld hl,(CY0)
@@ -1317,6 +1317,10 @@ deskdraw:
         or a
         sbc hl,de
         ret c
+        ld hl,(MSG)             ; a line from the kernel, on its own strip
+        ld a,h
+        or l
+        ret z
         COL 4
         call .full
         ld hl,184
@@ -1324,10 +1328,6 @@ deskdraw:
         ld hl,8
         ld (GA+6),hl
         call G_FILL
-        ld hl,(MSG)             ; a line from the kernel
-        ld a,h
-        or l
-        ret z
         ld hl,16
         ld (GA),hl
         ld hl,184

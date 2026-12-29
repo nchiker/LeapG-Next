@@ -37,8 +37,12 @@ no way (building the letter and icon store). Prefer the plain commands the FPGA 
 `build/card/ROMS/LEAPG`, card programs in `build/lgp`). `tools/build.mjs` is the old trial screen and writes the same card
 folder: the last build wins. **Board checks are the owner's** (`docs/HANDOFF.md`).
 
-## Agents
-Haiku runs tests; Sonnet writes models, tests and surveys; no model above Sonnet without the owner's yes. Name it on every call.
+## Agents (owner, 2026-12-29)
+- Work as an orchestrator: subagents build. Haiku runs tests; Sonnet builds and writes models, tests and surveys.
+- **Opus reviews all code.**
+- A problem not solved after two attempts: Opus advises. If Opus cannot resolve it: Fable.
+- Name the model on every call.
+- Where there is a clear opportunity to improve on LeapG or add a feature, add it; say so in the report.
 
 ## Facts that bind the code (learned on the board)
 - The board switches the added hardware on only for a set with **at least one command bank** (`BANKS.BIN`; `gw_on` in

@@ -18,8 +18,8 @@ clock is known on the machine).
 
 ## 2. Screen
 - SCLD 2 mode 5: 512x384, 16 colours, two pixels a byte. Seen on the board (the trial screen).
-- Layout: menu bar lines 0-15; desktop 16-367; lines 368-383 a plain strip (the pointer goes over it
-  too: `$64` bit 3, 2026-12-29).
+- Layout: menu bar lines 0-15; desktop 16-367; to the bottom (2026-12-29; the pointer goes over it,
+  `$64` bit 3). Lines 368-383 show the kernel's one-line messages on a plain strip.
 - **The kernel, toolkit, events and programs keep LeapG's coordinates** (x 0-511, y 0-191, one byte: a y unit is two lines).
   Only the drawing layer doubles y. It adds calls that take real lines for one-line rules, stripes and shadows. The pointer
   sprite alone moves in real lines. Windows move in steps of 2 pixels and 2 lines (x stays even: odd positions take the chip's slow path).
