@@ -190,7 +190,7 @@ newline:ld hl,(NL)
         ld de,MAXL
         or a
         sbc hl,de
-        ret nc
+        jr nc,.full             ; no more are kept, but the count of the width must start again all the same
         ld hl,(NL)
         add hl,hl
         ld de,LINES
@@ -199,10 +199,11 @@ newline:ld hl,(NL)
         ld (hl),e
         inc hl
         ld (hl),d
-        ld (LS),de
         ld hl,(NL)
         inc hl
         ld (NL),hl
+.full:  ld hl,(POS)
+        ld (LS),hl
         ld hl,0
         ld (XW),hl
         ld hl,$FFFF
