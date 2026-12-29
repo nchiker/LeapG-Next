@@ -38,6 +38,10 @@ SECS    equ $F063               ; seconds to hand out this time round
 OX1     equ $F064               ; a move: the old box's right and bottom
 OY1     equ $F066
 TLEFT   equ $F06A               ; the leftmost a title's space starts
+RLO     equ $F06C               ; a resize: the right edges, lesser and greater; the bottoms
+RHI     equ $F06E
+BLO     equ $F070
+BHI     equ $F071
 CUR     equ $F068               ; the record being drawn (the drawing calls use IX and IY)
 WINS    equ $F080               ; NWIN x 16
 WIN_X   equ 0
@@ -1328,9 +1332,11 @@ resize: ld a,(ZCNT)
         push de
         ld a,(ZLIST)
         call winrec
-        call dwindow            ; the old size
-        ld a,(ZLIST)
-        call winrec
+        ld l,(ix+WIN_W)         ; the old size
+        ld h,(ix+WIN_W+1)
+        ld (OLDW),hl
+        ld a,(ix+WIN_H)
+        ld (OLDH),a
         pop de
         ld l,d
         ld a,d
@@ -1367,7 +1373,85 @@ resize: ld a,(ZCNT)
         jr nc,.h1
         ld e,a
 .h1:    ld (ix+WIN_H),e
-        jp dwindow
+; only what a change of size can show differently is damaged, so the contents that stay are not painted again (programs
+; draw from the top left and do not reflow; one that did would need dwindow here)
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld (OLDX),hl
+        ld a,(ix+WIN_Y)
+        ld (OLDY),a
+        ld de,(OLDW)
+        add hl,de               ; the old right edge
+        push hl
+        ld hl,(OLDX)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        add hl,de
+        ex de,hl                ; DE = the new one
+        pop hl
+        push hl
+        call umin
+        ld (RLO),hl
+        pop hl
+        call umax
+        ld (RHI),hl
+        ld a,(ix+WIN_Y)
+        ld hl,OLDH
+        add a,(hl)
+        ld b,a                  ; the old bottom
+        ld a,(ix+WIN_Y)
+        add a,(ix+WIN_H)        ; the new one
+        cp b
+        jr c,.b1
+        ld c,a
+        ld a,b
+        ld b,c
+.b1:    ld (BLO),a              ; A the lower number, B the higher
+        ld a,b
+        ld (BHI),a
+        ld hl,(RLO)
+        ld de,(RHI)
+        or a
+        sbc hl,de
+        jr z,.tall
+        ; wider or narrower: the title (it is centred), and the right edge with its corner and shadow
+        ld a,(OLDY)
+        ld b,a
+        add a,12
+        ld c,a
+        ld hl,(RLO)
+        ld de,-16
+        add hl,de
+        ex de,hl
+        ld hl,(OLDX)
+        call damage
+        ld a,(OLDY)
+        ld b,a
+        ld a,(BHI)
+        add a,4
+        ld c,a
+        ld hl,(RHI)
+        ld de,8
+        add hl,de
+        ex de,hl
+        ld hl,(RLO)
+        push de
+        ld de,-16
+        add hl,de
+        pop de
+        jp damage
+.tall:  ld a,(BLO)              ; taller or shorter: the bottom edge with its corner and shadow
+        sub 8
+        ld b,a
+        ld a,(BHI)
+        add a,4
+        ld c,a
+        ld hl,(RHI)
+        ld de,8
+        add hl,de
+        ex de,hl
+        ld hl,(OLDX)
+        jp damage
 
 ; ---- keys (2a: the stock ports) ----------------------------------------------------------------------------------
 keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
