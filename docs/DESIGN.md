@@ -88,6 +88,9 @@ before a command is sent.
   menu too large to save is repainted instead.
 - **Every drawing call sets parameters 12-15.** Left-over values from a keyed copy clip the next line command (seen in the
   lab: 9 dots of 195).
+- **Chip windows 2-7 stay closed outside a fill.** While one is open, window 0 skips its cells both as a copy's destination
+  and as its source, and the letter store's positions lie under the screen's, so letters would go missing (read in
+  `core/scld2.js` `copyBox`; not run). Their scroll and clear do what the copy and box commands do.
 - The chip's flood fill ignores our clip: Paint puts chip windows around the canvas as walls during a fill. The chip draws
   circles only; ovals, rounded rectangles and patterns are drawn in software.
 - The palette set and the atlas of black and white glyphs are loaded at start.
