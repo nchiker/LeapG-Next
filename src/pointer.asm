@@ -1,4 +1,5 @@
-; The pointer (docs/POINTER.md): arrow keys from the new-keys registers move it, Alt or F1 is its button. The interrupt
+; The pointer (docs/POINTER.md): the mouse or the arrow keys (new-keys registers) move it; the left mouse button, Alt or F1
+; is its button. The interrupt
 ; moves it and is the only writer of the sprite registers: everything else writes the records' shadow (SPR).
 PX      equ $E730               ; word, pixels
 PY      equ $E732               ; word, screen lines
@@ -14,6 +15,11 @@ GRABX   equ $E73E               ; words: what the pointer holds, from the window
 GRABY   equ $E740
 MOUSEX  equ $E742               ; a click inside a window, from its corner (pixels, units)
 MOUSEY  equ $E744
+MHAVE   equ $E746               ; a mouse was there at the last interrupt
+MLASTX  equ $E747               ; its counters then
+MLASTY  equ $E748
+MBTN    equ $E749               ; not 0: its left button is down
+MOUSEB  equ $FADF               ; the mouse ports: buttons (0 = held, bit 1 left), x, y (grows upwards); all $FF: no mouse
 SPR     equ $E750               ; 18 records of 8: the pointer's two, then the programs' sixteen
 SPRN    equ 18
 PSHAPE  equ 32                  ; its shapes: video bank 49
@@ -31,6 +37,9 @@ ptrinit:call vopen
         and 8                   ; the new keys
         ret z
         ld (HASKEYS),a
+        xor a
+        ld (MHAVE),a
+        ld (MBTN),a
         REG $24,1               ; they press no stock key
         ld hl,256
         ld (PX),hl
@@ -69,6 +78,7 @@ ptrisr: push bc
         ld a,(HASKEYS)
         or a
         jp z,.spr
+        call mouse
         ld a,$20
         call creg
         ld c,a                  ; arrows in 0-3, F1 in 4
@@ -84,6 +94,8 @@ ptrisr: push bc
         ld a,c
         and $10
         or b
+        ld hl,MBTN
+        or (hl)
         ld hl,BTN
         jr z,.up
         ld a,(hl)
@@ -172,6 +184,77 @@ ptrisr: push bc
         pop ix
         pop de
         pop bc
+        ret
+
+; from the interrupt: the pointer moves by what the mouse's counters have changed; MBTN. A mouse that has just appeared
+; only gives its place, so the pointer does not jump.
+mouse:  ld bc,MOUSEB
+        in a,(c)
+        cpl
+        and 2
+        ld (MBTN),a
+        ld b,$FB
+        in d,(c)                ; x
+        ld b,$FF
+        in e,(c)                ; y: never $FF with a mouse
+        ld a,e
+        inc a
+        jr nz,.has
+        xor a
+        ld (MHAVE),a
+        ld (MBTN),a
+        ret
+.has:   ld hl,(MLASTX)          ; L = x, H = y as they were
+        ld a,d
+        ld (MLASTX),a
+        ld a,e
+        ld (MLASTY),a
+        ld a,(MHAVE)
+        or a
+        ld a,1
+        ld (MHAVE),a
+        ret z
+        ld a,d
+        sub l
+        ld d,a                  ; D = counts to the right
+        ld a,h
+        sub e
+        ld e,a                  ; E = counts down the screen
+        or d
+        ret z
+        push de
+        ld a,d
+        ld hl,(PX)
+        ld bc,511
+        call mstep
+        ld (PX),hl
+        pop de
+        ld a,e
+        ld hl,(PY)
+        ld bc,367               ; sprites are not shown below
+        call mstep
+        ld (PY),hl
+        jp ptrspr
+
+; HL = a place, A = a change in counts (signed), BC = the last place: HL = the new place, 0 to BC
+mstep:  ld e,a
+        add a,a
+        sbc a,a
+        ld d,a
+        ex de,hl
+        add hl,hl               ; two pixels, or screen lines, a count
+        add hl,de
+        bit 7,h
+        jr z,.p
+        ld hl,0
+        ret
+.p:     push hl
+        or a
+        sbc hl,bc
+        pop hl
+        ret c
+        ld h,b
+        ld l,c
         ret
 
 ; a program's call: HL = x, B = y (units) of the last click inside its window

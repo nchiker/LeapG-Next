@@ -1,6 +1,6 @@
 // The pointer: the 'To test' section of docs/POINTER.md, written from the contract.
 //   node tools/build-desk.mjs && node tests/pointer.mjs
-// Environment: ONLY=speed,button,targets,limits,clicks,list,sprites,random; SEED (one seed of the random part; default 1-4);
+// Environment: ONLY=speed,mouse,button,targets,limits,clicks,list,sprites,random; SEED (one seed of the random part; default 1-4);
 // OPS (random strokes a seed, default 120). PLANT=1: a fault is put into what each section looks at; every section must fail.
 // ALL=1 prints every failure. The pointer is put where a check wants it by writing its position; the arrows themselves are checked in 'speed'.
 import { boot, diskOf, assemble, read, ok, eq, sections, runSections, rng, current, PLANT, ARROW, PX, PY, DRAG, MENU, PROGS } from './harness.mjs';
@@ -132,6 +132,42 @@ sections.speed = () => {
   eq([d.wins(), d.word(0, 0)], [before, keys], 'arrows move no window and press no key');
   d.press(['^', '8'], 3);
   eq(d.geom(d.order()[0]).x, before[0].x + 12, 'CAPS SHIFT + 8 still moves the front window');
+};
+
+// ---- the mouse ----------------------------------------------------------------------------------------------------
+sections.mouse = () => {
+  const d = boot(), mouse = d.m.added.mouse;
+  // one frame with a movement, and two more for the pointer to follow
+  const move = (dx, dy) => { mouse.move(dx, dy); d.run(3); return d.ptr(); };
+  d.warp(100, 100); d.run(2);
+  eq(d.ptr(), [100, 100], 'no mouse: the pointer stays');
+  mouse.plug(); d.run(3);
+  eq(d.ptr(), [100, 100], 'a mouse plugged in: no jump');
+  eq(move(1, 0), [PLANT ? 103 : 102, 100], 'right');
+  eq(move(-3, 0), [96, 100], 'left');
+  eq(move(0, 5), [96, 110], 'down');
+  eq(move(0, -7), [96, 96], 'up');
+  eq(move(99, -48), [294, 0], 'fast, and the top edge');
+  eq(move(99, 0), [492, 0], 'the counter past 255');
+  eq(move(99, 0), [511, 0], 'the right edge');
+  eq(move(-1, 99), [509, 198], 'back from the edge at once');
+  eq(move(0, 99), [509, 367], 'the bottom edge');
+  for (let i = 0; i < 4; i++) move(-99, -99);
+  eq(d.ptr(), [0, 0], 'the top left corner, the counters wrapping');
+  // the left button drags the front window; the right one does nothing
+  const n = d.order()[0], r = d.geom(n), at = [r.x + 60, 2 * r.y + 4];
+  d.warp(...at); mouse.buttons(false, true); d.turn(); move(10, 10); mouse.buttons(false, false); d.turn(); d.settle();
+  eq(d.geom(n), r, 'the right button is no button');
+  d.warp(...at); mouse.buttons(true, false); d.turn(); d.turn(); move(10, 8); d.turn(); mouse.buttons(false, false); d.turn(); d.settle();
+  eq([d.geom(n).x, d.geom(n).y], [r.x + 20, r.y + 8], 'dragged with the mouse');
+  eq(d.peek(DRAG), 0, 'let go');
+  d.paintOk('dragged with the mouse');
+  // unplugged with the button down: it is let go; plugged in again elsewhere in its counting: no jump
+  mouse.buttons(true, false); d.turn(); mouse.unplug(); d.turn(); d.settle();
+  eq(d.peek(DRAG), 0, 'unplugged: the button is let go');
+  const was = d.ptr();
+  mouse.plug(); d.run(3);
+  eq(d.ptr(), was, 'plugged in again: no jump');
 };
 
 // ---- the button: Alt, either side, or F1 --------------------------------------------------------------------------

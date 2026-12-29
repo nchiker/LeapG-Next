@@ -13,6 +13,10 @@ Built this night, **tested in the lab only, nothing seen on the board:**
 - menus (Leap, File, Edit, View);
 - `CALC.LGP`, `PUZZLE.LGP`, `NOTEPAD.LGP`; the keyboard now gives SYMBOL SHIFT signs, punctuation and Delete.
 
+**Mouse (2026-12-29):** the desktop reads it (`docs/POINTER.md`); lab only, all suites passed. The Tang's flash and the
+full-size Pico already have mouse support (the owner's mouse demo passed). Also check: the pointer's speed, click and drag
+with the mouse.
+
 ## Board check (the owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
     cd ~/Projects/2068-Hardware-IDE
