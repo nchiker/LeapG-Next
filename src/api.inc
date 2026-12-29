@@ -13,7 +13,9 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 3
+API_VER equ 4
+
+; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
 ; the window record (read only)
 WIN_X   equ 0                   ; word
@@ -47,3 +49,7 @@ G_SHAPE   equ $0133             ; A = shape 0-31, HL = 256 bytes: 16 x 16, a byt
 K_SPRITE  equ $0136             ; IX = window record, A = sprite 0-15, HL = x, B = y inside the window, C = shape,
                                 ; D = 1 show, 0 hide. Shown only while the window is in front and the sprite is wholly
                                 ; inside it; the kernel hides all when windows change, so place them every tick.
+; version 4: the card's files, and opening programs from them
+K_DIR     equ $0139             ; HL = first entry, DE = a 256-byte buffer: up to 16 entries of 16 bytes (12 name, zero
+                                ; filled, 4 size). A = how many (under 16 = the end), carry = no card. Waits for the card.
+K_RUN     equ $013C             ; HL = a name, to its dot or zero: NAME.LGP is opened when your routine has returned

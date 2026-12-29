@@ -7,7 +7,7 @@ const sym = new Map(readFileSync(at('build/desk/desk.sym'), 'utf8').split('\n').
 const m = machineFor({ rom: 'stock-commands', speed: 8, contention: 'measured', memory: 'plus-512k', video: 'scld2', sound: 'ay-8912', extras: 'none' },
   { home: read('build/desk/HOME.ROM'), ex: read('vendor/hw-core/roms/ts2068-1.rom'), commands: read('build/desk/BANKS.BIN') });
 for (const ram of [m.added.memory.ram, m.added.video.ram]) for (let i = 0, s = 1; i < ram.length; i++) ram[i] = (s = (s * 75 + 74) % 65537) & 255;
-const R = m.memory.ram, ZCNT = 0xF000, ZLIST = 0xF001, WINS = 0xF080;
+const R = m.memory.ram, ZCNT = 0xF000, ZLIST = 0xE1E0, WINS = 0xE100;
 const run = (n) => { for (let i = 0; i < n; i++) m.runFrame(); };
 R[0xE046] = 0;
 for (let i = 0; i < 600 && R[0xE046] !== 0xA5; i++) m.runFrame();
@@ -17,7 +17,7 @@ const ROWS = ['^zxcv', 'asdfg', 'qwert', '12345', '09876', 'poiuy', '\nlkjh', ' 
 const key = (ch, down) => { const r = ROWS.findIndex((s) => s.includes(ch)), b = ROWS[r].indexOf(ch); if (down) m.keyboard.matrix[r] &= ~(1 << b) & 0xFF; else m.keyboard.matrix[r] |= 1 << b; };
 const press = (keys, n = 6) => { for (const k of keys) key(k, true); run(n); for (const k of keys) key(k, false); run(20); };
 const open = (w) => R[WINS + 16 * w + 9];
-const keysOf = (w) => { const at = (8 + w) * 8192; return m.added.memory.ram[at] | (m.added.memory.ram[at + 1] << 8); };
+const keysOf = (w) => { const at = (10 + w) * 8192; return m.added.memory.ram[at] | (m.added.memory.ram[at + 1] << 8); };
 const state = () => m.cpu.state;
 const inIdle = () => { let n = 0; for (let i = 0; i < 20; i++) { m.runFrame(); const s = state(); if (s.pc >= sym.get('IDLE') && s.pc <= sym.get('IDLE') + 16) n++; } return n > 10; };
 

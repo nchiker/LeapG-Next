@@ -20,20 +20,30 @@ asm(['-Isrc', '-DSECOND', '-DOUT="build/desk/prog1.bin"', 'programs/counter.asm'
 // the loader saves to build/HOME.ROM, which the drawing tests own: keep theirs
 let other = null;
 try { other = readFileSync(at('build/HOME.ROM')); } catch {}
-asm(['-DNBANKS=8', 'src/loader.asm']);
+asm(['-DNBANKS=10', 'src/loader.asm']);
 const home = readFileSync(at('build/HOME.ROM'));
 run('node', ['tools/gen-showpiece.mjs']);
 asm(['-Isrc', '-DOUT="build/desk/show.bin"', 'programs/showpiece.asm']);
 if (other) writeFileSync(at('build/HOME.ROM'), other);
 writeFileSync(at('build/desk/HOME.ROM'), home);
-const banks = Buffer.concat(['kernel', 'prog0', 'prog1'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))));
-if (banks.length !== 65536) throw new Error('banks: ' + banks.length);
+asm(['-Isrc', '-DOUT="build/desk/files.bin"', 'programs/files.asm']);
+// programs for the card's c: (docs/LOADING.md): build/lgp/*.LGP, cut after their last byte used
+mkdirSync(at('build/lgp'), { recursive: true });
+for (const [name, flags] of [['COUNTER', []], ['COUNTER2', ['-DSECOND']]]) {
+  asm(['-Isrc', ...flags, `-DOUT="build/lgp/${name}.LGP"`, 'programs/counter.asm']);
+  const image = readFileSync(at(`build/lgp/${name}.LGP`));
+  let end = image.length;
+  while (end > 22 && !image[end - 1]) end--;
+  writeFileSync(at(`build/lgp/${name}.LGP`), image.subarray(0, end));
+}
+const banks = Buffer.concat(['kernel', 'prog0', 'prog1', 'files'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))));
+if (banks.length !== 81920) throw new Error('banks: ' + banks.length);
 writeFileSync(at('build/desk/BANKS.BIN'), banks);
 const card = at('build/card/ROMS/LEAPG/');
 mkdirSync(card, { recursive: true });
 writeFileSync(card + 'HOME.ROM', home);
 // the card's second window is the showpiece; build/desk keeps two counters, which the window tests compare
-const set = Buffer.concat(['kernel', 'prog0', process.env.PROG ? 'prog1' : 'show'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))));
+const set = Buffer.concat(['kernel', 'prog0', process.env.PROG ? 'prog1' : 'show', 'files'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))));
 writeFileSync(at('build/desk/CARD.BIN'), set);
 writeFileSync(card + 'BANKS.BIN', set);
 writeFileSync(card + 'NAME.TXT', 'LeapG desktop\n');

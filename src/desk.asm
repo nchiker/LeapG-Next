@@ -5,14 +5,16 @@
 SELECT  equ $27
 DATA    equ $2F
 
-NPROG   equ 2
-NWIN    equ 2                   ; window n belongs to program n
+NPROG   equ 3                   ; built in; window n belongs to program n, and NPROG up are loaded from the card
+NWIN    equ 14
+FILESW  equ 2                   ; the built-in "Open a program"
+NBANK   equ 64                  ; added banks in 512K
+POOL    equ 4+3*NPROG           ; the first that a loaded program may take
 MAXD    equ 8
 
 DONE    equ $E046
 FRAMES  equ $E044
 ZCNT    equ $F000               ; open windows
-ZLIST   equ $F001               ; their numbers, front first
 DCNT    equ $F009
 DLIST   equ $F010               ; 8 x (x0, x1, y1, y0)
 EX0     equ $F040
@@ -51,16 +53,25 @@ THEME   equ $F077
 BUFP    equ $F078
 LEFT    equ $F07A
 GOT     equ $F07C
-CFG     equ $F0E8               ; the settings file, to $F0FF
 ISRC    equ $E060               ; a picture being copied
 ISTRIDE equ $E062
 ILEFT   equ $E064
 ICOUNT  equ $E066
 ILINE   equ $E068
 CUR     equ $F068               ; the record being drawn (the drawing calls use IX and IY)
-WINS    equ $F080               ; NWIN x 16
-TITLES  equ $F0A0               ; NWIN x 32, to $F0DF: the programs' titles
-        ASSERT NWIN <= 2                ; more windows need the records and titles elsewhere
+WINS    equ $E100               ; NWIN x 16
+ZLIST   equ $E1E0               ; the open windows' numbers, front first
+PROGS   equ $E200               ; NWIN x 16: code bank, code bank, data bank, the name (8, zero filled)
+BMAP    equ $E2E0               ; a byte an added bank: 0 = free
+TITLES  equ $E320               ; NWIN x 32, to $E4DF: the programs' titles
+PEND    equ $E700               ; a program asked for by K_RUN
+PNAME   equ $E701               ; its name, 8 bytes, zero filled
+FNAME   equ $E709               ; "NAME.LGP",0
+MSG     equ $E716               ; the line at the bottom: its address, 0 = none
+MSGLEN  equ $E718
+LBANKS  equ $E719               ; three banks being taken
+CFG     equ $EE00               ; the settings file, to $EEFF
+        ASSERT (WINS&255) == 0 && NWIN*16 <= ZLIST-WINS && NWIN <= PROGS-ZLIST && NWIN*16 <= BMAP-PROGS && NBANK <= TITLES-BMAP && NWIN*32 <= $1E0
 WIN_X   equ 0
 WIN_Y   equ 2
 WIN_H   equ 3
@@ -147,6 +158,8 @@ isr:    push af
         ENTRY api.G_IMAGE, G_IMAGE
         ENTRY api.G_SHAPE, G_SHAPE
         ENTRY api.K_SPRITE, K_SPRITE
+        ENTRY api.K_DIR, K_DIR
+        ENTRY api.K_RUN, K_RUN
 
 K_VERSION:
         ld a,api.API_VER
@@ -163,30 +176,46 @@ start:  di
         ld bc,$FF
         ld (hl),a
         ldir
+        ld hl,WINS              ; and those in the other pages of slot 7
+        ld de,WINS+1
+        ld bc,$3FF
+        ld (hl),a
+        ldir
+        ld hl,PEND
+        ld de,PEND+1
+        ld bc,$FF
+        ld (hl),a
+        ldir
+        ld hl,BMAP              ; the kernel's and the built-in programs' banks are taken
+        ld b,POOL
+.bm:    ld (hl),1
+        inc hl
+        djnz .bm
+        ld ix,PROGS
+        ld de,16
+        ld c,4                  ; code banks
+        ld b,NPROG
+.pt:    ld (ix+0),c
+        inc c
+        ld (ix+1),c
+        inc c
+        ld a,4+2*NPROG+NPROG
+        sub b
+        ld (ix+2),a
+        add ix,de
+        djnz .pt
         call G_INIT
         REG $62,1               ; sprites' see-through colour
         call sprites_off
-        ld hl,WINS
-        ld de,WINS+1
-        ld bc,NWIN*16-1
-        ld (hl),0
-        ldir
         xor a                   ; each program: its data bank cleared, then init
 .p:     push af
         call mapprog
-        ld hl,$C000
-        ld de,$C001
-        ld bc,$1FFF
-        ld (hl),0
-        ldir
         pop af
         push af
         call header
         pop af
         push af
-        call winrec
-        ld hl,$8000
-        call callprog
+        call startprog
         pop af
         inc a
         cp NPROG
@@ -205,6 +234,7 @@ start:  di
         ld (DONE),a
 IDLE:   halt
         call keys
+        call pending
         call ticks
         call flush
         jr IDLE
@@ -216,22 +246,29 @@ setreg: ld a,b
         ret
 
 ; ---- programs ----------------------------------------------------------------------------------------------------
-; A = program: its two code banks (added 4 + 2a, 5 + 2a) in slots 4 and 5, its data (8 + a) in slot 6
+; A = program: its two code banks in slots 4 and 5, its data in slot 6
 mapprog:ld (PWHO),a
-        ld e,a
-        add a,a
-        add a,4
-        ld c,a
+        call progrec
+        ld c,(hl)
+        inc hl
         ld b,$14
         call setreg
-        inc c
+        ld c,(hl)
+        inc hl
         ld b,$15
         call setreg
-        ld a,e
-        add a,4+2*NPROG
-        ld c,a
+        ld c,(hl)
         ld b,$16
         jp setreg
+; A = program: HL = its entry in the program table
+progrec:add a,a
+        add a,a
+        add a,a
+        add a,a
+        add a,PROGS&255
+        ld l,a
+        ld h,PROGS/256
+        ret
 
 ; Every call into a program goes through here: HL = the entry; A and IX pass through
 callprog:
@@ -284,8 +321,13 @@ recover:ld sp,$FF00
         ld bc,192               ; y0 = 0, y1 = 192
         call damage
         pop af
-        call startprog
-        call scan               ; the keys still held are not presses
+        cp NPROG
+        jr c,.built
+        call unload             ; a loaded one is put out
+        call dirty
+        jr .on
+.built: call startprog
+.on:    call scan               ; the keys still held are not presses
         ld (LASTKEY),a
         jp IDLE
 
@@ -303,13 +345,20 @@ winrec: add a,a
 header: ld c,a
         call winrec
         ld (ix+WIN_N),c
-        ld a,c                  ; its title's place: TITLES + 32 * program
-        rrca
-        rrca
-        rrca
-        add a,TITLES&255
-        ld e,a
-        ld d,TITLES/256
+        ld l,c                  ; its title's place: TITLES + 32 * program
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,TITLES
+        add hl,de
+        ex de,hl
+        ld (ix+WIN_LEN),0
+        ld (ix+WIN_X),48
+        ld (ix+WIN_X+1),0
+        ld (ix+WIN_W+1),0
         ld (ix+WIN_TTL),e
         ld (ix+WIN_TTL+1),d
         ld (ix+WIN_W),96
@@ -395,7 +444,13 @@ k_open: call sprites_off
         call dirty
         jp dwindow
 
-k_close:ld a,(ZCNT)
+k_close:call .hide
+        ret z
+        cp NPROG                ; a loaded program goes with its window
+        ret c
+        jp unload
+; the front window out of the list: A = its number; Z = there was none
+.hide:  ld a,(ZCNT)
         or a
         ret z
         call sprites_off
@@ -405,9 +460,14 @@ k_close:ld a,(ZCNT)
         ld (ix+WIN_OPEN),0
         call dwindow
         pop af
+        push af
         call zremove
         call dirty
-        jp dfronttitle
+        call dfronttitle
+        ld d,0
+        inc d                   ; not Z, whatever A is
+        pop af
+        ret
 
 ; damage: what only the front window shows, its title bar and grow corner; a whole window with its shadow (IX)
 dfronttitle:
@@ -1232,7 +1292,22 @@ deskdraw:
         ld (GA+2),hl
         ld hl,8
         ld (GA+6),hl
-        jp G_FILL
+        call G_FILL
+        ld hl,(MSG)             ; a line from the kernel
+        ld a,h
+        or l
+        ret z
+        ld hl,16
+        ld (GA),hl
+        ld hl,184
+        ld (GA+2),hl
+        ld a,3
+        call G_SETPAIR
+        ld hl,(MSG)
+        ld (GA+4),hl
+        ld a,(MSGLEN)
+        ld (GA+6),a
+        jp G_TEXT
 .full:  ld hl,0
         ld (GA),hl
         ld hl,512
@@ -1638,6 +1713,8 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         ld (hl),a
         or a
         ret z
+        cp b
+        call nz,msgclear
         ld de,$FC00             ; -4, 0
         cp '5'+128
         jp z,nudge
@@ -1676,8 +1753,12 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         jp k_open
 .n2:    cp 'x'
         jp z,k_close
+        cp '3'
+        jr z,openfiles
+        cp 'o'+128              ; CAPS SHIFT + O: open a program
+        jr z,openfiles
         ld c,a
-        ld a,(ZCNT)
+tokey:  ld a,(ZCNT)
         or a
         ret z
         ld a,(ZLIST)
@@ -1689,6 +1770,13 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         ld a,c
         ld hl,$8006
         jp callprog
+
+; the window "Open a program", and a key that says it was asked for
+openfiles:
+        ld a,FILESW
+        call k_open
+        ld c,1
+        jr tokey
 
 scan:   ld hl,keytab
         ld d,0                  ; the key found
@@ -1762,6 +1850,7 @@ ticks:  ld a,(FRAMES)
         INCLUDE "draw.asm"
         INCLUDE "card.asm"
         INCLUDE "settings.asm"
+        INCLUDE "load.asm"
         INCLUDE "sprites.asm"
 
 ; HL = a number: five digits at DE

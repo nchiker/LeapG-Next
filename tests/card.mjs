@@ -20,7 +20,7 @@ function boot(host) {
   ok(R[0xE046] === 0xA5, 'boot');
   const key = (ch, down) => { const r = ROWS.findIndex((s) => s.includes(ch)), b = ROWS[r].indexOf(ch); if (down) m.keyboard.matrix[r] &= ~(1 << b) & 0xFF; else m.keyboard.matrix[r] |= 1 << b; };
   const press = (keys, n = 6) => { for (const k of keys) key(k, true); run(n); for (const k of keys) key(k, false); run(20); };
-  const layout = () => JSON.stringify([R[0xF000], [...R.slice(0xF001, 0xF001 + R[0xF000])], [0, 1].map((w) => [...R.slice(0xF080 + 16 * w, 0xF086 + 16 * w)]), R[0xF077]]);
+  const layout = () => JSON.stringify([R[0xF000], [...R.slice(0xE1E0, 0xE1E0 + R[0xF000])], [0, 1].map((w) => [...R.slice(0xE100 + 16 * w, 0xE106 + 16 * w)]), R[0xF077]]);
   // call a kernel routine from the idle loop: registers in, run until it returns
   const call = (name, regs) => {
     const s = m.cpu.state, IDLE = sym.get('IDLE');
@@ -45,7 +45,7 @@ d.run(30);
 ok(!disk.get('LEAPG.CFG'), 'saved at once, not after a pause');
 d.run(300);
 const cfg = disk.get('LEAPG.CFG');
-ok(cfg && cfg.length === 19 && String.fromCharCode(cfg[0], cfg[1]) === 'LG', 'LEAPG.CFG after the changes: ' + cfg);
+ok(cfg && cfg.length === 48 && String.fromCharCode(cfg[0], cfg[1]) === 'LG', 'LEAPG.CFG after the changes: ' + cfg);
 const left = d.layout();
 ok(left !== first, 'nothing changed');
 let e = boot(disk);
@@ -55,16 +55,16 @@ ok(e.layout() === left, 'not as it was left: ' + e.layout() + ' / ' + left);
 e.press(['x']); e.run(300);
 let f = boot(disk);
 ok(f.layout() === e.layout() && f.R[0xF000] === 1, 'closed window not remembered');
-const shut = f.R[0xF001] === 0 ? '2' : '1';                  // the one that is closed
+const shut = f.R[0xE1E0] === 0 ? '2' : '1';                  // the one that is closed
 const g1 = boot(createMemoryDisk({ 'LEAPG.CFG': Uint8Array.from(disk.get('LEAPG.CFG')) }));
 g1.press([shut]);
-ok(g1.R[0xF000] === 2 && g1.R[0xF001] === +shut - 1, 'a window closed before the restart does not come back');
+ok(g1.R[0xF000] === 2 && g1.R[0xE1E0] === +shut - 1, 'a window closed before the restart does not come back');
 f.press(['x']); f.run(300);
 ok(boot(disk).R[0xF000] === 0, 'both closed not remembered');
 
 // anything wrong: the whole file is ignored
 const good = Uint8Array.from(cfg);
-for (const [at_, v, what] of [[0, 0, 'magic'], [2, 9, 'version'], [3, 4, 'colour'], [4, 3, 'count'], [5, 7, 'window number'], [6, good[5], 'window twice'], [7, 1, 'odd x'], [9, 4, 'y'], [10, 200, 'height'], [12, 0, 'width'], [12, 2, 'too wide']]) {
+for (const [at_, v, what] of [[0, 0, 'magic'], [2, 1, 'version'], [3, 4, 'colour'], [4, 4, 'open count'], [5, 15, 'entry count'], [6, 7, 'built-in number'], [6, good[20], 'window twice'], [7, 65, 'byte after a built-in number'], [14, 1, 'odd x'], [16, 4, 'y'], [17, 200, 'height'], [19, 2, 'too wide'], [19, 0, 'too narrow']]) {
   const bad = Uint8Array.from(good); bad[at_] = v;
   const h = boot(createMemoryDisk({ 'LEAPG.CFG': bad }));
   ok(h.layout() === first, 'a file with a bad ' + what + ' was used: ' + h.layout());
@@ -77,7 +77,7 @@ const none = createMemoryDisk(); none.setMedia(false);
 const n = boot(none);
 ok(n.layout() === first, 'no card: not the usual start');
 n.press(['2']); n.run(400); n.press(['1']);
-ok(n.R[0xF001] === 0 && n.R[0xF076] === 0, 'no card: the desktop stopped answering');
+ok(n.R[0xE1E0] === 0 && n.R[0xF076] === 0, 'no card: the desktop stopped answering');
 
 // whole files of many pieces, on a slow card too
 for (const [name, host] of [['quick', createMemoryDisk()], ['slow', createSlowDisk(createMemoryDisk(), 3)]]) {

@@ -16,7 +16,7 @@ const ok = (c, what) => { checks++; if (!c) { failed++; console.log('FAIL ' + wh
 const ROWS = ['^zxcv', 'asdfg', 'qwert', '12345', '09876', 'poiuy', '\nlkjh', ' $mnb'];
 const key = (ch, down) => { const r = ROWS.findIndex((s) => s.includes(ch)), b = ROWS[r].indexOf(ch); if (down) m.keyboard.matrix[r] &= ~(1 << b) & 0xFF; else m.keyboard.matrix[r] |= 1 << b; };
 const press = (keys, n = 6) => { for (const k of keys) key(k, true); run(n); for (const k of keys) key(k, false); run(20); };
-const win = () => { const a = 0xF090; return { x: R[a] | R[a + 1] << 8, y: R[a + 2], h: R[a + 3], w: R[a + 4] | R[a + 5] << 8 }; };
+const win = () => { const a = 0xE110; return { x: R[a] | R[a + 1] << 8, y: R[a + 2], h: R[a + 3], w: R[a + 4] | R[a + 5] << 8 }; };
 const pixel = (x, line) => { const b = V[line * 256 + (x >> 1)]; return x & 1 ? b & 15 : b >> 4; };
 // the picture as far as it shows: inside the contents, and not under the grow box
 const wrong = () => { const w = win(); let n = 0, seen = 0; for (let j = 0; j < 96; j++) for (let i = 0; i < 192; i++) {
