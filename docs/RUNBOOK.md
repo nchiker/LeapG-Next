@@ -8,37 +8,21 @@ Commands, keys and traps are in `HANDOFF.md`. This lists what is open, in order.
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/card/ROMS/LEAPG/* --to ROMS/LEAPG
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/lgp/*.LGP        # to FILES, the c: drive
 
-## 2. Board checks (owner)
-Seen on the board so far: the trial screen, and that the mouse works in LeapG-Next (before the changes of section 3).
+## 2. Board results (owner, 2026-12-29)
+All resolved except: the border (blue, but did not follow the desk colour), the white bar at the bottom, Notepad's Open
+("Failed"), and Notepad's design. Also untried: unplugging the mouse; a Pi 400.
 
-| # | Do | Good if |
-|---|---|---|
-| 1 | Look at the border | desk blue |
-| 2 | Move the pointer to the bottom strip | still visible down to the last line |
-| 3 | Look at the arrow | size is right |
-| 4 | Front window's close box | no white patch round it |
-| 5 | Calculator | `=` is clear of the grow box; `=` clicks |
-| 6 | Resize with the 12 x 12 grow box | easy enough to hit |
-| 7 | Mouse: speed, click, drag, resize, close | comfortable, no tearing |
-| 8 | Arrow keys, Alt, F1 | move and click as before |
-| 9 | Each menu; open CALC, PUZZLE, NOTEPAD | open and work |
-| 10 | Notepad: type, Delete, Save, close, open, Open | text comes back |
-| 11 | Restart | the windows come back |
-| 12 | CAPS SHIFT + `H` in Counter, then hold CAPS SHIFT + SPACE | the stuck program is stopped |
+## 3. Since then, lab only
+The border follows the desk colour (CAPS SHIFT + C, View > Desk colour). Send the build (section 1) to see it.
 
-Also untried: unplugging the mouse; a Pi 400.
+## 4. Open
+- **White bar** (lines 368-383): a plain strip kept because sprites, so the pointer, could not be shown there. That
+  reason is gone (`$64` bit 3). Proposed: the desk runs to the bottom.
+- **Notepad Open "Failed":** expected if no file of that name was saved. To check: does Save say "Saved" first?
 
-## 3. Changed on 2026-12-29, lab only
-Desk blue border; pointer over all 384 lines; smaller arrow; close box margin in the title's colour; 12 x 12 grow box.
-
-## 4. "Slightly stretched": the monitor
-The owner (2026-12-29): the monitor is probably stretching it. The board sends 640 x 480 (4:3); set the monitor's aspect to
-4:3. No change to the program. If the Calculator's keys still look wide then, redraw them squarer.
-
-## 5. Next work (after the checks)
-1. Fix what the checks find. Visual fixes go in the shared drawing code, so every window gets them.
-2. Key Caps.
-3. Paint, 16 colours: its contract and file format first.
-4. Files: list, copy, delete.
-5. Toolkit and program menus (Notepad: File menu, selection, clipboard, Find).
-6. Release and guide (`PLAN.md` phase 7).
+## 5. Next work
+1. Proposed, owner's yes needed: menus for programs in the top bar, a title a program can set, a shared Open / Save As
+   list of the card's files. Then Notepad on them: file name in the title, File and Edit menus, no buttons or name box.
+2. A write application (owner, 2026-12-29), on the same parts: scope to be agreed.
+3. Key Caps, Paint, Files (list, copy, delete).
+4. Release and guide (`PLAN.md` phase 7).

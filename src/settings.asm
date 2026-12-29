@@ -304,21 +304,23 @@ loadcfg:ld hl,cfgname
 .next:  pop af
         jr .e
 
-; the desk's two colours: palette entries 2 and 3
+; the desk's colours: palette entry 1 the border (a quarter dark, three quarters light, as the pattern looks), 2 and 3
+; the pattern's two
 settheme:
-        REG $42,2
+        REG $42,1
         ld a,(THEME)
         ld e,a
         add a,a
-        add a,e
         add a,a
+        add a,a
+        add a,e                 ; 9 bytes a colour
         ld e,a
         ld d,0
         ld hl,themes
         add hl,de
         ld a,$43
         out (SELECT),a
-        ld bc,6*256+DATA
+        ld bc,9*256+DATA
         otir
         ret
 
@@ -333,8 +335,8 @@ nexttheme:
         jp dirty
 
 NTHEME  equ 4
-themes: db 34,72,130, 104,150,200       ; blue
-        db 40,100,80, 110,170,140       ; green
-        db 90,90,100, 160,160,170       ; grey
-        db 90,50,110, 160,120,180       ; plum
+themes: db 87,131,183, 34,72,130, 104,150,200    ; blue
+        db 93,153,125, 40,100,80, 110,170,140    ; green
+        db 143,143,153, 90,90,100, 160,160,170   ; grey
+        db 143,103,163, 90,50,110, 160,120,180   ; plum
 cfgname:db "LEAPG.CFG",0
