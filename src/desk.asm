@@ -176,7 +176,9 @@ start:  di
         im 1
         xor a
         ld (DONE),a
+        inc a                   ; the border: palette entry 1, the desk blue (mode 5 draws it through the palette)
         out ($FE),a
+        dec a
         ld hl,ZCNT              ; kernel variables
         ld de,ZCNT+1
         ld bc,$FF

@@ -159,12 +159,12 @@ ptrisr: push bc
         jr z,.y
         add hl,de
         push hl
-        ld de,368               ; sprites are not shown below
+        ld de,384
         or a
         sbc hl,de
         pop hl
         jr c,.y
-        ld hl,367
+        ld hl,383
 .y:     ld (PY),hl
         call ptrspr
 .spr:   ld a,(SDIRTY)
@@ -178,7 +178,7 @@ ptrisr: push bc
         ld hl,SPR
         ld bc,SPRN*8*256+DATA
         otir
-        REG $64,3               ; shown, and take the records
+        REG $64,11              ; shown, take the records; on all 384 lines (bit 3)
 .done:  pop af
         out (SELECT),a
         pop ix
@@ -231,7 +231,7 @@ mouse:  ld bc,MOUSEB
         pop de
         ld a,e
         ld hl,(PY)
-        ld bc,367               ; sprites are not shown below
+        ld bc,383
         call mstep
         ld (PY),hl
         jp ptrspr

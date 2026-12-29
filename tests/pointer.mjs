@@ -119,13 +119,13 @@ sections.speed = () => {
   d.warp(100, 100); steps(ARROW.right, 30);
   eq(steps(ARROW.right, 3).map((s) => s[0]), [2, 2, 2], 'speed after letting go');
   // the edges: it stops there, at any speed and from an odd place
-  for (const [bits, at, want] of [[ARROW.left, [3, 100], [0, 100]], [ARROW.right, [505, 100], [511, 100]], [ARROW.up, [100, 3], [100, 0]], [ARROW.down, [100, 361], [100, 367]]]) {
+  for (const [bits, at, want] of [[ARROW.left, [3, 100], [0, 100]], [ARROW.right, [505, 100], [511, 100]], [ARROW.up, [100, 3], [100, 0]], [ARROW.down, [100, 377], [100, 383]]]) {
     d.warp(...at); steps(bits, 45);
     eq(d.ptr(), want, 'the edge ' + want);
     steps(bits, 3); eq(d.ptr(), want, 'stays at ' + want);
   }
   d.warp(20, 20); steps(ARROW.left | ARROW.up, 60); eq(d.ptr(), [0, 0], 'top left corner');
-  d.warp(490, 350); steps(ARROW.right | ARROW.down, 60); eq(d.ptr(), [511, 367], 'bottom right corner');
+  d.warp(490, 350); steps(ARROW.right | ARROW.down, 60); eq(d.ptr(), [511, 383], 'bottom right corner');
   // the arrows move the pointer only; the stock keys still move the front window
   const before = d.wins(), keys = d.word(0, 0);
   steps(ARROW.left, 30); steps(ARROW.up, 30); d.settle();
@@ -151,7 +151,7 @@ sections.mouse = () => {
   eq(move(99, 0), [492, 0], 'the counter past 255');
   eq(move(99, 0), [511, 0], 'the right edge');
   eq(move(-1, 99), [509, 198], 'back from the edge at once');
-  eq(move(0, 99), [509, 367], 'the bottom edge');
+  eq(move(0, 99), [509, 383], 'the bottom edge');
   for (let i = 0; i < 4; i++) move(-99, -99);
   eq(d.ptr(), [0, 0], 'the top left corner, the counters wrapping');
   // the left button drags the front window; the right one does nothing
@@ -276,10 +276,10 @@ sections.limits = () => {
   const f = () => d.geom(M.z[0]);
   const title = () => [f().x + 50, 2 * f().y + 4], grow = () => [f().x + f().w - 6, 2 * (f().y + f().h - 3)];
   const go = (from, to, what) => { const r = stroke(d, M, [from, to], what); d.paintOk(what); return r; };
-  const corners = [[0, 0], [511, 0], [0, 367], [511, 367], [255, 0], [255, 367], [0, 180], [511, 180]];
+  const corners = [[0, 0], [511, 0], [0, 383], [511, 383], [255, 0], [255, 383], [0, 180], [511, 180]];
   for (const size of ['normal', 'smallest', 'largest']) {
     if (size === 'smallest') go(grow(), [0, 0], 'to the smallest size');
-    if (size === 'largest') { go(title(), [0, 0], 'to the top left'); go(grow(), [511, 367], 'to the largest size'); }
+    if (size === 'largest') { go(title(), [0, 0], 'to the top left'); go(grow(), [511, 383], 'to the largest size'); }
     if (size === 'smallest') eq([f().w, f().h], [96, 24], 'the smallest size');
     if (size === 'largest') eq([f().w, f().h], [504, 172], 'the largest size');
     for (const c of corners) go(title(), c, `${size} window dragged to ${c}`);
@@ -288,7 +288,7 @@ sections.limits = () => {
   go(grow(), [300, 200], 'back to a middle size');
   for (const at of [[60, 30], [400, 250], [4, 300], [508, 20]]) {
     go(title(), at, 'moved to ' + at);
-    for (const to of [[511, 367], [0, 0], [511, 0], [0, 367]]) go(grow(), to, `sized towards ${to} at ${f().x},${f().y}`);
+    for (const to of [[511, 383], [0, 0], [511, 0], [0, 383]]) go(grow(), to, `sized towards ${to} at ${f().x},${f().y}`);
     go(grow(), [f().x + 200, 2 * (f().y + 70)], 'middle size again');
     for (const [dx, dy] of [[2, 2], [-2, -2], [16, -8], [-16, 8], [9, 1], [1, 9]]) { const g = grow(); go(g, [g[0] + dx, g[1] + dy], `sized by ${dx},${dy}`); }
   }
@@ -427,7 +427,7 @@ function randomRun(seed, ops) {
   for (const n of ['A', 'B', 'C', 'D']) disk.erase(n + '.LGP');
   d.press(['3']);                                                   // the list, now empty: clicks in it do nothing
   const M = model(d);
-  const somewhere = () => (rnd(0, 3) ? [rnd(0, 511), rnd(16, 367)] : [pick([0, 1, 2, 95, 96, 255, 503, 504, 505, 511]), pick([16, 17, 40, 300, 358, 359, 360, 367])]);
+  const somewhere = () => (rnd(0, 3) ? [rnd(0, 511), rnd(16, 383)] : [pick([0, 1, 2, 95, 96, 255, 503, 504, 505, 511]), pick([16, 17, 40, 300, 358, 359, 360, 367, 368, 383])]);
   const count = {};
   for (let i = 0; i < ops; i++) {
     if (M.z.length < 3 && !rnd(0, 2)) {                                // bring windows back by key

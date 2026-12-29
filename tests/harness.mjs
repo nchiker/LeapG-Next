@@ -107,7 +107,7 @@ export function boot(disk = createMemoryDisk(), { seed = 1 } = {}) {
 
   // the pointer: put where wanted (the arrows themselves are tested on their own), and its button
   const ptr = () => [peek16(PX), peek16(PY)];
-  const warp = (x, line) => { poke16(PX, Math.max(0, Math.min(511, x))); poke16(PY, Math.max(0, Math.min(367, line))); };
+  const warp = (x, line) => { poke16(PX, Math.max(0, Math.min(511, x))); poke16(PY, Math.max(0, Math.min(383, line))); };
   const buttonDown = (which = 'alt') => { if (which === 'alt') nk[1] |= 0x80; else if (which === 'ralt') nk[2] |= 1; else nk[0] |= 0x10; turn(); turn(); };
   const buttonUp = () => { nk[1] = 0; nk[2] = 0; nk[0] &= ~0x10; turn(); settle(); };
   const click = (x, line, which) => { warp(x, line); buttonDown(which); buttonUp(); };
