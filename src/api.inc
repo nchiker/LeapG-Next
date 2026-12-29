@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 2
+API_VER equ 3
 
 ; the window record (read only)
 WIN_X   equ 0                   ; word
@@ -41,3 +41,9 @@ K_VERSION equ $0127             ; A = the kernel's API_VER
 ; version 2: whole files on the card. Names are 8.3, capitals, ended by a zero. These wait for the card.
 K_LOAD    equ $012A             ; HL = name, DE = buffer, BC = its size. BC = bytes read; carry = absent, too big, no card
 K_SAVE    equ $012D             ; HL = name, DE = buffer, BC = length. Carry = failed (an old file stays as it was)
+; version 3: pictures and sprites. Colours are the desktop's 16 (2 and 3, the desk's, change with its colour).
+G_IMAGE   equ $0130             ; GA x (even), y, w pixels (even), h SCREEN LINES; HL = pixels, two a byte, left high
+G_SHAPE   equ $0133             ; A = shape 0-31, HL = 256 bytes: 16 x 16, a byte a pixel, colour 1 see-through
+K_SPRITE  equ $0136             ; IX = window record, A = sprite 0-15, HL = x, B = y inside the window, C = shape,
+                                ; D = 1 show, 0 hide. Shown only while the window is in front and the sprite is wholly
+                                ; inside it; the kernel hides all when windows change, so place them every tick.

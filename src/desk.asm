@@ -52,6 +52,11 @@ BUFP    equ $F078
 LEFT    equ $F07A
 GOT     equ $F07C
 CFG     equ $F0E8               ; the settings file, to $F0FF
+ISRC    equ $E060               ; a picture being copied
+ISTRIDE equ $E062
+ILEFT   equ $E064
+ICOUNT  equ $E066
+ILINE   equ $E068
 CUR     equ $F068               ; the record being drawn (the drawing calls use IX and IY)
 WINS    equ $F080               ; NWIN x 16
 TITLES  equ $F0A0               ; NWIN x 32, to $F0DF: the programs' titles
@@ -68,6 +73,13 @@ WIN_N   equ 10
         MACRO REG r, v
         ld bc,r*256+v
         call setreg
+        ENDM
+
+        MACRO REG_E r                  ; register r = E
+        ld a,r
+        out (SELECT),a
+        ld a,e
+        out (DATA),a
         ENDM
 
         org $0000
@@ -132,6 +144,9 @@ isr:    push af
         ENTRY api.K_VERSION, K_VERSION
         ENTRY api.K_LOAD, K_LOAD
         ENTRY api.K_SAVE, K_SAVE
+        ENTRY api.G_IMAGE, G_IMAGE
+        ENTRY api.G_SHAPE, G_SHAPE
+        ENTRY api.K_SPRITE, K_SPRITE
 
 K_VERSION:
         ld a,api.API_VER
@@ -149,6 +164,8 @@ start:  di
         ld (hl),a
         ldir
         call G_INIT
+        REG $62,1               ; sprites' see-through colour
+        call sprites_off
         ld hl,WINS
         ld de,WINS+1
         ld bc,NWIN*16-1
@@ -249,6 +266,8 @@ recover:ld sp,$FF00
         ld (BRKN),a
         ld (DCNT),a
         call G_NOCLIP
+        REG $48,0               ; (a picture may have been half copied)
+        call sprites_off
         ei
         ld a,(FOPEN)
         or a
@@ -364,7 +383,8 @@ zfront: push af
         ret
 
 ; A = window: open it (or raise it); what changes is damaged
-k_open: push af
+k_open: call sprites_off
+        push af
         call dfronttitle        ; the window losing the front
         pop af
         push af
@@ -378,6 +398,7 @@ k_open: push af
 k_close:ld a,(ZCNT)
         or a
         ret z
+        call sprites_off
         ld a,(ZLIST)
         push af
         call winrec
@@ -1277,6 +1298,7 @@ SHFRAME equ $F0E0
 ; HL = its new x, E = its new y (already inside the desktop): the chip copies it, then what it uncovered is painted
 k_move: push hl
         push de
+        call sprites_off
         call dirty
         call flush              ; nothing stale may be copied
         pop de
@@ -1483,6 +1505,7 @@ nudge:  ld a,(ZCNT)
 resize: ld a,(ZCNT)
         or a
         ret z
+        call sprites_off
         push de
         ld a,(ZLIST)
         call winrec
@@ -1739,6 +1762,7 @@ ticks:  ld a,(FRAMES)
         INCLUDE "draw.asm"
         INCLUDE "card.asm"
         INCLUDE "settings.asm"
+        INCLUDE "sprites.asm"
 
 ; HL = a number: five digits at DE
 K_NUM:  ld bc,-10000

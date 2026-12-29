@@ -22,6 +22,8 @@ let other = null;
 try { other = readFileSync(at('build/HOME.ROM')); } catch {}
 asm(['-DNBANKS=8', 'src/loader.asm']);
 const home = readFileSync(at('build/HOME.ROM'));
+run('node', ['tools/gen-showpiece.mjs']);
+asm(['-Isrc', '-DOUT="build/desk/show.bin"', 'programs/showpiece.asm']);
 if (other) writeFileSync(at('build/HOME.ROM'), other);
 writeFileSync(at('build/desk/HOME.ROM'), home);
 const banks = Buffer.concat(['kernel', 'prog0', 'prog1'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))));
@@ -30,7 +32,10 @@ writeFileSync(at('build/desk/BANKS.BIN'), banks);
 const card = at('build/card/ROMS/LEAPG/');
 mkdirSync(card, { recursive: true });
 writeFileSync(card + 'HOME.ROM', home);
-writeFileSync(card + 'BANKS.BIN', banks);
+// the card's second window is the showpiece; build/desk keeps two counters, which the window tests compare
+const set = Buffer.concat(['kernel', 'prog0', process.env.PROG ? 'prog1' : 'show'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))));
+writeFileSync(at('build/desk/CARD.BIN'), set);
+writeFileSync(card + 'BANKS.BIN', set);
 writeFileSync(card + 'NAME.TXT', 'LeapG desktop\n');
 writeFileSync(card + 'NEEDS.TXT', '512K SCLD2 DMA SPEED STORAGE\n');
 writeFileSync(card + 'SPEED.TXT', '8\n');

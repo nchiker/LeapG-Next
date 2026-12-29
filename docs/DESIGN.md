@@ -164,7 +164,9 @@ toolkit calls to the end of the table.
 4. **Saved settings** (window places and sizes, colours) in a file on the card: after the card read and write step.
 
 Order: 1, 2, card read and write, 4, 3. **Built (lab): 1, 2, the card calls (`src/card.asm`), 4 (`src/settings.asm`; CAPS
-SHIFT + C changes the desk colour; saved 3 seconds after the last change).**
+SHIFT + C changes the desk colour; saved 3 seconds after the last change). 3 is built too: `programs/showpiece.asm`,
+"Harbour", the card set's second window. Its contract: sprites only for the front window and only inside it, hidden by the
+kernel on any window change.**
 
 ## 8. Programs
 | Program | From LeapG |
