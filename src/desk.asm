@@ -238,6 +238,9 @@ start:  di
 IDLE:   halt
         call keys
         call pointer
+        ld a,(MENU)             ; a menu is modal
+        or a
+        jr nz,IDLE
         call pending
         call ticks
         call flush
@@ -1271,15 +1274,13 @@ deskdraw:
         call G_FILL
         ld a,3
         call G_SETPAIR
-        ld hl,16
-        ld (GA),hl
-        ld hl,0
-        ld (GA+2),hl
-        ld hl,menus
-        ld (GA+4),hl
-        ld a,menus_-menus
-        ld (GA+6),a
-        call G_TEXT
+        xor a
+.title: push af
+        call drawtitle
+        pop af
+        inc a
+        cp NMENU
+        jr c,.title
         COL 0                   ; the line under the bar, after the text, which paints its whole cell
         call .full
         ld hl,15
@@ -1319,8 +1320,6 @@ deskdraw:
         ld hl,512
         ld (GA+4),hl
         ret
-menus:  db "Leap    File    Edit    View"
-menus_:
 
 ; Everything, the painter's way: the desk, then each window back to front, whole. (The tests' reference.)
 K_PAINTALL:
@@ -1796,6 +1795,15 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         ret z
         cp b
         call nz,msgclear
+        ld c,a
+        ld a,(MENU)             ; any new key puts a menu away, and does no more
+        or a
+        jr z,.nomenu
+        ld a,c
+        cp b
+        ret z
+        jp menuclose
+.nomenu:ld a,c
         ld de,$FC00             ; -4, 0
         cp '5'+128
         jp z,nudge
@@ -1933,6 +1941,7 @@ ticks:  ld a,(FRAMES)
         INCLUDE "settings.asm"
         INCLUDE "load.asm"
         INCLUDE "pointer.asm"
+        INCLUDE "menu.asm"
         INCLUDE "sprites.asm"
 
 ; HL = a number: five digits at DE

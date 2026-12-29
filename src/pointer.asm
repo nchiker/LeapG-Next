@@ -181,7 +181,10 @@ K_MOUSE:ld hl,(MOUSEX)
         ret
 
 ; ---- the main loop's part ------------------------------------------------------------------------------------------
-pointer:ld a,(CLICK)
+pointer:ld a,(MENU)
+        or a
+        jp nz,menustep
+        ld a,(CLICK)
         or a
         jr z,.d
         xor a
@@ -280,7 +283,18 @@ press:  ld hl,(CY)
         srl h
         rr l
         ld c,l                  ; C = y in units
-        ld b,0                  ; the place in the list
+        ld a,c
+        cp 8                    ; the menu bar
+        jr nc,.win
+        ld hl,(CX)
+        call titleat
+        ret c
+        ld hl,MFIRST
+        ld (hl),1
+        ld hl,MHELD
+        ld (hl),1
+        jp menuopen
+.win:   ld b,0                  ; the place in the list
 .w:     ld a,(ZCNT)
         cp b
         ret z
