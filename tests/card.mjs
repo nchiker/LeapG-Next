@@ -55,6 +55,10 @@ ok(e.layout() === left, 'not as it was left: ' + e.layout() + ' / ' + left);
 e.press(['x']); e.run(300);
 let f = boot(disk);
 ok(f.layout() === e.layout() && f.R[0xF000] === 1, 'closed window not remembered');
+const shut = f.R[0xF001] === 0 ? '2' : '1';                  // the one that is closed
+const g1 = boot(createMemoryDisk({ 'LEAPG.CFG': Uint8Array.from(disk.get('LEAPG.CFG')) }));
+g1.press([shut]);
+ok(g1.R[0xF000] === 2 && g1.R[0xF001] === +shut - 1, 'a window closed before the restart does not come back');
 f.press(['x']); f.run(300);
 ok(boot(disk).R[0xF000] === 0, 'both closed not remembered');
 

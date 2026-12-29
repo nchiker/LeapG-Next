@@ -3,16 +3,17 @@
 Read this, then `CLAUDE.md`, then `docs/DESIGN.md`. `docs/CONTEXTS.md` is the window kernel's contract.
 
 ## Where it stands
-Branch `main`, no remote, nothing pushed. Last code commit `ad6eaa6`.
+Branch `main`, pushed to `origin` (`nchiker/LeapG-Next`, private). Push only when the owner asks. Last code commit `ad6eaa6`.
 
 Built: the drawing layer (phase 1); the window kernel with two resident programs, move, resize (2a); the call table and
 program header (API 3); BREAK escape; whole-file load and save; saved settings; pictures and sprites; the "Harbour"
 showpiece; `tools/run-program.mjs`.
 
 **Seen on the board (owner):** phase 1 timings (text 31 / 25 / 10 ms at 8x). Phase 2a: "everything feels good", the one
-complaint (text flashing on resize) fixed after. After the four additions the owner said "all looks good"; which of the
-checks below were tried was not said, so **treat these as unconfirmed on the board:** `LEAPG.CFG` surviving a restart,
-CAPS SHIFT + S / L in Counter, BREAK escape, sprite smoothness and flicker.
+complaint (text flashing on resize) fixed after. After the four additions: "all looks good", settings are still there after a
+restart, and the balls run smoothly. **Not yet tried on the board:** the BREAK escape. CAPS SHIFT + S / L in Counter was not
+mentioned. (After a restart only Harbour showed: a closed window is remembered; `1` reopens Counter. With no menus yet there
+is nothing on screen to show that it can.)
 
 ## Runbook
 | Do | Command (in the repo root) |
