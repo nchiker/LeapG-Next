@@ -29,7 +29,7 @@ writeFileSync(at('build/desk/HOME.ROM'), home);
 asm(['-Isrc', '-DOUT="build/desk/files.bin"', 'programs/files.asm']);
 // programs for the card's c: (docs/LOADING.md): build/lgp/*.LGP, cut after their last byte used
 mkdirSync(at('build/lgp'), { recursive: true });
-for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'counter', ['-DSECOND']], ['CALC', 'calc', []]]) {
+for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'counter', ['-DSECOND']], ['CALC', 'calc', []], ['PUZZLE', 'puzzle', []], ['NOTEPAD', 'notepad', []]]) {
   asm(['-Isrc', '-Iprograms', ...flags, `-DOUT="build/lgp/${name}.LGP"`, `programs/${file}.asm`]);
   const image = readFileSync(at(`build/lgp/${name}.LGP`));
   let end = image.length;

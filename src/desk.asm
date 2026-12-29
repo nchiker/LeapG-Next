@@ -1823,9 +1823,14 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         ret z
         jp menuclose
 .nomenu:ld a,c
-        or a                    ; a plain key, and the front program wants them all: it is the program's
+        cp 'a'+128              ; a character or a capital, and the front program wants them all: it is the program's
+        jr nc,.cap
+        or a
         jp m,.ours
-        call grabbed
+        jr .ask
+.cap:   cp 'z'+129
+        jp nc,.ours
+.ask:   call grabbed
         jr z,.ours
         ld a,c
         cp b
