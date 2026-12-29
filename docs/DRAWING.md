@@ -52,7 +52,11 @@ Registers may be clobbered. Slots are as on entry after every call.
 ## Bounds (on the board; the lab's times are not evidence)
 A full window of text, 18 lines of 60 characters, in 50 ms or less.
 
-## As built (2026-12-28; lab only, not the board)
+## On the board (owner, 2026-12-28; the text page's numbers, one window of text)
+Plain copy **46 ms** (bound 50: met, little to spare), keyed copy **116 ms**, processor writes 352 ms. The lab showed 30, 38
+and 340: **it hides the keyed copy's cost.** So long text never uses the keyed copy; another colour pair goes into the atlas.
+
+## As built (2026-12-28, lab)
 - `tests/draw.mjs`: 9,186 checks pass (seeds 1 and 7). A planted fault in `G_FRAME` was caught.
 - Text page at 8x in the lab: plain copy 30 ms, keyed copy 38 ms, processor writes 340 ms. The first text loop took 74 ms: the
   processor, not the chip, was the limit, so a string wholly inside the clip now sends only source, width, x and the command for
