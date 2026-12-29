@@ -43,7 +43,11 @@ key:    ld (WINP),ix
         jr nz,.d
         call deal
         jp all
-.d:     ld b,4                  ; I J K L: the gap moves the other way
+.d:     ld c,a
+        call solved
+        ret z                   ; done: only N does anything now
+        ld a,c
+        ld b,4                  ; I J K L: the gap moves the other way
         cp "i"
         jr z,.go
         ld b,-4
@@ -59,6 +63,7 @@ key:    ld (WINP),ix
         call neighbour          ; A = the cell beside the gap in direction B, carry = none
         ret c
         call slide
+        call count
         jp all
 
 ; A = a cell, B = +-1 or +-4: A = the cell that way, carry = off the board
@@ -113,7 +118,8 @@ slide:  ld e,a
         ld hl,BOARD
         add hl,de
         ld (hl),c
-        ld hl,(MOVES)
+        ret
+count:  ld hl,(MOVES)
         inc hl
         ld (MOVES),hl
         ret
@@ -175,7 +181,9 @@ solved: ld hl,BOARD
         ret
 
 ; a click: the tile there, and those between it and the gap, slide toward the gap
-click:  call K_MOUSE            ; HL = x, B = y in the window
+click:  call solved
+        ret z
+        call K_MOUSE            ; HL = x, B = y in the window
         ld a,b
         sub BY
         ret c
@@ -187,6 +195,9 @@ click:  call K_MOUSE            ; HL = x, B = y in the window
         ld a,b
         sub STEPY
         jr nc,.row
+        add a,STEPY
+        cp CH                   ; in the gap under a row
+        ret nc
         ld a,c
         cp 16
         ret nc
@@ -239,6 +250,7 @@ click:  call K_MOUSE            ; HL = x, B = y in the window
         ld a,(GAP)
         cp c
         jr nz,.go
+        call count
 all:    ld ix,(WINP)            ; the whole inside
         ld hl,2
         ld e,(ix+WIN_W)
@@ -291,7 +303,9 @@ draw:   ld (WINP),ix
         push bc
         ldir
         pop bc
+        push bc                 ; (C: the digits)
         call solved
+        pop bc
         ld a,c
         jr nz,.open
         add a,15

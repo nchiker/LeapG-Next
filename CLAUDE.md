@@ -33,11 +33,9 @@ Design: `docs/DESIGN.md` (approved 2026-12-28, with later additions). Plan and h
 no way (building the letter and icon store). Prefer the plain commands the FPGA runs fast over those it does cell by cell.
 
 ## Build and test
-`node tools/build-desktop.mjs && node tests/draw.mjs`; screens: `node tools/shot-desktop.mjs`. `tools/build.mjs` is the old trial
-screen and writes the same card folder: the last build wins. **Phase 1 is built (lab only); the board check is the owner's.**
-
-**Phase 2a is built (lab; board check is the owner's):** `node tools/build-desk.mjs && node tests/desk.mjs` (SEED), `node tests/escape.mjs`, `node tests/card.mjs`, `node tests/showpiece.mjs`; screens:
-`node tools/shot-desk.mjs`. The card folder `ROMS/LEAPG` is now the desktop; the drawing test is `LEAPGT`.
+`node tools/test-all.mjs` builds and runs every suite. The desktop: `node tools/build-desk.mjs` (card set in
+`build/card/ROMS/LEAPG`, card programs in `build/lgp`). `tools/build.mjs` is the old trial screen and writes the same card
+folder: the last build wins. **Board checks are the owner's** (`docs/HANDOFF.md`).
 
 ## Agents
 Haiku runs tests; Sonnet writes models, tests and surveys; no model above Sonnet without the owner's yes. Name it on every call.
