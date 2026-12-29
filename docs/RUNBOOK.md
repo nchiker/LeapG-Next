@@ -31,9 +31,9 @@ Also untried: unplugging the mouse; a Pi 400.
 ## 3. Changed on 2026-12-29, lab only
 Desk blue border; pointer over all 384 lines; smaller arrow; close box margin in the title's colour; 12 x 12 grow box.
 
-## 4. Open question: "slightly stretched"
-The board sends 640 x 480 (4:3). Check the monitor's aspect setting: filling a widescreen makes everything a third wider.
-If it is already 4:3, the Calculator's keys (44 x 24 pixels) are what looks wide: redraw them squarer.
+## 4. "Slightly stretched": the monitor
+The owner (2026-12-29): the monitor is probably stretching it. The board sends 640 x 480 (4:3); set the monitor's aspect to
+4:3. No change to the program. If the Calculator's keys still look wide then, redraw them squarer.
 
 ## 5. Next work (after the checks)
 1. Fix what the checks find. Visual fixes go in the shared drawing code, so every window gets them.
