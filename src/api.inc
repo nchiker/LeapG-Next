@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 1
+API_VER equ 2
 
 ; the window record (read only)
 WIN_X   equ 0                   ; word
@@ -38,3 +38,6 @@ G_COPY    equ $011E             ; GA x, y, w, h, to x, to y
 K_INVWIN  equ $0121             ; IX = window record; HL = x0, DE = x1, B = y0, C = y1 inside the window: paint it again
 K_NUM     equ $0124             ; HL = a number: its five digits to DE
 K_VERSION equ $0127             ; A = the kernel's API_VER
+; version 2: whole files on the card. Names are 8.3, capitals, ended by a zero. These wait for the card.
+K_LOAD    equ $012A             ; HL = name, DE = buffer, BC = its size. BC = bytes read; carry = absent, too big, no card
+K_SAVE    equ $012D             ; HL = name, DE = buffer, BC = length. Carry = failed (an old file stays as it was)

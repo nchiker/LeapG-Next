@@ -163,7 +163,8 @@ toolkit calls to the end of the table.
    first (sprites lie over every window, so it needs rules for when its window is not in front).
 4. **Saved settings** (window places and sizes, colours) in a file on the card: after the card read and write step.
 
-Order: 1, 2, card read and write, 4, 3.
+Order: 1, 2, card read and write, 4, 3. **Built (lab): 1, 2, the card calls (`src/card.asm`), 4 (`src/settings.asm`; CAPS
+SHIFT + C changes the desk colour; saved 3 seconds after the last change).**
 
 ## 8. Programs
 | Program | From LeapG |

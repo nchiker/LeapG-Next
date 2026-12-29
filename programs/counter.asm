@@ -86,12 +86,35 @@ label:  call line               ; then the number after it
 ; CAPS SHIFT + H hangs here and CAPS SHIFT + J in the next draw, on purpose: to try the way out (hold BREAK)
 key:    cp 'h'+128
 hang:   jr z,hang
+        cp 's'+128              ; CAPS SHIFT + S keeps the count on the card, CAPS SHIFT + L brings it back
+        jr z,save
+        cp 'l'+128
+        jr z,load
         cp 'j'+128
         jr nz,count
         ld (HANGDRAW),a
         ld b,14
         ld c,22
         jr dirty
+save:   ld hl,fname
+        ld de,KEYS
+        ld bc,2
+        jp K_SAVE
+load:   push ix
+        ld hl,fname
+        ld de,KEYS
+        ld bc,2
+        call K_LOAD
+        pop ix
+        ret c
+        ld b,14
+        ld c,22
+        jr dirty
+        IFNDEF SECOND
+fname:  db "COUNT1.DAT",0
+        ELSE
+fname:  db "COUNT2.DAT",0
+        ENDIF
 count:  ld hl,(KEYS)
         inc hl
         ld (KEYS),hl

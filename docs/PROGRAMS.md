@@ -12,4 +12,5 @@
 - To show a change, call `K_INVWIN` with the part that changed; `draw` follows.
 - Keys arrive only while your window is in front.
 - CAPS SHIFT + SPACE held for a second stops a program that does not return (it starts afresh).
+- `K_LOAD` and `K_SAVE` read and write whole files on the card (8.3 names). They wait for the card, so keep files small.
 - The lab is not the board. Loading a program from the SD card is not built yet: for now a program is built into the set.

@@ -45,6 +45,13 @@ BHI     equ $F071
 INPROG  equ $F072               ; a program's routine is running
 BRKN    equ $F073               ; frames BREAK has been held in it
 PWHO    equ $F074               ; the program mapped
+DIRTY   equ $F075               ; seconds until the settings are saved, 0 = nothing to save
+FOPEN   equ $F076               ; a file is open
+THEME   equ $F077
+BUFP    equ $F078
+LEFT    equ $F07A
+GOT     equ $F07C
+CFG     equ $F0E8               ; the settings file, to $F0FF
 CUR     equ $F068               ; the record being drawn (the drawing calls use IX and IY)
 WINS    equ $F080               ; NWIN x 16
 TITLES  equ $F0A0               ; NWIN x 32, to $F0DF: the programs' titles
@@ -123,6 +130,8 @@ isr:    push af
         ENTRY api.K_INVWIN, K_INVWIN
         ENTRY api.K_NUM, K_NUM
         ENTRY api.K_VERSION, K_VERSION
+        ENTRY api.K_LOAD, K_LOAD
+        ENTRY api.K_SAVE, K_SAVE
 
 K_VERSION:
         ld a,api.API_VER
@@ -169,12 +178,14 @@ start:  di
         call k_open
         xor a
         call k_open
+        ei
+        call loadcfg            ; as it was left
         xor a
         ld (DCNT),a
+        ld (DIRTY),a
         call K_PAINTALL
         ld a,$A5
         ld (DONE),a
-        ei
 IDLE:   halt
         call keys
         call ticks
@@ -239,6 +250,9 @@ recover:ld sp,$FF00
         ld (DCNT),a
         call G_NOCLIP
         ei
+        ld a,(FOPEN)
+        or a
+        call nz,fdrop
         ld a,(PWHO)
         push af
         call winrec
@@ -358,6 +372,7 @@ k_open: push af
         ld (ix+WIN_OPEN),1
         pop af
         call zfront
+        call dirty
         jp dwindow
 
 k_close:ld a,(ZCNT)
@@ -370,6 +385,7 @@ k_close:ld a,(ZCNT)
         call dwindow
         pop af
         call zremove
+        call dirty
         jp dfronttitle
 
 ; damage: what only the front window shows, its title bar and grow corner; a whole window with its shadow (IX)
@@ -1261,6 +1277,7 @@ SHFRAME equ $F0E0
 ; HL = its new x, E = its new y (already inside the desktop): the chip copies it, then what it uncovered is painted
 k_move: push hl
         push de
+        call dirty
         call flush              ; nothing stale may be copied
         pop de
         pop hl
@@ -1510,6 +1527,7 @@ resize: ld a,(ZCNT)
         jr nc,.h1
         ld e,a
 .h1:    ld (ix+WIN_H),e
+        call dirty
 ; only what a change of size can show differently is damaged, so the contents that stay are not painted again (programs
 ; draw from the top left and do not reflow; one that did would need dwindow here)
         ld l,(ix+WIN_X)
@@ -1623,6 +1641,8 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         jp z,resize
         cp b                    ; the rest act once a press
         ret z
+        cp 'c'+128              ; CAPS SHIFT + C: the desk's next colour
+        jp z,nexttheme
         cp '1'
         jr nz,.n1
         xor a
@@ -1694,6 +1714,7 @@ ticks:  ld a,(FRAMES)
 .r:     ld (hl),a
         ld a,c
         ld (SECS),a
+        call autosave
         xor a
 .p:     push af
         call winrec             ; (window n is program n)
@@ -1716,6 +1737,8 @@ ticks:  ld a,(FRAMES)
         ret
 
         INCLUDE "draw.asm"
+        INCLUDE "card.asm"
+        INCLUDE "settings.asm"
 
 ; HL = a number: five digits at DE
 K_NUM:  ld bc,-10000

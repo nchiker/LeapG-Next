@@ -32,6 +32,6 @@ mkdirSync(card, { recursive: true });
 writeFileSync(card + 'HOME.ROM', home);
 writeFileSync(card + 'BANKS.BIN', banks);
 writeFileSync(card + 'NAME.TXT', 'LeapG desktop\n');
-writeFileSync(card + 'NEEDS.TXT', '512K SCLD2 DMA SPEED\n');
+writeFileSync(card + 'NEEDS.TXT', '512K SCLD2 DMA SPEED STORAGE\n');
 writeFileSync(card + 'SPEED.TXT', '8\n');
 console.log('built', card);
