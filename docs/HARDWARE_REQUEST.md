@@ -7,21 +7,33 @@ proposals for your session to decide.
 ## 1. A mouse (wanted most)
 The desktop is a pointer interface. The board has a USB keyboard through the Pico and no mouse or joystick.
 
-**What the program needs**
-- Two 8-bit counters, x and y, that wrap (as a Kempston mouse), and the left button. A second button is welcome.
-- Counters are enough: we read them once a frame.
-- A way to tell that no mouse is there.
+**Asked for: a Kempston mouse, with the counting done in the Pico** (owner: the FPGA is low on space).
 
-**A possible shape**
-| Where | Change |
+**What the program reads** (LeapG's existing driver, so it carries over almost unchanged)
+| Port | Value |
 |---|---|
-| Pico firmware (`fpga/pico/pico_bridge`) | also read a HID boot mouse and send its reports on the same wire in a new frame type. The CH9350 "state 2" mouse frame may be `57 AB 02 buttons dx dy wheel`: **from memory, check the datasheet.** Never `57 AB 8x` |
-| FPGA | the frame receiver adds dx and dy to two counters and holds the buttons |
-| Registers | `core/hwregs.js` already names `$E0-$EF` for "I2C, SPI, serial, mouse". For example `$E0` status (bit 0: a mouse has reported), `$E1` x, `$E2` y, `$E3` buttons |
-| Lab (`core/`) | the same part fed by the PC's mouse. **We need this:** our tests run on the lab's core |
-| Menu | a `NEEDS.TXT` word, or fitted whenever the other parts are |
+| `$FBDF` | x counter, 8 bits, wraps |
+| `$FFDF` | y counter, 8 bits, grows as the mouse moves up |
+| `$FADF` | buttons now, active low: bit 1 left, bit 0 right. Unused bits 1 |
 
-Kempston ports instead of registers would also do, if you prefer them for other software.
+With no mouse all three read `$FF`.
+
+**Split of the work**
+| Where | Does |
+|---|---|
+| Pico firmware (`fpga/pico/pico_bridge`) | reads the USB mouse, **keeps the x and y counters** (any scaling or acceleration too) and sends the three finished bytes on the same wire when they change |
+| FPGA | only what must be there: take one new frame type, hold the three bytes, answer the three port reads. No adders, no counters |
+| Lab (`core/`) | a Kempston mouse on the same ports, fed by the PC's mouse. **We need this:** our tests run on the lab's core |
+
+The Pico cannot answer the Z80's port reads itself over one wire, so the FPGA part cannot be nothing. Its size has not
+been designed or measured; `docs/STATUS.md` gave the release build as 93% of slices full (2026-12-28).
+
+**Frame** (our own, for you to settle): for example `57 AB 02 buttons x y`. Because it carries totals and not movements,
+a lost frame is put right by the next one. Never `57 AB 8x`. A CH9350 module (the no-flash keyboard alternative) would
+not give this frame.
+
+**To check:** that the `$xxDF` ports clash with nothing on this machine, and whether they should answer only when a
+mouse has reported or also need a `NEEDS.TXT` word.
 
 **USB:** a keyboard and a mouse at once need a hub, or one wireless receiver that serves both. Either way the firmware
 must handle two HID interfaces. Please say which the owner should buy. Whether TinyUSB on the Pico copes with the
@@ -30,6 +42,8 @@ owner's hardware is unknown until tried.
 ## 2. A border colour from the picture's palette
 The desktop runs in mode 5 with its own palette. The border is the stock chip's, so it can only be one of the 8 stock
 colours, none of which matches.
+
+This also costs FPGA space: if only one of the two fits, take the mouse.
 
 **Wanted:** a register that shows the border in a chosen palette entry while the SCLD 2 mode is not 0. For example, in
 the free range `$70-$7F`: `$70` the entry, `$71` bit 0 on. Off at reset, at `NEW` and after a mode write, so nothing
