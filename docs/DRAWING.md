@@ -62,6 +62,9 @@ After the speed-ups (lab, not yet on the board): painted 20 ms, on cleared paper
 the window 11 ms (43 ms before its hidden letters got a loop of their own). The review measured a similar loop on the FPGA
 source in simulation at 21-24 ms.
 
+**On the board (owner, 2026-12-28, 8x, after the speed-ups):** painted **31 ms** (was 38), on cleared paper with the clear
+**25 ms**, the strip **10 ms**. Redraw windows the cleared way (`G_TEXTC`): it is the faster one on the board.
+
 ## As built (2026-12-28, lab)
 - `tests/draw.mjs`: 9,186 checks pass (seeds 1 and 7). A planted fault in `G_FRAME` was caught.
 - Text page at 8x in the lab: plain copy 30 ms, keyed copy 38 ms, processor writes 340 ms. The first text loop took 74 ms: the
