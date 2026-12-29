@@ -48,6 +48,9 @@ port). No new register: programs set the colour with `$43` as now. At reset entr
 changes for software that leaves them. Software that does change them would see its border follow; if that matters, put it
 behind a control bit. The same in the lab (`core/scld.js`). **Size and timing not looked at.**
 
+The review of our design read `ts_doubler.v:33` and guesses that tagging the border pixel there as a palette index is
+enough (inferred, not tried).
+
 This also costs FPGA space: if only one of the two fits, take the mouse.
 
 ## 3. A question that goes with the mouse (not asked for by the owner)

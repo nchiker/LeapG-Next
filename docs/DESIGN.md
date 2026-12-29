@@ -1,6 +1,7 @@
 # LeapG-Next: design of the working desktop
 
-Draft for the owner's approval, 2026-12-28. Nothing here is built except the trial screens (`src/spike.asm`). Facts about
+Approved by the owner 2026-12-28 (programs stay loaded: yes; live window dragging: yes), then revised the same day after
+an Opus review (the review changed section 3.1, the coordinates, text, the picture budget, testing and hours). Facts about
 the machine are from Hardware-IDE `a467b55` (documents and source). **Lab** = seen only on the simulator. **Board** = seen on
 the owner's board. Sizes and speeds not marked are intentions, not measurements.
 
@@ -19,7 +20,9 @@ clock is known on the machine).
 - SCLD 2 mode 5: 512x384, 16 colours, two pixels a byte. Seen on the board (the trial screen).
 - Layout: menu bar lines 0-15; desktop 16-367; lines 368-383 a plain strip (sprites are not shown there, so the pointer
   stops at 367).
-- LeapG's coordinates carry over with **x unchanged and y doubled**. Windows snap to 16x16 (LeapG's 16x8).
+- **The kernel, toolkit, events and programs keep LeapG's coordinates** (x 0-511, y 0-191, one byte: a y unit is two lines).
+  Only the drawing layer doubles y. It adds calls that take real lines for one-line rules, stripes and shadows. The pointer
+  sprite alone moves in real lines. Windows snap to 16x16 on screen.
 - **Palette,** fixed for the whole desktop, so Paint and the chrome share it:
 
 | Entry | Use | Entry | Use |
@@ -40,6 +43,8 @@ clock is known on the machine).
   added RAM bank, and then **runs only from added RAM** through slot registers `$10-$17`. That also disarms the ROM hooks
   that command banks switch on.
 - At least 512K of added memory.
+- **Loader order:** the loader stays in slot 0 while a bank is shown; write `$FF` to `$32` before using slot 1; change slot 0
+  only from a stub in another slot.
 
 | Slot | Address | Holds |
 |---|---|---|
@@ -50,9 +55,18 @@ clock is known on the machine).
 | 6 | `$C000` | the current program's data |
 | 7 | `$E000` | kernel data and stack |
 
-- Each program has its own banks, so it **stays loaded** when another comes forward (LeapG runs one at a time). Windows of
-  two programs can be on screen; only the front one runs.
+- Measured in LeapG: kernel 6,280 bytes, menus 1,201, toolkit 1,543, text field 616. Kernel and menus fit slots 0-1. The
+  shared app library and file calls (770) go in slots 2-3.
+- A large document or canvas is paged: slot 6 is only 8K. Paint's canvas (about 46K) and its undo copy take several banks.
 - Video memory is reached through a slot only by the drawing layer, which puts the slot back.
+
+### 3.1 Programs that stay loaded
+LeapG closes every window and empties the program's memory when another program starts. Here they stay:
+- Each window record says which program **owns** it (its banks for slots 4-6). The window list is in slot 7.
+- To draw, hit-test or send a message to a window, the kernel maps its owner's banks, calls, and maps back.
+- Each program has its own stack and saved stack pointer. Control passes between programs only inside the get-event call.
+- A program's draw code must work while another program is in front.
+- The clipboard is in kernel memory, not in a program's banks.
 
 ## 4. Drawing layer
 One set of calls, as LeapG's `G_` calls, so programs and toolkit do not know the hardware. All clipping is done in software
@@ -61,18 +75,25 @@ before a command is sent.
 | Need | How |
 |---|---|
 | Fills, frames, stripes, shadows | box command 4 |
-| Text (proportional, 16 lines) | the chip's letters are 8x8 cells, so glyphs are kept in the second picture and placed with the keyed copy, command 6 |
-| Icons | the same, from the second picture |
+| Text (proportional, 16 lines) | the chip's letters are 8x8 cells, so glyphs are kept in the second picture, each in its colour pair, ready shifted by 0 and 1 pixel, and placed with the plain copy, command 5, at an even x. The blank column between letters hides the overlap. Rare colour pairs use the keyed copy |
+| Icons | the keyed copy, command 6, from the second picture |
 | Desk pattern | a tile kept in the second picture, copied over the damaged part |
 | Scrolling, moving a window | copy, command 5 |
 | Under a menu | saved to the second picture and copied back |
 | Lines, circles, fill | commands 7, 14, 12 |
 | Pointer | hardware sprites (two, for the tall arrow) |
 
-- The second picture is never shown; it is the store for glyphs, icons, tiles and save-under.
+- The second picture is never shown; it is the store for glyphs, icons, tiles and save-under. It is 512x384 and no more:
+  glyphs, about 64 lines for each colour pair (four pairs, 256 lines); icons, desk tile and save-under in the other 128. A
+  menu too large to save is repainted instead.
+- **Every drawing call sets parameters 12-15.** Left-over values from a keyed copy clip the next line command (seen in the
+  lab: 9 dots of 195).
+- The chip's flood fill ignores our clip: Paint puts chip windows around the canvas as walls during a fill. The chip draws
+  circles only; ovals, rounded rectangles and patterns are drawn in software.
 - The palette set and the atlas of black and white glyphs are loaded at start.
-- **To prove first (phase 1):** the keyed copy from the other picture on the board, and the time to redraw a full window of
-  text. If copies are too slow or differ, glyphs are written to video memory by the CPU instead.
+- **To prove first (phase 1), on the board:** a page that times three ways of drawing a window of text (plain copy, keyed
+  copy, CPU writes). The lab's times are not evidence: the review estimates the keyed copy at 60-110 ms for a full window on
+  the board, against 17 ms in the lab. **Bound: a full window of text (18 lines of 60) in 50 ms or less.**
 - Window dragging: the whole window moves with the pointer (copy, then repaint what it uncovered). If that is not smooth on
   the board, an outline instead.
 
@@ -81,17 +102,21 @@ before a command is sent.
   toolkit controls, dialogs, the double-click rule.
 - Changed: every pixel coordinate and drawing call; banking (`KFAR` becomes a slot switch); the program launcher (a table of
   resident programs); the pointer interrupt (it only writes sprite records, no drawing).
-- **Interrupt rule:** the handler sends no drawing commands. It reads register `$27`'s selection and writes it back.
+- **Interrupt rule:** the handler sends no drawing commands, uses only slots 0, 1 and 7, is the only writer of the sprite
+  registers, and puts back `$27`'s selection. No `DI` section longer than about 250 T-states (the request lasts about 9 us).
 
 ## 6. Input
 - Keyboard: as today (the stock key ports; the Pico feeds them).
-- Pointer: arrow keys. A Kempston mouse when Hardware-IDE adds one (`HARDWARE_REQUEST.md`): LeapG's driver reads it
-  unchanged, with the limits raised to 511 and 367.
+- Pointer: arrow keys. A Kempston mouse when Hardware-IDE adds one (`HARDWARE_REQUEST.md`). The pointer's y is kept in real
+  lines (two bytes, 0-367) for the sprite and halved for events.
+- The pointer uses palette entries of its own colours; the see-through colour register is set at start (its reset value is
+  black).
 
 ## 7. Files
 - The machine's storage registers (`$C0-$CC`), driven by our own small driver (LeapNext's is the reference, MIT, copied
   with a provenance entry) behind LeapG's open / read / write / close calls.
-- A shared Open / Save dialog that lists the card's files. 8.3 names. The registers have no rename.
+- A shared Open / Save dialog that lists the card's files (**sorted by us:** the board lists them unsorted). 8.3 names. The
+  registers have no rename. A command advances only while the program polls status; the folder changes at close.
 - **Files** program: list, open by type, copy, delete.
 
 ## 8. Programs
@@ -104,37 +129,35 @@ before a command is sent.
 | Files | new |
 
 ## 9. Border
-The board draws the border from a fixed table of the stock colours (`ts_doubler.v`), not from the picture's palette. So our
-colours exist but the border cannot use them without a small FPGA change: send border pixels through the palette
-(`HARDWARE_REQUEST.md` 2). No new register or desktop code is needed: the desktop already loads entry 1 with the desk blue
-and writes 1 to the border port. Until then the border is black.
+The board draws the border from a fixed table of the stock colours (`ts_doubler.v`), not from the picture's palette. The
+desktop writes **0 (black)** to the border port. After the FPGA change in `HARDWARE_REQUEST.md` 2, palette entry 1 is the
+desk blue and writing 1 instead is a one-byte change.
 
 ## 10. Testing
-- Headless on the pinned lab core, fitted from the card folder as the board does (`tools/shot.mjs` already does this).
+- Headless on the pinned lab core, fitted from the card folder as the board does (`tools/shot.mjs` already does this);
+  storage is fitted explicitly from phase 2.
+- **Every test fills added RAM and video memory with random bytes first:** the board does not clear them.
 - Each drawing call against a reference model; each kernel part by driving keys and comparing screens.
-- The lab is not the board: **every phase ends with something the owner tries on the board.**
+- The lab is not the board, above all for speed: **every phase ends with something the owner tries on the board.**
 - Haiku runs the suites; Sonnet writes models and tests; the main session writes the Z80 and judges results. No agent above
   Sonnet without the owner's yes.
 
 ## 11. Order of work (my active hours; estimates)
 | Phase | Work | On the board at the end | Hours |
 |---|---|---|---|
-| 1 | Loader, memory map, test harness, drawing layer | a screen drawn by the real calls, with timings | 9-13 |
-| 2 | Windows, menus, events, toolkit | windows you can open, drag and close | 10-14 |
+| 1 | Loader, memory map, test harness, drawing layer, text timing | a screen drawn by the real calls, with timings | 9-13 |
+| 2a | Program contexts, windows, repaint across two programs, a minimal card read and write | two programs' windows on screen | 9-13 |
+| 2b | Menus, events, toolkit, live dragging | windows you can open, drag and close | 7-11 |
 | 3 | Desktop, Calculator, Key Caps, Puzzle, Notepad | the programs, running | 8-12 |
 | 4 | Storage, file dialog, Files | save and open | 6-9 |
 | 5 | Paint | colour drawing | 6-10 |
 | 6 | Speed, polish, guide, release card | the release | 3-6 |
-| | Total | | 42-64 |
+| | Total | | 48-74 |
 
-The mouse can arrive at any point and is not in these hours.
+The first estimate (42-64) left out the work for programs that stay loaded and for live dragging. The mouse can arrive at
+any point and is not in these hours.
 
 ## 12. Risks
-- Chip behaviour or speed on the board differs from the lab (phase 1 measures the calls we rely on).
-- The kernel must fit slots 0-1 (16K); LeapG's was built across different mappings, so its size here is unknown until phase 2.
+- Chip behaviour or speed on the board differs from the lab (phase 1 measures the calls we rely on), text above all.
+- Programs staying loaded changes the kernel's core; it is new work, not porting.
 - Every board check needs the owner.
-
-## 13. For the owner
-1. Approve the design, or say what to change.
-2. Programs staying loaded (section 3): wanted? (Recommended: yes; it shows off the memory.)
-3. Live window dragging (section 4): wanted? (Recommended: yes, if the board keeps up.)
