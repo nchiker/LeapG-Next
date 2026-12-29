@@ -6,6 +6,7 @@
 KEYS    equ $C000
 SECONDS equ $C002
 BUF     equ $C004
+HANGDRAW equ $C012
 WINP    equ $C010               ; the window being drawn (the drawing calls use IX)
 
         org $8000
@@ -27,7 +28,10 @@ title_:
         ENDIF
 
 init:   ret
-draw:   ld (WINP),ix
+draw:   ld a,(HANGDRAW)
+        or a
+stuck:  jr nz,stuck
+        ld (WINP),ix
         xor a
         call G_SETPAIR
         ld hl,(KEYS)
@@ -79,7 +83,16 @@ label:  call line               ; then the number after it
         ld a,5
         ld (GA+6),a
         jp G_TEXTC
-key:    ld hl,(KEYS)
+; CAPS SHIFT + H hangs here and CAPS SHIFT + J in the next draw, on purpose: to try the way out (hold BREAK)
+key:    cp 'h'+128
+hang:   jr z,hang
+        cp 'j'+128
+        jr nz,count
+        ld (HANGDRAW),a
+        ld b,14
+        ld c,22
+        jr dirty
+count:  ld hl,(KEYS)
         inc hl
         ld (KEYS),hl
         ld b,14

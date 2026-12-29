@@ -153,6 +153,18 @@ toolkit calls to the end of the table.
 - **No protection:** a faulty program can write anywhere but the write-protected kernel slots, and one that loops stops the
   desktop.
 
+## 7b. Additions (owner, 2026-12-28: all four)
+
+1. **A way out of a stuck program.** CAPS SHIFT + SPACE (BREAK) held for a second while a program is running: the kernel
+   drops the call, closes that window and starts the program afresh. Not caught: a program looping with interrupts off, or
+   one that has damaged memory.
+2. **Run my program:** `node tools/run-program.mjs prog.asm` builds it, boots it in the lab and saves a screenshot.
+3. **A showpiece program** using what the stock machine cannot: 16-colour pictures and hardware sprites. Its own contract
+   first (sprites lie over every window, so it needs rules for when its window is not in front).
+4. **Saved settings** (window places and sizes, colours) in a file on the card: after the card read and write step.
+
+Order: 1, 2, card read and write, 4, 3.
+
 ## 8. Programs
 | Program | From LeapG |
 |---|---|

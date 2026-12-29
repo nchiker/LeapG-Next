@@ -42,6 +42,9 @@ RLO     equ $F06C               ; a resize: the right edges, lesser and greater;
 RHI     equ $F06E
 BLO     equ $F070
 BHI     equ $F071
+INPROG  equ $F072               ; a program's routine is running
+BRKN    equ $F073               ; frames BREAK has been held in it
+PWHO    equ $F074               ; the program mapped
 CUR     equ $F068               ; the record being drawn (the drawing calls use IX and IY)
 WINS    equ $F080               ; NWIN x 16
 TITLES  equ $F0A0               ; NWIN x 32, to $F0DF: the programs' titles
@@ -73,7 +76,27 @@ isr:    push af
         ld hl,(FRAMES)
         inc hl
         ld (FRAMES),hl
-        pop hl
+        ; the way out of a stuck program: BREAK held for a second while one of its routines runs
+        ld a,(INPROG)
+        or a
+        jr z,.free
+        ld a,$FE
+        in a,($FE)
+        rra
+        jr c,.free
+        ld a,$7F
+        in a,($FE)
+        rra
+        jr c,.free
+        ld hl,BRKN
+        inc (hl)
+        ld a,(hl)
+        cp 60
+        jp nc,recover           ; the interrupted call is dropped, stack and all
+        jr .out
+.free:  xor a
+        ld (BRKN),a
+.out:   pop hl
         pop af
         ei
         reti
@@ -136,7 +159,8 @@ start:  di
         pop af
         push af
         call winrec
-        call $8000
+        ld hl,$8000
+        call callprog
         pop af
         inc a
         cp NPROG
@@ -165,7 +189,8 @@ setreg: ld a,b
 
 ; ---- programs ----------------------------------------------------------------------------------------------------
 ; A = program: its two code banks (added 4 + 2a, 5 + 2a) in slots 4 and 5, its data (8 + a) in slot 6
-mapprog:ld e,a
+mapprog:ld (PWHO),a
+        ld e,a
         add a,a
         add a,4
         ld c,a
@@ -179,6 +204,57 @@ mapprog:ld e,a
         ld c,a
         ld b,$16
         jp setreg
+
+; Every call into a program goes through here: HL = the entry; A and IX pass through
+callprog:
+        push af
+        ld a,1
+        ld (INPROG),a
+        pop af
+        call .go
+        xor a
+        ld (INPROG),a
+        ret
+.go:    jp (hl)
+
+; A = program: its data cleared and its init called (at boot and after it was stopped)
+startprog:
+        push af
+        call mapprog
+        ld hl,$C000
+        ld de,$C001
+        ld bc,$1FFF
+        ld (hl),0
+        ldir
+        pop af
+        call winrec
+        ld hl,$8000
+        jp callprog
+
+; BREAK held: close the stuck program's window, start the program afresh and paint everything
+recover:ld sp,$FF00
+        xor a
+        ld (INPROG),a
+        ld (BRKN),a
+        ld (DCNT),a
+        call G_NOCLIP
+        ei
+        ld a,(PWHO)
+        push af
+        call winrec
+        ld (ix+WIN_OPEN),0
+        pop af
+        push af
+        call zremove
+        ld hl,0
+        ld de,512
+        ld bc,192               ; y0 = 0, y1 = 192
+        call damage
+        pop af
+        call startprog
+        call scan               ; the keys still held are not presses
+        ld (LASTKEY),a
+        jp IDLE
 
 ; A = window: IX = its record
 winrec: add a,a
@@ -954,7 +1030,8 @@ drawwin:ld (WNUM),a
         pop af
         push af
         call winrec
-        call $8003
+        ld hl,$8003
+        call callprog
 .nocontent:
         ld hl,SAVEC
         ld de,CX0
@@ -1567,7 +1644,8 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         call winrec
         pop bc
         ld a,c
-        jp $8006
+        ld hl,$8006
+        jp callprog
 
 scan:   ld hl,keytab
         ld d,0                  ; the key found
@@ -1629,7 +1707,8 @@ ticks:  ld a,(FRAMES)
         push af
         call winrec
         ld a,(SECS)
-        call $8009
+        ld hl,$8009
+        call callprog
 .n:     pop af
         inc a
         cp NPROG
