@@ -32,6 +32,7 @@ OLDN    equ $C030               ; before an edit: lines, the caret's line, the n
 OLDL    equ $C032
 OLDS    equ $C034
 DELTA   equ $C036
+OLDLS   equ $C038               ; before an edit: where the caret's line started
 WIDTH   equ $C100               ; by character: its advance
 LINES   equ $C200               ; MAXL words: where each line starts
 BUF     equ $C600               ; to $D5FF
@@ -388,10 +389,16 @@ delete: ld hl,(CUR)
         ld (LEN),hl
         ld hl,-1
 after:  ld (DELTA),hl
-        xor a
-        ld (STATE),a
+        ld hl,STATE             ; "Saved" and the like go: the toolbar too, then
+        ld a,(hl)
+        ld (hl),0
+        push af
         call layout
         call visible
+        pop bc
+        jp nz,whole
+        ld a,b
+        or a
         jp nz,whole
         ; if the lines below stand as they were (moved by one character), only the caret's line has changed
         ld hl,(NL)
@@ -401,6 +408,12 @@ after:  ld (DELTA),hl
         jp nz,whole
         ld hl,(CL)
         ld de,(OLDL)
+        or a
+        sbc hl,de
+        jp nz,whole
+        ld hl,(CL)              ; a word that moved up to the line above
+        call start
+        ld hl,(OLDLS)
         or a
         sbc hl,de
         jp nz,whole
@@ -434,6 +447,8 @@ after:  ld (DELTA),hl
 before: call findcl
         ld hl,(CL)
         ld (OLDL),hl
+        call start
+        ld (OLDLS),de
         ld hl,(NL)
         ld (OLDN),hl
         ld hl,(CL)
@@ -728,7 +743,11 @@ draw:   ld (WINP),ix
         add hl,de
         jr nc,.caret
         call extent
-        ld a,b
+        ld a,b                  ; (spaces hang: a line can be longer than a call can draw)
+        or a
+        jr z,.short
+        ld bc,255
+.short: ld a,b
         or c
         jr z,.n
         ld hl,BUF
