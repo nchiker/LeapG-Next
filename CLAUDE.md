@@ -1,0 +1,31 @@
+# LeapG-Next (working name): the Leap desktop for the FPGA machine
+
+## Decisions (owner, 2026-12-28)
+- New repo. Target: **only the FPGA machine** (Hardware-IDE, Tang Nano 20K), no stock TS2068 version.
+- Purpose: **to show off the FPGA machine.** The board runs at up to 8x, so spend speed on looks.
+- Open: the screen mode (proposed: SCLD 2 mode 6, 512x384 in 256 colours), and a mouse (the board has none).
+
+## The look (owner, 2026-12-28: "everything else looks good", seen on the board)
+- 512x384 (SCLD 2 mode 5), LeapG's clean design drawn natively: the fuller colouring (palette level 3 in `src/spike.asm`),
+  Terminus bold, 32x32 icons, fine title stripes. `tools/gen-screen.mjs` is the reference picture.
+- Still to choose: the border colour. It is the stock chip's: only the 8 normal stock colours. Any other colour needs a
+  Hardware-IDE change. Key B steps through them in the spike.
+- Rejected: the first spike's gradient and 8x8 font.
+
+## Rules
+- Never edit `~/Projects/2068-Hardware-IDE`, `~/Projects/LeapNext` or `~/Projects/LeapG` from here. Copies go in
+  `docs/PROVENANCE.md`.
+- Commit or push only when the owner asks.
+- Tests run headless on the lab's core, copied to `vendor/hw-core` by `tools/pin.mjs` at a fixed commit.
+- The lab is not the board: say what has been seen on the board and what only in the lab.
+- Machine facts: Hardware-IDE `docs/DEVELOPER_GUIDE.md`, `docs/SCLD2_REGISTERS.md`, `docs/LEAPNEXT_CHANGES.md`.
+
+Plan: `docs/PLAN.md`.
+
+## Facts that bind the code (learned on the board)
+- The board switches the added hardware on only for a set with **at least one command bank** (`BANKS.BIN`; `gw_on` in
+  `fpga/rtl/board/ts_romctl.v`). Without it the first spike showed a blank screen (2026-12-28). `tools/shot.mjs` applies
+  the same rule.
+- With banks, hooks act at fixed HOME ROM addresses (`$0D31` resets the new parts). Run from a RAM copy in slot 0
+  (`shadow` in `src/spike.asm`).
+- Show a message on the stock screen when hardware is missing; never stop on a blank screen.
