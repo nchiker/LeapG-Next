@@ -6,7 +6,8 @@
 - **Mouse** (2026-12-29): ports `$FBDF` x, `$FFDF` y (grows upwards), `$FADF` buttons (0 = held); all `$FF` = none. The
   interrupt adds the change since the last frame, two pixels or screen lines a count. The left button is the button; the
   right one does nothing. A mouse that appears does not move the pointer. Needs a bitstream and Pico firmware with the
-  mouse (Hardware-IDE `e7cc8fa`); on an older one the arrows work as before. Lab only: this driver is not yet seen on the board.
+  mouse (Hardware-IDE `e7cc8fa`); on an older one the arrows work as before. Board: the owner uses the mouse in LeapG-Next (2026-12-29);
+  speed, drag, resize and close not reported one by one.
 - A click on a window raises it. On the front window: the title bar drags it (live), the grow box resizes it (live), the
   close box closes it when let go inside it. A title bar or grow box of a window behind can be dragged in the same stroke.
 - A click inside the front window goes to the program as key code 2, the place from `K_MOUSE` (API 5). Only to programs

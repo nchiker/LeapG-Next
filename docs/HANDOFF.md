@@ -6,16 +6,15 @@ Read this, then `CLAUDE.md`, then `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md
 ## Where it stands
 Branch `main`. Commits from this night are **not pushed** (push only when the owner asks; `nchiker/LeapG-Next`, private).
 
-Built this night, **tested in the lab only, nothing seen on the board:**
+Built this night, **tested in the lab; on the board only the mouse is reported (below):**
 - programs loaded from the card (14 windows), "Open a program", settings keep them (`LEAPG.CFG` version 2: the old file is
   ignored once, so the desktop starts as new);
 - the pointer (arrows, Alt or F1), raise / drag / resize / close, clicks to programs;
 - menus (Leap, File, Edit, View);
 - `CALC.LGP`, `PUZZLE.LGP`, `NOTEPAD.LGP`; the keyboard now gives SYMBOL SHIFT signs, punctuation and Delete.
 
-**Mouse (2026-12-29):** the desktop reads it (`docs/POINTER.md`); lab only, all suites passed. The Tang's flash and the
-full-size Pico already have mouse support (the owner's mouse demo passed). Also check: the pointer's speed, click and drag
-with the mouse.
+**Mouse (2026-12-29):** the desktop reads it (`docs/POINTER.md`); all suites passed in the lab, and on the board the owner can
+use the mouse in LeapG-Next. Not reported one by one: the pointer's speed, drag, resize, close.
 
 ## Board check (the owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
