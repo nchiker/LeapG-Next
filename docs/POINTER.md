@@ -3,6 +3,8 @@
 - **Arrow keys** move it (2 screen pixels a frame, 4 after 10 frames, 8 after 24). **Alt** (either) or **F1** is the button.
   All read from the new-keys registers `$20-$23`; `$24` = 1 so that they press no stock key (CAPS SHIFT + 5 6 7 8 still move
   the front window). A board without that part has no pointer and works as before.
+- While a program that asked for editor keys (`K_GRAB` 2: Notepad) is in front, no menu is open and a mouse is there, the
+  arrows are the program's and leave the pointer alone (`PROGRAMS.md`).
 - **Mouse** (2026-12-29): ports `$FBDF` x, `$FFDF` y (grows upwards), `$FADF` buttons (0 = held); all `$FF` = none. The
   interrupt adds the change since the last frame, two pixels or screen lines a count. The left button is the button; the
   right one does nothing. A mouse that appears does not move the pointer. Needs a bitstream and Pico firmware with the

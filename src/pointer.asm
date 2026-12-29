@@ -19,6 +19,10 @@ MHAVE   equ $E746               ; a mouse was there at the last interrupt
 MLASTX  equ $E747               ; its counters then
 MLASTY  equ $E748
 MBTN    equ $E749               ; not 0: its left button is down
+EDARROWS equ $E74A              ; not 0: the arrows are the front program's (K_GRAB 2), the pointer stays
+PDRAG   equ $E74B               ; the window + 1 the button went down inside, while held (K_POINTER)
+REPCODE equ $E74C               ; an editor's key held, and the frame it acts again
+REPAT   equ $E74D               ; word
 MOUSEB  equ $FADF               ; the mouse ports: buttons (0 = held, bit 1 left), x, y (grows upwards); all $FF: no mouse
 SPR     equ $E750               ; 18 records of 8: the pointer's two, then the programs' sixteen
 SPRN    equ 18
@@ -110,7 +114,11 @@ ptrisr: push bc
         ld (CY),hl
         jr .move
 .up:    ld (hl),0
-.move:  ld a,c
+.move:  ld a,(EDARROWS)
+        or a
+        jr z,.arrows
+        ld c,0
+.arrows:ld a,c
         and 15
         ld hl,HELD
         jr nz,.held
@@ -274,7 +282,11 @@ pointer:ld a,(MENU)
         ld (CLICK),a
         call msgclear
         call press
-.d:     ld a,(DRAG)
+.d:     ld a,(BTN)
+        or a
+        jr nz,.held
+        ld (PDRAG),a
+.held:  ld a,(DRAG)
         or a
         ret z
         ld a,(ZCNT)
@@ -498,6 +510,9 @@ press:  ld hl,(CY)
         ld a,($800E)
         cp 5                    ; a program from before clicks does not get them
         ret c
+        ld a,(ZLIST)
+        inc a
+        ld (PDRAG),a
         ld c,2
         jp tokey
 arrow:  INCBIN "build/pointer.bin"

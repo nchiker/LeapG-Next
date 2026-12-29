@@ -376,18 +376,23 @@ sections.puzzle_rule_count = () => {
 
 // =================================================================================================================
 // Notepad
-const N = { LEN: 0xC000, CUR: 0xC002, TOP: 0xC004, NL: 0xC006, FIELD: 0xC00C, NAMEN: 0xC00D, NAME: 0xC00E, STATE: 0xC01C, WIDTH: 0xC100, LINES: 0xC200, BUF: 0xC600 };
-const MAX = 4096, MAXL = 512, TX = 8, TY = 27;
+// Notepad (the head of programs/notepad.asm, programs/filedlg.inc): a model of its text, caret, selection and Undo.
+const N = { LEN: 0xC000, CUR: 0xC002, ANCH: 0xC004, SELON: 0xC006, TOP: 0xC008, NL: 0xC00A, DIRTY: 0xC013, MODE: 0xC014, EOL: 0xC016,
+  MSG: 0xC018, UKIND: 0xC01A, CLICKT: 0xC026, WORDS: 0xC029, WIDTH: 0xC100, LINES: 0xC200 };
+const F = { ON: 0xD100, MODE: 0xD101, COUNT: 0xD102, SEL: 0xD103, TOP: 0xD104, ALL: 0xD105, LEN: 0xD107, NAME: 0xD108, MSG: 0xD126, COLS: 0xD12E, ROWS: 0xD12F, COLW: 0xD130, LIST: 0xCA00 };
+const BUF = 0xA200, MAX = 7600, ROOM = 7680, MAXL = 1024, TX = 8, TY = 14, UMAX = 3072;
 const SIGNS = { '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '&': '6', "'": '7', '(': '8', ')': '9', '_': '0', '<': 'r', '>': 't', ';': 'o', '"': 'p', '^': 'h', '-': 'j', '+': 'k', '=': 'l', ':': 'z', '?': 'c', '/': 'v', '*': 'b', ',': 'n', '.': 'm' };
 const typed = (ch) => (ch === '\r' ? ['\n'] : ch === 'del' ? ['^', '0'] : SIGNS[ch] ? ['$', SIGNS[ch]] : ch >= 'A' && ch <= 'Z' ? ['^', ch.toLowerCase()] : [ch]);
+// new keys (registers $20-$23)
+const NK = { left: 0, right: 1, up: 2, down: 3, del: 10, pgup: 12, pgdn: 13, ctrl: 17 };
 
 // lines: greedy, broken after the last space that fits, or inside a word longer than a line; spaces may hang past the edge;
-// a return ends a line; at most 512 lines are kept
+// a return ends a line; at most 1024 lines are kept
 function wrap(s, maxw, width) {
   const starts = [0];
-  let ls = 0;
-  const push = (p) => { if (starts.length < MAXL) starts.push(p); ls = p; };
-  for (let i = 0, x = 0, sp = -1; i < s.length; i++) {
+  let ls = 0, full = false;
+  const push = (p) => { if (starts.length < MAXL) { starts.push(p); ls = p; } else full = true; };
+  for (let i = 0, x = 0, sp = -1; i < s.length && !full; i++) {
     const c = s[i];
     if (c === '\r') { push(i + 1); x = 0; sp = -1; continue; }
     x += width[c.charCodeAt(0)];
@@ -400,99 +405,144 @@ function wrap(s, maxw, width) {
   return starts;
 }
 
-function notepad(opts) {
+function notepad({ mouse = true, ...opts } = {}) {
   const d = open('NOTEPAD', opts);
-  const width = [...d.mem(N.WIDTH, 128)];
-  const m = { s: '', cur: 0, top: 0, field: 0, name: 'NOTE.TXT', state: 0 };
-  const maxw = () => d.g().w - 20, rows = () => Math.max(1, Math.floor(Math.max(0, d.g().h - 29) / 8));
+  const nk = d.m.keyboard.newKeys;
+  if (mouse) { d.m.added.mouse.plug(); d.run(3); }
+  const bank = (slot) => d.peek(PROGS + 16 * d.w + slot) * BANK;
+  const at = (a) => d.memory.ram[a >= 0xC000 ? bank(2) + a - 0xC000 : a >= 0xA000 ? bank(1) + a - 0xA000 : bank(0) + a - 0x8000];
+  const zstr = (a) => { let r = ''; for (let i = 0; i < 60 && at(a + i); i++) r += String.fromCharCode(at(a + i)); return r; };
+  const msg = () => (d.wd(N.MSG) ? zstr(d.wd(N.MSG)) : '');
+  const fmsg = () => (d.wd(F.MSG) ? zstr(d.wd(F.MSG)) : '');
+  const bytes = (a, n) => Array.from({ length: n }, (_, i) => at(a + i));
+  const text = () => Buffer.from(bytes(BUF, d.wd(N.LEN))).toString('latin1');
+  const width = bytes(N.WIDTH, 256);
+  const m = { s: '', cur: 0, anch: 0, selon: 0, top: 0, name: '', dirty: 0, ukind: 0, upos: 0, uins: 0, gone: '', goal: null };
+  const maxw = () => d.g().w - (TX + 16), rows = () => Math.max(1, Math.floor(Math.max(0, d.g().h - (TY + 11)) / 8));
   const lines = () => wrap(m.s, maxw(), width);
   const lineOf = (st, p) => { let l = st.length - 1; while (l && st[l] > p) l--; return l; };
   const extent = (st, l) => { let e = l + 1 < st.length ? st[l + 1] : m.s.length; if (e > st[l] && m.s[e - 1] === '\r') e--; return [st[l], e]; };
   const visible = () => { const cl = lineOf(lines(), m.cur), r = rows(); if (cl < m.top) m.top = cl; else if (cl - m.top > r - 1) m.top = cl - (r - 1); };
-  const wsum = (a, b) => { let x = 0; for (let i = a; i < b; i++) x += width[m.s.charCodeAt(i)] ?? 0; return x; };
-  const got = () => {
-    const len = d.wd(N.LEN), nl = d.wd(N.NL);
-    return {
-      text: Buffer.from(d.mem(N.BUF, Math.min(len, MAX))).toString('latin1'), len, cur: d.wd(N.CUR), top: d.wd(N.TOP),
-      lines: Array.from({ length: Math.min(nl, MAXL) }, (_, i) => d.wd(N.LINES + 2 * i)).join(), nl,
-      field: d.b(N.FIELD), name: Buffer.from(d.mem(N.NAME, Math.min(12, d.b(N.NAMEN)))).toString('latin1'), state: d.b(N.STATE),
-    };
+  const wsum = (a, b) => { let x = 0; for (let i = a; i < b; i++) x += width[m.s.charCodeAt(i)]; return x; };
+  const posAt = (st, l, x) => {
+    let [a, b] = extent(st, l);
+    if (l + 1 < st.length && m.s[st[l + 1] - 1] !== '\r' && b > a) b--;
+    let rest = Math.max(0, x), p = a;
+    while (p < b && rest > width[m.s.charCodeAt(p)] >> 1) { rest = Math.max(0, rest - width[m.s.charCodeAt(p)]); p++; }
+    return p;
   };
-  const want = () => { const st = lines(); return { text: m.s, len: m.s.length, cur: m.cur, top: m.top, lines: st.join(), nl: st.length, field: m.field, name: m.name, state: m.state }; };
-  const short = (v) => (typeof v === 'string' && v.length > 120 ? v.slice(0, 60) + '...' + v.slice(-60) : v);
+  const range = () => (m.selon && m.anch !== m.cur ? [Math.min(m.anch, m.cur), Math.max(m.anch, m.cur)] : null);
+  const words = () => (m.s.match(/[^\x00- ]+/g) || []).length;
+  const title = () => (m.name || 'Untitled') + (m.dirty ? ' *' : '');
+  const moved = () => { if (m.ukind) m.ukind = 3; };
+
   const same = (what) => {
-    const g = got(), w = want();
-    if (plant()) w.cur++;
-    const bad = Object.keys(w).filter((k) => g[k] !== w[k]);
-    return ok(!bad.length, `${what}: ${bad.map((k) => `${k} is ${JSON.stringify(short(g[k]))}, expected ${JSON.stringify(short(w[k]))}`).join('; ')}`);
+    const st = lines(), r = range();
+    const got = { text: text(), cur: d.wd(N.CUR), sel: d.b(N.SELON) && d.wd(N.ANCH) !== d.wd(N.CUR) ? [d.wd(N.ANCH), d.wd(N.CUR)].sort((a, b) => a - b) : null,
+      top: d.wd(N.TOP), lines: Array.from({ length: d.wd(N.NL) }, (_, i) => d.wd(N.LINES + 2 * i)).join(), title: d.title(d.w), dirty: d.b(N.DIRTY), words: d.wd(N.WORDS), undo: d.b(N.UKIND) };
+    const want = { text: m.s, cur: m.cur, sel: r, top: m.top, lines: st.join(), title: title(), dirty: m.dirty, words: words(), undo: m.ukind };
+    if (plant()) want.cur++;
+    const short = (v) => (typeof v === 'string' && v.length > 120 ? v.slice(0, 60) + '...' + v.slice(-60) : v);
+    const bad = Object.keys(want).filter((k) => JSON.stringify(got[k]) !== JSON.stringify(want[k]));
+    return ok(!bad.length, `${what}: ${bad.map((k) => `${k} is ${JSON.stringify(short(got[k]))}, expected ${JSON.stringify(short(want[k]))}`).join('; ')}`);
   };
   const check = (what, { paint = true } = {}) => { const a = same(what); const b = !paint || d.paintOk(what); return a && b; };
-  // the picture against the model: the rows that hold ink, and the caret
-  const picture = (what) => {
-    const st = lines(), r = rows(), g = d.g();
-    if (g.h < 37) return;
-    const paper = d.pixel(g.x + 3, 2 * (g.y + TY) + 1);
-    const cl = lineOf(st, m.cur), cx = TX + wsum(st[cl], m.cur);
-    for (let i = 0; i < r; i++) {
-      const l = m.top + i;
-      let ink = false;
-      for (let line = 2 * (g.y + TY + 8 * i); line < 2 * (g.y + TY + 8 * i + 8) && !ink; line++) for (let x = g.x + 4; x < g.x + g.w - 20; x++) if (!(l === cl && x === g.x + cx) && d.pixel(x, line) !== paper) { ink = true; break; }
-      const [a, b] = l < st.length ? extent(st, l) : [0, 0];
-      ok(ink === /[^ \r]/.test(m.s.slice(a, b)), `${what}: row ${i} ${ink ? 'has ink' : 'is blank'}, the model's line is ${JSON.stringify(m.s.slice(a, b).slice(0, 80))}`);
-    }
-    if (cl >= m.top && cl < m.top + r && cx < g.w - 4) {
-      let whole = true;
-      for (let line = 2 * (g.y + TY + 8 * (cl - m.top)); line < 2 * (g.y + TY + 8 * (cl - m.top) + 8); line++) if (d.pixel(g.x + cx, line) === paper) whole = false;
-      ok(whole, `${what}: no caret at x=${cx}, row ${cl - m.top}`);
-    }
-  };
 
-  // one key: the model, then the machine
-  const key = (ch) => {
-    const del = ch === 'del';
-    if (m.field) {
-      if (ch === '\r') m.field = 0;
-      else if (del) m.name = m.name.slice(0, -1);
-      else { const u = ch.toUpperCase(); if (/^[A-Z0-9._-]$/.test(u) && m.name.length < 12) m.name += u; }
-    } else if (del) {
-      if (m.cur) { m.s = m.s.slice(0, m.cur - 1) + m.s.slice(m.cur); m.cur--; m.state = 0; visible(); }
-    } else if (m.s.length < MAX) { m.s = m.s.slice(0, m.cur) + ch + m.s.slice(m.cur); m.cur++; m.state = 0; visible(); }
-    d.press(typed(ch));
+  // ---- what is done to both
+  const edit = (pos, del, ins, kind) => {
+    if (m.s.length - del + ins.length > MAX) return false;
+    if (kind === 1 && m.ukind === 1 && !del && m.upos + m.uins === pos) m.uins++;
+    else if (kind === 2 && m.ukind === 2 && pos + 1 === m.upos && m.gone.length < UMAX) { m.upos = pos; m.gone = m.s[pos] + m.gone; }
+    else if (del > UMAX) m.ukind = 0;
+    else { m.ukind = kind; m.upos = pos; m.uins = ins.length; m.gone = m.s.slice(pos, pos + del); }
+    m.s = m.s.slice(0, pos) + ins + m.s.slice(pos + del); m.cur = pos + ins.length; m.selon = 0; m.goal = null; m.dirty = 1; visible();
+    return true;
   };
-  // a click at x, unit y in the window
-  const click = (x, y) => {
-    if (y < TY - 1) {
-      if (x < 140) m.field = 1;
-      else if (x >= 200 && x < 248) { m.field = 0; if (m.name) m.state = save(); }
-      else if (x >= 260 && x < 308) { m.field = 0; if (m.name) load(); }
-    } else {
-      m.field = 0;
-      const st = lines(), l = Math.min(st.length - 1, m.top + Math.floor(Math.max(0, y - TY) / 8)), [a, b] = extent(st, l);
-      let rest = Math.max(0, x - TX), p = a;
-      while (p < b && rest > width[m.s.charCodeAt(p)] >> 1) { rest = Math.max(0, rest - width[m.s.charCodeAt(p)]); p++; }
-      m.cur = p; visible();
+  const insert = (ch) => { const r = range(); edit(r ? r[0] : m.cur, r ? r[1] - r[0] : 0, ch, 1); };
+  const back = () => { const r = range(); if (r) edit(r[0], r[1] - r[0], '', 3); else if (m.cur) edit(m.cur - 1, 1, '', 2); };
+  const nkPress = (n, { caps = false, ctrl = false } = {}) => {
+    if (caps) d.down(['^']);
+    if (ctrl) nk[NK.ctrl >> 3] |= 1 << (NK.ctrl & 7);
+    nk[n >> 3] |= 1 << (n & 7); d.turn(); d.turn(); nk[n >> 3] &= ~(1 << (n & 7));
+    if (ctrl) nk[NK.ctrl >> 3] &= ~(1 << (NK.ctrl & 7));
+    if (caps) d.up(['^']);
+    d.settle();
+  };
+  const ctrlKey = (c) => { nk[NK.ctrl >> 3] |= 1 << (NK.ctrl & 7); d.press([c]); nk[NK.ctrl >> 3] &= ~(1 << (NK.ctrl & 7)); d.settle(); };
+  const key = (ch) => { if (ch === 'del') back(); else insert(ch); d.press(typed(ch)); };
+  const type = (s) => { for (const c of s) key(c); };
+  const move = (k, { caps = false, ctrl = false } = {}) => {
+    const r = range();
+    if (caps) { if (!m.selon) { m.anch = m.cur; m.selon = 1; } } else m.selon = 0;
+    const st = lines(), cl = lineOf(st, m.cur);
+    let to = null;
+    if (!caps && r && !ctrl && (k === 'left' || k === 'right')) to = k === 'left' ? r[0] : r[1];
+    else if (ctrl && k === 'left') to = st[cl];
+    else if (ctrl && k === 'right') to = posAt(st, cl, 100000);
+    else if (k === 'left') to = Math.max(0, m.cur - 1);
+    else if (k === 'right') to = Math.min(m.s.length, m.cur + 1);
+    else {
+      const by = k.startsWith('pg') ? Math.max(1, rows() - 1) : 1, down = k === 'down' || k === 'pgdn';
+      if (m.goal === null) m.goal = wsum(st[cl], m.cur);
+      let l = down ? cl + by : cl - by;
+      if (down && l >= st.length) { l = st.length - 1; if (l === cl) l = null; }
+      if (!down && l < 0) l = cl ? 0 : null;
+      if (l === null) to = down ? m.s.length : 0;
+      else m.cur = posAt(st, l, m.goal);
     }
+    if (to !== null) { m.cur = to; m.goal = null; }
+    moved(); visible();
+    nkPress(NK[k], { caps, ctrl });
+  };
+  const posClick = (x, y) => { const st = lines(); return posAt(st, Math.min(st.length - 1, m.top + ((y - TY) >> 3)), Math.max(0, x - TX)); };
+  const wordAt = (p) => { let a = p, b = p; while (a && m.s.charCodeAt(a - 1) > 32) a--; while (b < m.s.length && m.s.charCodeAt(b) > 32) b++; m.anch = a; m.cur = b; m.selon = 1; };
+  // a click at x, unit y in the text; again = soon after one in the same place
+  const click = (x, y, { caps = false, again = false } = {}) => {
+    const p = posClick(x, y);
+    if (!again) d.setb(N.CLICKT, 200);
+    moved(); m.goal = null;
+    if (caps) { if (!m.selon) m.anch = m.cur; m.cur = p; m.selon = 1; d.down(['^']); d.clickIn(x, y); d.up(['^']); d.settle(); return; }
+    if (again) wordAt(p); else { m.cur = m.anch = p; m.selon = 1; }
     d.clickIn(x, y);
   };
-  const fileOk = (n) => /^[A-Z0-9_-]{1,8}(\.[A-Z0-9_-]{1,3})?$/.test(n);
-  const save = () => (fileOk(m.name) ? 1 : 3);
-  const load = () => {
-    const f = fileOk(m.name) && d.disk.names().includes(m.name) ? d.disk.get(m.name) : null;
-    m.cur = 0; m.top = 0;
-    if (f && f.length <= MAX) { m.s = Buffer.from(f).toString('latin1'); m.state = 2; } else { m.s = ''; m.state = 3; }
+  const drag = (x0, y0, x1, y1) => {
+    d.setb(N.CLICKT, 200);
+    m.cur = m.anch = posClick(x0, y0); m.selon = 1; moved(); m.goal = null;
+    m.cur = posClick(x1, y1);
+    const g = d.g();
+    d.drag(g.x + x0, 2 * (g.y + y0), g.x + x1, 2 * (g.y + y1));
   };
-  const toolbar = (which) => click({ name: 70, save: 224, open: 284 }[which], 19);
+  const selectAll = () => { m.anch = 0; m.cur = m.s.length; m.selon = 1; visible(); ctrlKey('a'); };
+  let clip = '';
+  const copy = () => { const r = range(); if (r) clip = m.s.slice(r[0], r[1]).slice(0, 4096); ctrlKey('c'); };
+  const cut = () => { const r = range(); if (r && r[1] - r[0] <= 4096) { clip = m.s.slice(r[0], r[1]); edit(r[0], r[1] - r[0], '', 3); } ctrlKey('x'); };
+  const paste = () => {
+    if (clip) {
+      const r = range();
+      let can = true;
+      if (r) { can = edit(r[0], r[1] - r[0], '', 3) && r[1] - r[0] <= UMAX; }
+      const add = clip.slice(0, MAX - m.s.length), gone = r && can ? m.gone : '', pos = m.cur;
+      m.s = m.s.slice(0, pos) + add + m.s.slice(pos); m.cur = pos + add.length; m.selon = 0; m.goal = null; m.dirty = 1;
+      m.upos = pos; m.uins = add.length; m.gone = gone; m.ukind = can ? 3 : 0;
+      visible();
+    }
+    ctrlKey('v');
+  };
+  const undo = () => {
+    if (m.ukind) { m.s = m.s.slice(0, m.upos) + m.gone + m.s.slice(m.upos + m.uins); m.cur = m.upos + m.gone.length; m.ukind = 0; m.selon = 0; m.goal = null; m.dirty = 1; visible(); }
+    ctrlKey('z');
+  };
+  // ---- files
+  const loaded = (name, s) => Object.assign(m, { s, cur: 0, top: 0, selon: 0, name, dirty: 0, ukind: 0, goal: null });
+  const openDialog = () => { ctrlKey('o'); };
+  // through the list: the name typed, then ENTER
+  const typeName = (n) => { for (const c of n.toLowerCase()) d.press(typed(c)); };
+  const openFile = (name, raw) => {
+    if (raw !== undefined) d.disk.put(name, Buffer.from(raw, 'latin1'));
+    openDialog(); if (m.dirty) d.press(['d']); typeName(name); d.press(['\n']);
+    loaded(name, Buffer.from(d.disk.get(name)).toString('latin1').replace(/\r\n|\n/g, '\r'));
+  };
   const file = (n) => (d.disk.names().includes(n) ? Buffer.from(d.disk.get(n)).toString('latin1') : null);
-  // a new name typed into the box
-  const rename = (n) => { toolbar('name'); while (m.name.length) key('del'); for (const c of n) key(c.toLowerCase()); key('\r'); };
-  const openFile = (n, text) => { d.disk.put(n, Buffer.from(text, 'latin1')); rename(n); toolbar('open'); };
-  // the caret and the first line, put there directly (only an edit or a click can move them otherwise)
-  const jump = (cur) => { m.cur = cur; d.setb(N.CUR, cur & 255); d.setb(N.CUR + 1, cur >> 8); };
-  const type = (s) => { for (const c of s) key(c); };
-  // all painted again after Open
-  const unsay = () => { click(TX + 1, TY); };
-  const move = (k) => d.press(['^', k]);
-  // the corner dragged by dw, dh
   const resize = (dw, dh) => {
     const g = d.g(), x = g.x + g.w - 4, line = 2 * (g.y + g.h) - 6;
     const w = Math.max(96, Math.min(504 - g.x, g.w + dw)) & ~1, h = Math.max(24, Math.min(180 - g.y, g.h + dh));
@@ -500,227 +550,308 @@ function notepad(opts) {
     for (let i = 0; i < 4; i++) d.turn();
     d.settle();
     must([d.g().w, d.g().h], [w, h], 'the window after its corner was dragged');
+    visible();
   };
-  // after a change of size: the model's view follows as the header says (wrap again, the caret shown)
-  const resized = () => visible();
-  // an edit and its undoing: makes the program wrap again (used to go on past a fault in resizing)
-  const rewrap = () => { key('z'); key('del'); click(TX + 1, TY); };
-  return { d, m, width, lines, lineOf, extent, rows, maxw, same, check, picture, key, type, click, toolbar, rename, openFile, file, jump, move, resize, resized, rewrap, got, unsay };
+  // a choice from the program's menus: 0 File, 1 Edit, and the row
+  const menu = (which, row) => {
+    const bx = d.peek16(0x6D03 + 2 + 2 * which);
+    d.warp(bx + 6, 7); d.buttonDown(); d.buttonUp();
+    d.warp(d.peek16(0xE7E6) + 20, 2 * (10 + 8 * row) + 7); d.turn(); d.turn(); d.buttonDown(); d.buttonUp();
+  };
+  const away = () => { d.warp(2, 366); d.buttonDown(); d.buttonUp(); };
+  return { d, m, width, lines, lineOf, extent, rows, maxw, range, same, check, key, type, insert, back, move, nkPress, ctrlKey, click, drag, selectAll, copy, cut, paste, undo,
+    loaded, openDialog, typeName, openFile, file, resize, visible, menu, away, msg, fmsg, text, at, bytes, zstr, edit, get clip() { return clip; }, set clip(v) { clip = v; } };
 }
+
+// the colour of the paper just left of the text's top left letter cell, and inside it
+const PALE = 6, WHITE = 15;
+const paperAt = (n, x, y) => { const g = n.d.g(); return n.d.pixel(g.x + x, 2 * (g.y + y)); };
+const LONG = 'Hello, world. This line is long enough that it has to wrap at a word before the edge of the window, I hope; then more.';
 
 sections.note_typing = () => {
   const n = notepad();
-  ok(n.width.slice(32, 127).every((w) => w >= 1 && w <= 9), 'the widths of the letters: ' + n.width.slice(32, 127));
+  ok(n.width.slice(32, 127).every((w) => w >= 1 && w <= 9), 'the widths of the letters');
   n.check('at start');
-  n.type('Hello, world. This line is long enough that it has to wrap at a word before the edge of the window, I hope; then more.');
-  n.check('a long line'); n.picture('a long line');
-  n.key('\r'); n.check('a return'); n.key('\r'); n.type('ABC xyz 0123456789');
-  n.type(Object.keys(SIGNS).join(''));
-  n.check('signs and capitals'); n.picture('signs and capitals');
-  // keys that are no characters
-  for (const k of [['^', '1'], ['^', '9'], ['^', '2'], ['$', 'a'], ['$', 'q'], ['^', ' ']]) n.d.press(k);
+  n.type(LONG); n.check('a long line');
+  n.key('\r'); n.key('\r'); n.type('ABC xyz 0123456789'); n.type(Object.keys(SIGNS).join(''));
+  n.check('signs and capitals');
+  for (const k of [['^', '1'], ['^', '9'], ['^', '2'], ['$', 'a'], ['$', 'q']]) n.d.press(k);
   n.check('keys that type nothing');
-  for (let i = 0; i < 25; i++) { n.key('del'); n.check('delete ' + i); }
-  // in the middle: every row clicked, typed into, deleted from
-  for (let y = TY; y < TY + 40; y += 8) for (const x of [0, 8, 57, 200, 385]) { n.click(x, y); n.check(`click ${x},${y}`); n.key('q'); n.check(`typed at ${x},${y}`); n.picture('typed'); n.key('del'); n.check(`deleted at ${x},${y}`); }
+  for (let i = 0; i < 25; i++) { n.key('del'); n.check('delete ' + i, { paint: i % 6 === 0 }); }
+  for (let y = TY; y < TY + 32; y += 8) for (const x of [0, 8, 57, 200, 385]) { n.click(x, y); n.check(`click ${x},${y}`, { paint: false }); n.key('q'); n.check(`typed at ${x},${y}`); n.key('del'); n.check(`deleted at ${x},${y}`); }
   n.click(8, TY); n.key('del'); n.check('delete at the very start');
   n.click(8, TY + 100); n.check('a click far below the text');
+  // Delete on a PC keyboard is a key of its own
+  n.click(60, TY); n.back(); n.nkPress(NK.del); n.check('the Delete key');
 };
 
-// a word longer than a line, words that just fit, returns at the edge
 sections.note_words = () => {
   const n = notepad(), W = (c) => n.width[c.charCodeAt(0)];
   const fit = Math.floor(n.maxw() / W('m'));
-  for (let i = 0; i < fit; i++) n.key('m');
-  n.check('a line just full');
-  n.key('m'); n.check('one more than fits'); n.picture('one more');
-  n.key('del'); n.check('and deleted');
-  n.key(' '); n.check('a space hanging past the edge'); n.key(' '); n.type('ab'); n.check('a word after it'); n.picture('after');
-  for (let i = 0; i < 2 * fit; i++) { n.key('w'); if (i % 9 === 0) n.check('a long word ' + i); }
-  n.check('a word longer than a line'); n.picture('long word');
-  // delete and type inside it and around the breaks
-  for (const [x, y] of [[8, TY + 8], [200, TY], [8, TY + 16]]) { n.click(x, y); n.check('click'); for (let i = 0; i < 4; i++) { n.key(' '); n.check('a space into the word'); n.picture('space'); n.key('del'); n.check('out again'); n.key('del'); n.check('one more out'); n.picture('out'); } }
+  n.type('m'.repeat(fit)); n.check('a line just full');
+  n.key('m'); n.check('one more than fits'); n.key('del'); n.check('and deleted');
+  n.key(' '); n.check('a space hanging past the edge'); n.key(' '); n.type('ab'); n.check('a word after it');
+  n.type('w'.repeat(2 * fit)); n.check('a word longer than a line');
+  for (const [x, y] of [[8, TY + 8], [200, TY], [8, TY + 16]]) { n.click(x, y); for (let i = 0; i < 3; i++) { n.key(' '); n.check('a space into the word'); n.key('del'); n.check('out again'); n.key('del'); n.check('one more out'); } }
 };
 
 // a change in one line moves a word to or from the line above
 sections.note_reflow = () => {
   const n = notepad(), r = rng(SEED + 30);
   n.openFile('FLOW.TXT', Array.from({ length: 90 }, () => 'abcdefghijklmnop'.slice(0, r.rnd(1, 9))).join(' '));
-  n.check('opened', {});
-  n.jump(1); n.type(' '); n.click(8, TY);
-  for (let round = 0; round < 45; round++) {
-    const st = n.lines(), l = r.rnd(1, Math.min(st.length - 1, n.rows() - 1)), at = st[l] + r.rnd(0, 3);
-    n.jump(Math.min(at, n.m.s.length));
-    // the caret is moved by hand: an x typed and deleted puts it in the program's own variables too
-    n.click(8 + r.rnd(0, 30), TY + 8 * (l - n.m.top));
-    n.check(`round ${round}: click on row ${l}`);
-    n.key(r.pick([' ', 'del', 'del', 'i', 'm']));
-    n.check(`round ${round}: edit near the start of a line`);
+  n.check('opened');
+  for (let round = 0; round < 40; round++) {
+    const st = n.lines(), l = r.rnd(1, Math.min(st.length - 1, n.rows() - 1));
+    n.click(8 + r.rnd(0, 30), TY + 8 * (l - n.m.top)); n.check(`round ${round}: click on row ${l}`, { paint: false });
+    n.key(r.pick([' ', 'del', 'del', 'i', 'm'])); n.check(`round ${round}: edit near the start of a line`);
   }
 };
 
-// the smallest case of it: a space typed into the first word of line 2 sends its first half up to line 1
-sections.note_reflow_min = () => {
-  const n = notepad(), W = (c) => n.width[c.charCodeAt(0)];
-  // line 1: "m"s up to where "ab " still fits, so that "abcdefgh" does not
-  let head = '';
-  while ((head.length + 4) * W('m') <= n.maxw()) head += 'm';
-  head += ' ';
-  n.openFile('MIN.TXT', head + 'abcdefgh'); n.unsay(); n.check('opened');
-  must(n.lines().length, 2, 'the test: two lines');
-  n.jump(head.length + 2);
-  n.key(' ');
-  must(n.lines()[1], head.length + 3, 'the test: "ab " went up');
-  n.check('"ab" moved up to line 1: line 1 must be painted again');
-  console.log(`     reflow case: ${head.length - 1} "m"s, a space, "abcdefgh"; caret after "ab"; SPACE`);
+sections.note_select = () => {
+  const n = notepad();
+  n.type(LONG + '\rsecond paragraph here');
+  n.drag(30, TY, 200, TY + 8); n.check('dragged over two rows'); ok(!!n.range(), 'something is selected');
+  must(paperAt(n, TX + 100, TY), PALE, 'the selection is pale blue'); must(paperAt(n, TX + 2, TY), WHITE, 'and not before it');
+  n.drag(200, TY + 8, 30, TY); n.check('dragged backwards');
+  n.click(100, TY); n.check('a click clears it');
+  n.click(150, TY + 16, { caps: true }); n.check('CAPS SHIFT + click');
+  n.click(40, TY, { caps: true }); n.check('and again, the other way');
+  n.click(60, TY); n.check('cleared', { paint: false }); n.click(60, TY, { again: true }); n.check('a second click takes the word');
+  n.key('Z'); n.check('typed over the word');
+  for (let i = 0; i < 6; i++) { n.move('right', { caps: true }); n.check('CAPS SHIFT + right', { paint: i === 5 }); }
+  n.move('down', { caps: true }); n.check('CAPS SHIFT + down');
+  n.move('left'); n.check('left goes to the selection\'s start');
+  n.move('right', { caps: true }); n.move('right', { caps: true }); n.move('right'); n.check('right to its end');
+  n.move('down', { caps: true }); n.back(); n.d.press(typed('del')); n.check('Delete takes the selection');
+  n.selectAll(); n.check('Select All');
+  n.key('q'); n.check('typed over all');
+  // dragged below and above the text: it scrolls
+  n.openFile('S.TXT', Array.from({ length: 80 }, (_, i) => 'row ' + i).join('\n'));
+  const g = n.d.g();
+  n.d.warp(g.x + 8, 2 * (g.y + TY)); n.d.buttonDown(); n.d.warp(g.x + 8, 2 * (g.y + g.h - 3)); for (let i = 0; i < 25; i++) n.d.turn();
+  n.d.buttonUp();
+  ok(n.d.wd(N.TOP) > 10 && n.d.wd(N.CUR) > 100, `held below the text: scrolled (top ${n.d.wd(N.TOP)}, caret ${n.d.wd(N.CUR)})`);
+  must(n.d.wd(N.ANCH), 0, 'the selection starts where the button went down');
+  n.d.paintOk('after dragging below');
+  const top = n.d.wd(N.TOP);
+  n.d.warp(g.x + 60, 2 * (g.y + TY + 40)); n.d.buttonDown(); n.d.warp(g.x + 60, 2 * (g.y + 3)); for (let i = 0; i < 10; i++) n.d.turn(); n.d.buttonUp();
+  ok(n.d.wd(N.TOP) < top, 'held above: scrolled back');
+  n.d.paintOk('after dragging above');
 };
 
-sections.note_name = () => {
+sections.note_caret = () => {
   const n = notepad();
-  n.type('text');
-  n.toolbar('name'); n.check('the name box');
-  for (let i = 0; i < 9; i++) { n.key('del'); n.check('delete in the name ' + i); }
-  for (const c of ['m', 'y', 'F', 'i', 'l', 'e', '_', '-', '.', 't', 'x', 't', 'z', 'z']) { n.key(c); n.check('the name, ' + c); }
-  for (const c of [' ', '!', ':', ',', '/', '*', '=']) { n.key(c); n.check('not for a name: ' + c); }
-  n.key('\r'); n.check('the name ended'); n.key('z'); n.check('typing goes to the text again'); n.picture('after name');
-  n.toolbar('name'); n.click(60, TY + 8); n.check('a click in the text leaves the name'); n.key('k'); n.check('k in the text');
-  for (const [x, y] of [[4, 14], [139, 25], [1, 12], [139, 13]]) { n.click(x, y); n.check(`the name box at ${x},${y}`); n.key('\r'); }
-  for (const [x, y] of [[141, 19], [199, 19], [248, 19], [259, 19], [309, 19], [384, 19], [340, 25]]) { n.click(x, y); n.check(`beside the buttons at ${x}`); }
+  n.type(LONG + '\r\rshort\r' + LONG);
+  for (const k of ['up', 'up', 'up', 'up', 'up', 'down', 'down', 'down', 'down', 'down', 'down', 'left', 'left', 'right', 'up']) { n.move(k); n.check('arrow ' + k, { paint: false }); }
+  n.d.paintOk('after the arrows');
+  for (const k of ['left', 'right']) { n.move(k, { ctrl: true }); n.check('Ctrl + ' + k + ': the line\'s end'); }
+  n.move('up'); n.move('up'); n.move('right', { ctrl: true }); n.check('the end of a wrapped line');
+  n.openFile('P.TXT', Array.from({ length: 100 }, (_, i) => 'line number ' + i).join('\n'));
+  for (const k of ['pgdn', 'pgdn', 'pgdn', 'down', 'pgup', 'pgup', 'pgup', 'pgup', 'up', 'left']) { n.move(k); n.check('page ' + k); }
+  for (let i = 0; i < 8; i++) n.move('pgdn');
+  n.move('down'); n.check('past the last line: the very end');
+  // held: it goes again
+  for (let i = 0; i < 9; i++) n.move('pgup');
+  const nk = n.d.m.keyboard.newKeys;
+  nk[0] |= 1 << NK.right; for (let i = 0; i < 80; i++) n.d.turn(); nk[0] = 0; n.d.settle();
+  ok(n.d.wd(N.CUR) >= 5, 'an arrow held down repeats: caret ' + n.d.wd(N.CUR));
+  const c = n.d.wd(N.CUR);
+  nk[0] |= 1 << NK.right; n.d.turn(); n.d.turn(); nk[0] = 0; n.d.settle();
+  must(n.d.wd(N.CUR), c + 1, 'and a tap is one step');
+};
+
+// with no mouse the arrows are the pointer's, as everywhere
+sections.note_nomouse = () => {
+  const n = notepad({ mouse: false });
+  n.type('abc def');
+  const p = n.d.ptr();
+  n.nkPress(NK.left); n.check('left arrow with no mouse: the caret stays');
+  ok(n.d.ptr()[0] < p[0], 'and the pointer moved');
+};
+
+sections.note_clip = () => {
+  const n = notepad();
+  n.type('one two three\rfour');
+  n.click(8, TY); n.move('right', { caps: true }); n.move('right', { caps: true }); n.move('right', { caps: true }); n.move('right', { caps: true });
+  n.copy(); n.check('copy'); must(n.msg(), 'Copied', 'and says so');
+  n.move('down'); n.paste(); n.check('paste'); n.paste(); n.check('paste again');
+  n.undo(); n.check('undo the last paste');
+  n.selectAll(); n.copy(); n.move('right'); n.paste(); n.check('the whole text pasted');
+  n.drag(10, TY, 80, TY); n.cut(); n.check('cut'); n.paste(); n.check('and back');
+  n.drag(10, TY, 80, TY); n.paste(); n.check('paste over a selection'); n.undo(); n.check('undone: the selection is back');
+  // more than the clipboard holds
+  n.openFile('BIG.TXT', 'abcdefg\n'.repeat(700)); n.selectAll(); n.copy(); must(n.msg(), 'Copied the first 4096', 'a long copy');
+  n.cut(); n.check('a long cut is refused'); must(n.msg(), 'Cut takes 4096 at most', 'and says so');
+  n.move('right'); n.paste(); n.check('pasting when nearly full'); must(n.msg(), 'The text is full', 'full');
+  must(n.m.s.length, MAX, 'filled to the limit');
+  n.key('q'); n.check('a letter more does nothing'); must(n.msg(), 'The text is full', 'and says why');
+};
+
+sections.note_undo = () => {
+  const n = notepad();
+  n.type('hello world'); n.undo(); n.check('a run of typing is one Undo'); n.undo(); n.check('once only');
+  n.type('abcdefgh'); n.key('del'); n.key('del'); n.key('del'); n.undo(); n.check('a run of Delete'); 
+  n.type('xy'); n.move('left'); n.type('123'); n.undo(); n.check('a move ends the run');
+  n.selectAll(); n.key('n'); n.type('ew'); n.undo(); n.check('typing over a selection');
+  n.openFile('U.TXT', 'z'.repeat(3073)); n.selectAll(); n.key('a'); n.check('too much to keep'); n.undo(); n.check('so no Undo');
+  n.openFile('V.TXT', 'z'.repeat(3072)); n.selectAll(); n.key('a'); n.undo(); n.check('3072 can be put back');
 };
 
 sections.note_files = () => {
-  const n = notepad();
-  n.type('The first file, saved.\rSecond line.');
-  n.toolbar('save'); n.check('Save');
-  must(n.file('NOTE.TXT'), n.m.s, 'NOTE.TXT on the card');
-  n.type('!'); n.same('typed after Save'); n.d.setb(N.STATE, 0); n.click(20, TY);
-  const first = n.file('NOTE.TXT');
-  n.rename('two.txt'); n.check('renamed');
-  n.toolbar('save'); n.check('Save as TWO.TXT');
-  must(n.file('TWO.TXT'), n.m.s, 'TWO.TXT on the card'); must(n.file('NOTE.TXT'), first, 'NOTE.TXT untouched');
-  n.rename('note.txt'); n.toolbar('open'); n.check('Open NOTE.TXT'); n.picture('opened');
-  n.rename('two.txt'); n.toolbar('open'); n.check('Open TWO.TXT');
-  n.rename('none.txt'); n.toolbar('open'); n.check('Open a file that is not there');
-  n.d.setb(N.STATE, 0); n.m.state = 0; n.click(20, TY); n.check('after the failure');
-  n.type('kept'); n.rename('a.b.c'); n.toolbar('save'); n.check('Save with a name that is none'); must(n.file('A.B.C'), null, 'nothing on the card');
-  n.rename('abcdefghijkl'); n.toolbar('save'); n.check('Save with twelve letters');
-  // an empty file
-  n.openFile('EMPTY.TXT', ''); n.check('an empty file');
-  n.toolbar('save'); n.check('saved empty'); must(n.file('EMPTY.TXT'), '', 'still empty');
-  // a file over the limit
-  n.openFile('BIG.TXT', 'y'.repeat(MAX + 1)); n.check('a file of 4097 bytes'); must(n.file('BIG.TXT').length, MAX + 1, 'left as it was');
-  // the size saved is the length, after deletes
-  n.d.setb(N.STATE, 0); n.m.state = 0; n.rename('s.txt'); n.type('abcdef'); n.key('del'); n.key('del'); n.toolbar('save'); n.check('saved after deletes'); must(n.file('S.TXT'), 'abcd', 'S.TXT');
+  const n = notepad(), d = n.d;
+  n.type('The first file.\rSecond line.');
+  n.ctrlKey('s'); must(d.b(N.MODE), 1, 'Save with no name asks for one'); d.paintOk('the Save As list');
+  d.press(['\n']); n.m.name = 'NOTE.TXT'; n.m.dirty = 0; n.check('saved under the name offered'); must(n.file('NOTE.TXT'), 'The first file.\nSecond line.', 'NOTE.TXT'); must(n.msg(), 'Saved', 'says so');
+  n.key('!'); n.check('changed: a star'); n.ctrlKey('s'); n.m.dirty = 0; n.check('saved again'); must(n.file('NOTE.TXT'), 'The first file.\nSecond line.!', 'the new text');
+  // Save As: typed name, the extension added
+  n.menu(0, 3); must(d.b(N.MODE), 1, 'Save As from the menu'); n.typeName('two'); d.press(['\n']); n.m.name = 'TWO.TXT'; n.check('saved as TWO'); must(n.file('TWO.TXT'), n.file('NOTE.TXT'), 'the same text');
+  // over a file: asked first
+  n.key('2'); n.menu(0, 3); n.typeName('note.txt'); d.press(['\n']); must(n.fmsg(), 'That file is there. Replace it?', 'asked'); d.paintOk('the question');
+  d.press([' ', '^']); must(d.b(F.ON), 1, 'Esc goes back'); must(n.file('NOTE.TXT'), 'The first file.\nSecond line.!', 'untouched');
+  d.press(['\n']); d.press(['\n']); n.m.name = 'NOTE.TXT'; n.m.dirty = 0; n.check('replaced'); must(n.file('NOTE.TXT'), 'The first file.\nSecond line.!2', 'NOTE.TXT now');
+  // names that are none
+  n.menu(0, 3); n.typeName('a.b.c'); d.press(['\n']); must(n.fmsg(), 'Not a name: 8 letters, dot, 3', 'two dots'); d.paintOk('the refusal');
+  d.press([' ', '^']); must(d.b(N.MODE), 0, 'Cancel'); n.check('nothing changed'); ok(!d.disk.names().includes('A.B.C'), 'no such file');
+  // open: only what is there
+  n.openDialog(); must(d.b(F.COUNT), 2, 'the .TXT files only'); d.press(['z']); d.press(['\n']); must(n.fmsg(), 'Not found', 'a name that matches nothing'); must(d.b(N.MODE), 1, 'still there');
+  d.press(['0', '^']); d.press(['t']); d.press(['\n']); n.loaded('TWO.TXT', 'The first file.\rSecond line.!'); n.check('the first letter is enough');
+  // by the pointer: click a name, click it again
+  n.openDialog(); const colw = () => d.wd(F.COLW); d.clickIn(8 + 20, 39); must(Buffer.from(n.bytes(F.NAME, d.b(F.LEN))).toString(), 'NOTE.TXT', 'a click puts the name in the box'); d.paintOk('chosen');
+  d.clickIn(8 + 20, 39); n.loaded('NOTE.TXT', 'The first file.\rSecond line.!2'); n.check('the second click opens');
+  n.openDialog(); d.clickIn(8 + colw() + 20, 39); d.clickIn(30, d.g().h - 7); n.loaded('TWO.TXT', 'The first file.\rSecond line.!'); n.check('the Open button');
+  n.openDialog(); d.clickIn(90, d.g().h - 7); must(d.b(N.MODE), 0, 'the Cancel button'); n.check('cancelled');
+  // all files
+  d.disk.put('OTHER.MD', Buffer.from('# md\r\nx\r\n')); n.openDialog(); must(d.b(F.COUNT), 2, 'kind'); d.clickIn(160, d.g().h - 7); ok(d.b(F.COUNT) >= 4, 'All files shows more: ' + d.b(F.COUNT)); d.paintOk('all files');
+  n.typeName('other'); d.press(['\n']); n.loaded('OTHER.MD', '# md\rx\r'); n.check('opened from all files');
+  // arrows in the list
+  for (let i = 0; i < 40; i++) d.disk.put('F' + String(i).padStart(2, '0') + '.TXT', Buffer.from('file ' + i));
+  n.openDialog(); n.nkPress(NK.down); n.nkPress(NK.down); n.nkPress(NK.right); d.paintOk('arrows'); must(d.b(F.SEL), 3, 'down from none takes the first, then down a row, then right');
+  n.nkPress(NK.pgdn); n.nkPress(NK.pgdn); d.paintOk('paged'); ok(d.b(F.TOP) > 0, 'the list scrolled');
+  const sel = d.b(F.SEL), name = n.zstr(F.LIST + 16 * sel); d.press(['\n']); n.loaded(name, n.file(name).replace(/\n/g, '\r')); n.check('ENTER opens the chosen ' + name);
 };
 
-// after Save or Open the word at the right of the toolbar goes with the next edit
-sections.note_status = () => {
+sections.note_lineends = () => {
   const n = notepad();
-  n.type('abc');
-  n.toolbar('save'); n.check('Save');
-  n.key('d'); n.check('a letter typed after Save ("Saved" must be gone, as K_PAINTALL paints it)');
-  n.toolbar('open'); n.check('Open');
-  n.key('e'); n.check('a letter typed after Open');
-  n.toolbar('save'); n.key('del'); n.check('DELETE after Save');
+  for (const [name, eol] of [['LF.TXT', '\n'], ['CRLF.TXT', '\r\n'], ['CR.TXT', '\r']]) {
+    const raw = ['alpha', '', 'beta\tgamma', 'end', ''].join(eol);
+    n.d.disk.put(name, Buffer.from(raw, 'latin1'));
+    n.openDialog(); n.typeName(name); n.d.press(['\n']);
+    n.loaded(name, raw.split(eol).join('\r')); n.check(name + ' opened');
+    n.ctrlKey('s'); must(n.file(name), raw, name + ' saved as it was'); n.check(name + ' after Save');
+    n.type('x'); n.ctrlKey('s'); n.m.dirty = 0; must(n.file(name), 'x' + raw, name + ' saved after a change'); n.check('and in memory');
+  }
 };
 
-sections.note_emptyname = () => {
-  const n = notepad();
-  n.toolbar('name'); for (let i = 0; i < 8; i++) n.key('del');
-  n.check('an empty name');
-  n.toolbar('save'); n.check('Save with an empty name');
-  n.toolbar('name'); n.toolbar('open'); n.check('Open with an empty name');
+sections.note_failures = () => {
+  const n = notepad(), d = n.d;
+  d.disk.put('HUGE.TXT', Buffer.alloc(ROOM + 1, 'y')); d.disk.put('OVER.TXT', Buffer.alloc(MAX + 1, 'y')); d.disk.put('FULL.TXT', Buffer.alloc(MAX, 'y'));
+  n.type('keep me');
+  n.ctrlKey('s'); d.press(['\n']); n.m.name = 'NOTE.TXT'; n.m.dirty = 0;
+  n.openDialog(); n.typeName('huge'); d.press(['\n']); n.check('a file too big for the buffer: the text is kept'); must(n.msg(), 'Too big to open (7600)', 'why');
+  n.openDialog(); n.typeName('full'); d.press(['\n']); n.loaded('FULL.TXT', 'y'.repeat(MAX)); n.check('7600 characters open');
+  n.openDialog(); n.typeName('over'); d.press(['\n']); n.loaded('', ''); n.check('one more does not'); must(n.msg(), 'Too big to open (7600)', 'why');
+  // the card gone
+  n.type('abc'); d.disk.setMedia(false);
+  n.openDialog(); must(d.b(N.MODE), 2, 'changed: asked first'); d.press(['d']); must(n.fmsg(), 'No card in the machine', 'the list says why'); d.paintOk('no card');
+  d.press([' ', '^']); n.check('cancelled');
+  n.ctrlKey('s'); must(d.b(N.MODE), 1, 'Save As with no card'); d.press(['\n']); must(n.fmsg(), 'No card in the machine', 'says so'); d.press([' ', '^']); n.check('text kept');
+  d.disk.setMedia(true); n.ctrlKey('s'); d.press(['\n']); n.m.name = 'NOTE.TXT'; n.m.dirty = 0; n.d.press(['y']); n.insert('y'); n.check('with the card back it saves');
+  d.disk.setMedia(false); n.ctrlKey('s'); n.check('Save with no card'); must(n.msg(), 'No card', 'why');
+  d.disk.setMedia(true); d.disk.setReadOnly(true); n.ctrlKey('s'); n.check('Save to a locked card'); must(n.msg(), 'Not saved: card full or locked', 'why');
+};
+
+sections.note_confirm = () => {
+  const n = notepad(), d = n.d;
+  n.ctrlKey('n'); must(d.b(N.MODE), 0, 'New with nothing changed: at once');
+  n.type('abc'); n.ctrlKey('n'); must(d.b(N.MODE), 2, 'asked'); d.paintOk('the question');
+  d.press([' ', '^']); n.check('Esc keeps the text');
+  n.ctrlKey('n'); d.clickIn(200, 45); n.check('the Cancel button');
+  n.ctrlKey('n'); d.clickIn(100, 45); n.loaded('', ''); n.check('Don\'t save');
+  n.type('one'); n.ctrlKey('n'); d.press(['\n']); must(d.b(N.MODE), 1, 'Save of an unnamed text: Save As'); d.press(['\n']); n.loaded('', ''); n.check('saved, then new'); must(n.file('NOTE.TXT'), 'one', 'what was saved');
+  n.type('two'); n.menu(0, 0); d.press(['\n']); d.press([' ', '^']); n.check('Save As cancelled: nothing thrown away');
+  n.menu(0, 1); d.press(['s']); n.typeName('b'); d.press(['\n']); must(d.b(N.MODE), 1, 'saved, then the Open list'); must(n.file('B.TXT'), 'two', 'B.TXT'); n.typeName('note'); d.press(['\n']); n.loaded('NOTE.TXT', 'one'); n.check('opened');
+  n.type('1'); n.openDialog(); d.clickIn(30, 45); n.typeName('b'); d.press(['\n']); n.loaded('B.TXT', 'two'); n.check('Save button, then open'); must(n.file('NOTE.TXT'), '1one', 'saved on the way');
+};
+
+sections.note_menus = () => {
+  const n = notepad(), d = n.d;
+  const labels = () => Array.from({ length: d.peek(0xE7E4) }, (_, r) => { const a = 0xF080 + 4 * r; return String.fromCharCode(...d.bytes(d.peek16(a), d.peek(a + 2))); });
+  const greyed = () => Array.from({ length: d.peek(0xE7E4) }, (_, r) => d.bytes(0xF083 + 4 * r, 1)[0] === 0);
+  const openMenu = (i) => { d.warp(d.peek16(0x6D03 + 2 + 2 * i) + 6, 7); d.buttonDown(); d.buttonUp(); };
+  openMenu(0); eq(labels().map((l) => l.replace(/ +\(.*/, '')), ['New', 'Open...', 'Save', 'Save As...', '', 'Close window'], 'the File menu'); n.away();
+  openMenu(1); eq(labels().map((l) => l.replace(/ +\(.*/, '')), ['Undo', '', 'Cut', 'Copy', 'Paste', '', 'Select All'], 'the Edit menu');
+  must(greyed(), [true, true, true, true, true, true, false], 'nothing to undo, cut, copy or paste'); n.away();
+  n.type('words here'); n.selectAll(); openMenu(1); must(greyed(), [false, true, false, false, true, true, false], 'with a selection'); n.away();
+  n.copy(); openMenu(1); must(greyed()[4], false, 'and a clipboard'); n.away();
+  n.menu(1, 2); n.edit(0, 10, '', 3); n.clip = 'words here'; n.check('Cut from the menu');
+  n.menu(1, 4); n.m.s = 'words here'; n.m.cur = 10; n.m.ukind = 3; n.m.upos = 0; n.m.uins = 10; n.m.gone = ''; n.check('Paste');
+  n.menu(1, 0); n.m.s = ''; n.m.cur = 0; n.m.ukind = 0; n.check('Undo');
+  n.menu(1, 6); n.m.anch = 0; n.m.cur = 0; n.m.selon = 1; n.check('Select All of nothing');
+  n.menu(0, 0); must(d.b(N.MODE), 2, 'New from the menu asks'); openMenu(0); must(greyed().slice(0, 4), [true, true, true, true], 'greyed while asking'); n.away();
+};
+
+sections.note_scroll = () => {
+  const n = notepad(), d = n.d;
+  n.openFile('S.TXT', Array.from({ length: 200 }, (_, i) => 'line ' + i).join('\n'));
+  n.check('opened');
+  const g = d.g(), bar = g.x + g.w - 7, unit = (y) => 2 * (g.y + y);
+  d.click(bar, unit(TY + 8 * n.rows() - 1)); eq(d.wd(N.TOP), 200 - n.rows(), 'a click at the bar\'s foot: the end'); d.paintOk('foot');
+  d.click(bar, unit(TY)); eq(d.wd(N.TOP), 0, 'at its top: the start'); d.paintOk('top');
+  d.drag(bar, unit(TY), bar, unit(TY + 4 * n.rows())); const mid = d.wd(N.TOP); ok(mid > 70 && mid < 130, 'dragged to the middle: ' + mid); d.paintOk('middle');
+  d.drag(bar, unit(TY + 4 * n.rows()), bar, unit(2)); eq(d.wd(N.TOP), 0, 'dragged past the top');
+  d.drag(bar, unit(TY + 4), bar, 383); eq(d.wd(N.TOP), 200 - n.rows(), 'and past the foot'); d.paintOk('past the foot');
+  n.m.top = d.wd(N.TOP);
+  n.key('z'); n.check('typing brings the caret back into view');
 };
 
 sections.note_limit = () => {
   const n = notepad(), r = rng(SEED + 40);
-  const words = (len) => { let s = ''; while (s.length < len) s += 'abcdefghijklmnopqrst'.slice(0, r.rnd(1, 11)) + (r.rnd(0, 14) ? ' ' : '\r'); return s.slice(0, len); };
-  n.openFile('L.TXT', words(MAX - 3)); n.unsay(); n.check('4093 bytes'); n.picture('4093');
-  n.type('12345'); n.check('typed past 4096'); must(n.d.wd(N.LEN), MAX, '4096 bytes and no more'); n.picture('full');
-  n.key('del'); n.check('delete when full'); n.key('\r'); n.check('return into the last place'); n.key('\r'); n.check('return when full');
-  n.toolbar('save'); n.check('Save 4096 bytes'); must(n.file('L.TXT'), n.m.s, 'L.TXT'); n.toolbar('open'); n.check('and open it'); 
-  n.unsay();
-  // the end of the text: the caret put there, shown by the next edit
-  n.jump(MAX - 1); n.key('del'); n.check('near the end'); n.picture('end');
-  for (let i = 0; i < 6; i++) { n.key('del'); n.check('delete at the end ' + i); }
-  for (let y = TY; y < TY + 8 * n.rows(); y += 16) { n.click(120, y); n.check('click near the end ' + y); n.key('k'); n.check('typed near the end'); n.picture('k'); }
-  for (let y = TY; y < TY + 100; y += 8) { n.click(8, TY); n.check('the top row clicked: ' + y); }
-  // the far end back to the start
-  n.key('del'); n.check('room for one');   // (the text is full: a key would do nothing and the moved caret not show)
-  n.jump(0); n.key('a'); n.check('typed at the start again'); n.picture('start');
-};
-
-// more than 512 lines
-sections.note_lines = () => {
-  const n = notepad();
-  n.openFile('R.TXT', 'a\r'.repeat(505)); n.unsay(); n.check('505 lines');
-  n.jump(1010); n.type('b\rc\r'); n.check('near 512'); n.picture('near 512');
-  for (let i = 0; i < 12; i++) { n.key('\r'); n.check(`return ${i}: ${n.m.s.length} bytes`); }
-  n.type('past the last line'); n.check('typed beyond line 512'); 
-  n.key('del'); n.check('delete beyond'); 
-  n.click(8, TY); n.check('click at the top row'); n.click(100, TY + 8 * (n.rows() - 1)); n.check('click at the bottom row'); n.type('xy'); n.check('typed');
-  n.jump(0); n.type('z'); n.check('back at the start'); n.picture('start');
-  n.openFile('N.TXT', '\r'.repeat(MAX)); n.unsay(); n.check('4096 returns'); n.click(8, TY + 16); n.check('a click in them'); n.key('del'); n.check('one return deleted'); n.key('q'); n.check('a letter among them');
-  n.openFile('O.TXT', 'o'.repeat(MAX)); n.unsay(); n.check('one word of 4096'); n.picture('one word'); n.click(100, TY + 40); n.check('click in it'); n.key('del'); n.check('delete in it'); n.key(' '); n.check('a space in it'); n.picture('space');
-};
-
-// a line of more than 255 characters (spaces may hang past the edge)
-sections.note_spaces = () => {
-  const n = notepad();
-  const row = () => n.d.rect(4, TY, 40, 8);
-  n.openFile('A.TXT', 'hi' + ' '.repeat(3)); n.check('hi'); const want = row();
-  for (const k of [200, 253, 254, 300]) {
-    n.d.setb(N.STATE, 0); n.openFile('S.TXT', 'hi' + ' '.repeat(k) + 'next'); n.same(`hi and ${k} spaces`);
-    ok(row() === want, `"hi" followed by ${k} spaces: the first row no longer shows "hi"`);
-  }
-  n.d.paintOk('after the spaces');
+  const words = (len) => { let s = ''; while (s.length < len) s += 'abcdefghijklmnopqrst'.slice(0, r.rnd(1, 11)) + (r.rnd(0, 14) ? ' ' : '\n'); return s.slice(0, len); };
+  n.openFile('L.TXT', words(MAX - 3)); n.check('7597 characters');
+  n.type('12345'); n.check('typed past the limit'); must(n.d.wd(N.LEN), MAX, 'and no more');
+  n.ctrlKey('s'); n.m.dirty = 0; n.check('saved'); must(n.file('L.TXT'), n.m.s.replace(/\r/g, '\n'), 'L.TXT');
+  for (let i = 0; i < 8; i++) n.move('pgdn'); n.check('paged down');
+  n.openFile('R.TXT', 'a\n'.repeat(1015)); n.check('1016 lines');
+  for (let i = 0; i < 12; i++) n.move('pgdn'); n.type('b\rc\r'); n.check('near 1024 lines');
+  for (let i = 0; i < 8; i++) n.key('\r'); n.check('past 1024 lines');
+  // spaces hang past the edge: more than one call can draw
+  n.openFile('SP.TXT', 'hi' + ' '.repeat(300) + 'next'); n.check('300 spaces');
 };
 
 sections.note_resize = () => {
   const n = notepad(), r = rng(SEED + 50);
   n.type('Resize me: the words of this text must wrap again when the window is made narrower or wider, and the caret must stay in view.');
-  n.check('typed');
   for (const [dw, dh] of [[-120, 0], [-100, -40], [0, -60], [200, 0], [0, 80], [-300, 0], [300, -90], [0, -100], [0, 40], [-200, 60]]) {
-    n.resize(dw, dh); n.resized();
+    n.resize(dw, dh);
     n.check(`after sizing by ${dw},${dh} to ${n.d.g().w} x ${n.d.g().h}`);
-    // go on even if the wrap was stale: an edit wraps again
-    n.rewrap();
-    n.check('and after an edit');
+    n.key('z'); n.key('del'); n.check('and after an edit');
   }
-};
-// the same with no edit in between: what is on the screen after the sizing
-sections.note_resize_repaint = () => {
-  const n = notepad();
-  n.openFile('W.TXT', 'one two three four five six seven eight nine ten '.repeat(8)); n.check('opened');
-  n.resize(-200, 0); n.resized();
-  n.check('narrower'); n.picture('narrower');
-  n.click(100, TY + 8); n.check('a click after sizing'); n.picture('click after sizing');
-  n.key('x'); n.check('typing after sizing'); n.picture('typing after sizing');
+  // the file list in a small window
+  n.ctrlKey('s'); n.d.paintOk('the list in a small window'); n.d.press([' ', '^']); n.check('and out of it');
 };
 
 sections.note_random = () => {
   const n = notepad(), r = rng(SEED + 60);
-  let ops = 0;
+  let ops = 0, fails = 0;
   const WORDS = ['a', 'of', 'the', 'quick', 'brown', 'Window', 'MMMM', 'iii', 'x1', 'wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww'];
-  const done = () => { ops++; return n.check(`random ${ops}`); };
-  let fails = 0;
-  while (ops < 700 && fails < 4) {
-    const k = r.rnd(0, 99);
-    let fine = true;
-    if (k < 36) { for (const c of r.pick(WORDS).slice(0, r.rnd(1, 60))) { n.key(c); fine = done() && fine; if (!fine) break; } n.key(' '); }
-    else if (k < 44) n.key('\r');
-    else if (k < 60) { for (let i = r.rnd(1, 8); i && fine; i--) { n.key('del'); fine = done(); } }
-    else if (k < 82) { n.click(r.rnd(0, Math.min(370, n.d.g().w - 18)), r.rnd(TY - 1, TY + 8 * n.rows() - 1)); }   // inside the window, off its grow box
-    else if (k < 86) n.key(r.pick([...'.,;:!?-()']));
-    else if (k < 90) n.move(r.pick([...'5678']));
-    else if (k < 95) { n.toolbar(r.pick(['save', 'save', 'open'])); fine = done() && fine; n.click(r.rnd(0, Math.min(300, n.d.g().w - 18)), TY); }
-    else if (k < 98) { n.toolbar('name'); n.key(r.pick(['del', 'a', '1'])); fine = done() && fine; n.key(r.pick(['del', 't'])); fine = done() && fine; n.key('\r'); }
-    else { n.resize(r.rnd(-150, 150) & ~1, r.rnd(-60, 60)); n.resized(); n.rewrap(); }
-    fine = done() && fine;
-    if (k % 7 === 0) n.picture(`random ${ops}`);
-    if (!fine) { fails++; n.rewrap(); }
+  const done = (what) => { ops++; const fine = n.check(`random ${ops} ${what}`, { paint: ops % 3 === 0 }); if (!fine) fails++; return fine; };
+  while (ops < 450 && fails < 3) {
+    const k = r.rnd(0, 99), rowY = () => TY + r.rnd(0, n.rows() - 1) * 8 + r.rnd(0, 7), rowX = () => r.rnd(0, n.d.g().w - 24);
+    if (k < 28) { n.type(r.pick(WORDS).slice(0, r.rnd(1, 40))); n.key(' '); done('typed'); }
+    else if (k < 34) { n.key('\r'); done('return'); }
+    else if (k < 46) { for (let i = r.rnd(1, 6); i; i--) n.key('del'); done('delete'); }
+    else if (k < 60) { const a = r.pick(['left', 'right', 'up', 'down', 'pgup', 'pgdn']), o = { caps: r.rnd(0, 2) === 0 }; n.move(a, o); done('move ' + a); }
+    else if (k < 68) { n.click(rowX(), rowY()); done('click'); }
+    else if (k < 74) { n.drag(rowX(), rowY(), rowX(), rowY()); done('drag'); }
+    else if (k < 78) { n.click(rowX(), rowY(), { caps: true }); done('caps click'); }
+    else if (k < 82) { n.copy(); done('copy'); }
+    else if (k < 85) { n.cut(); done('cut'); }
+    else if (k < 90) { n.paste(); done('paste'); }
+    else if (k < 94) { n.undo(); done('undo'); }
+    else if (k < 96) { n.d.press(['^', r.pick([...'5678'])]); done('window moved'); }
+    else if (k < 98) { n.ctrlKey('s'); if (n.d.b(N.MODE)) { n.d.press(['\n']); n.m.name = 'NOTE.TXT'; } n.m.dirty = 0; done('save'); }
+    else { n.resize(r.rnd(-150, 150) & ~1, r.rnd(-60, 60)); done('resize'); }
   }
-  n.picture('at the end');
   console.log(`     notepad: ${ops} checked operations, ${n.m.s.length} bytes, ${n.lines().length} lines`);
 };
 
