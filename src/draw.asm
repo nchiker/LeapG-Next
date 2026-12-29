@@ -44,6 +44,7 @@ CLEAR   equ $E059               ; 1 = G_TEXTC
 LIM     equ $E05A               ; word: the pen below this = the whole letter is left of the clip's right edge
 ADVT    equ $EF00               ; by code: its advance
 VIN     equ $E05C               ; 1 = the line is wholly inside the clip, top and bottom
+CURCOL  equ $E05E
 LUT     equ $E500               ; 4 bytes: the two-pixel bytes of the pair
 
 PICC    equ 24                  ; picture 1's first video bank
@@ -97,6 +98,7 @@ G_SETCOL:
         out (SELECT),a
         pop af
         out (DATA),a
+        ld (CURCOL),a           ; (G_FTEXT fills with its own and puts this back)
         ret
 
 G_SETPAIR:

@@ -16,8 +16,6 @@ All resolved except: the border (blue, but did not follow the desk colour), the 
 The border follows the desk colour (CAPS SHIFT + C, View > Desk colour). Send the build (section 1) to see it.
 
 ## 4. Open
-- **White bar** (lines 368-383): a plain strip kept because sprites, so the pointer, could not be shown there. That
-  reason is gone (`$64` bit 3). Proposed: the desk runs to the bottom.
 - **Notepad Open "Failed":** expected if no file of that name was saved. To check: does Save say "Saved" first?
 
 ## 5. Next work

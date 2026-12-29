@@ -25,3 +25,50 @@
 - **Keyboard** (API 6): characters arrive (+128 with CAPS SHIFT), SYMBOL SHIFT gives the key's sign, Delete is 12.
   `K_GRAB` with A=1 sends you every plain key while you are in front.
 - Draw from your window's record, not at fixed screen places: windows move.
+
+## Menus, title, clipboard, fonts (API 7; say `db "LG", API_VER` in the header)
+`tests/fixtures/api7.asm` uses every call. Addresses and registers: `src/api.inc`.
+
+**Menus.** Give the block in `init`, IX being your window record; it must stay in your memory (`$8000-$DFFF`):
+
+        ld hl,menus : call K_MENU              ; HL = 0 takes them away
+    menus:  db 2                               ; 1-4 menus
+            db 4,"File" : db 3                 ; title (up to 15 letters), how many items (1-18)
+            db 1,0,3,"New"                     ; code 1-255, flags (1 greyed, 2 ticked), length (up to 31), label
+            db 0,0,0                           ; a dividing line
+            db 2,1,4,"Save"                    ; greyed
+            db 4,"Edit" : db 1
+            db 3,0,3,"Cut"
+    key:    cp 3                               ; an item was chosen
+            jr nz,.not
+            call K_MENUSEL                     ; A = its code
+
+"Close window" is added to the first menu by the kernel. To grey or tick, change the block: it is read each time a menu
+opens. If you change a menu's title, call `K_MENU` again. Shortcuts are yours (`K_GRAB`; CAPS SHIFT letters come as +128).
+
+**Title.** `K_TITLE` with IX = your record and HL = a zero-ended string (31 characters are kept).
+
+**Clipboard.** `K_CLIPPUT` (HL, BC) replaces it; 4096 bytes are kept. `K_CLIPGET` (HL = buffer, BC = its size) gives BC =
+bytes copied, 0 = empty. One clipboard, shared by all programs, lost at a restart. Plain bytes: what they mean is yours.
+
+**Text in sizes and styles.** As `G_TEXT`: `GA` x, y, string, count, then `ld a,font : call G_FTEXT` (HL = x after the last
+letter). `G_FTEXTW` with the same A and `GA` string and count gives the width. Font = size 0-3 + `F_BOLD`, `F_ULINE`,
+`F_ITALIC`, `F_INVERSE`, `F_BARE`. `G_SETPAIR` does not apply; your `G_SETCOL` colour is kept. 255 letters a call at most.
+
+| Size | Lines (`GA y` units) | Space | Gap after a letter | Underline: rows | Italic: left of the pen at the foot, right at the top |
+|---|---|---|---|---|---|
+| 0 | 12 (6) | 4 | 1 | 11 | 0, 2 |
+| 1 | 16 (8) | 5 | 1 | 13 | 1, 2 |
+| 2 | 24 (12) | 7 | 2 | 20-21 | 1, 4 |
+| 3 | 32 (16) | 9 | 2 | 28-29 | 2, 5 |
+
+- Faces: Terminus 12x6, 16, 24x12, 32x16 (OFL). A letter's advance is its ink's width plus the gap. Size 0 has no bold
+  face: it is the regular one doubled one pixel to the right (1 wider). Codes outside 32-126 draw as a space.
+- Italic: row r (from 0) of a letter H lines high is moved ((H-1-r) / 4) - (H / 16) pixels right, whole numbers. It does
+  not change the width, so a letter's tip can hang over its neighbour; paper painted later cuts it.
+- Without `F_BARE` the paper (white, or blue when inverse) is filled over exactly the width; then the ink. For a line of
+  mixed styles: fill the line yourself (`G_FILL` white, and blue behind a selection), then draw every run with `F_BARE`
+  (add `F_INVERSE` for white ink), left to right. Widths add up: width("ab") = width("a") + width("b") in one style.
+- Speed (lab, 8x): about 25-30 ms for a full line at sizes 0-2. Repaint only the lines that changed (`K_INVWIN`): a
+  line wholly outside what is being painted costs almost nothing. Not yet measured on the board.
+- The glyphs are in command banks 10-13 of the set (`tools/ffonts.mjs`), so the set is needed whole.

@@ -9,3 +9,13 @@
 ## To test (`tests/menus.mjs`)
 Every row of every menu by both ways of choosing; highlight; dismissal; the picture after closing equals `K_PAINTALL`, with
 windows under the menu; no program runs while open; widest View menu (13 windows).
+
+## A program's menus (API 7; `docs/PROGRAMS.md`; `tests/api7.mjs`)
+- While a window whose program gave menus is in front, the bar reads `Leap`, its titles (up to 4), `View`. `File` and
+  `Edit` of the kernel are not there. The bar follows the front window at once.
+- `File > Close window` moves into the program's first menu: its last row, under a line.
+- A row can be greyed (grey letters, cannot be chosen) or ticked (a tick left of the label). An empty label is a line.
+- A menu near the right edge is moved left to stay on the screen.
+- Choosing calls the program's `key` with A = 3; `K_MENUSEL` gives the item's code. Menus stay modal.
+- The kernel copies what it draws (the titles when it paints the bar, the items when a menu opens) from the program's
+  memory, with its banks mapped, and puts back what was mapped.

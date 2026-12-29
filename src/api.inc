@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 6
+API_VER equ 7
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -57,3 +57,17 @@ K_RUN     equ $013C             ; HL = a name, to its dot or zero: NAME.LGP is o
 K_MOUSE   equ $013F             ; HL = x, B = y (units) of that click, from the window's corner
 ; version 6: the keyboard. Keys arrive as characters (+128 with CAPS SHIFT), SYMBOL SHIFT gives the key's sign, Delete is 12.
 K_GRAB    equ $0142             ; A = 1: every plain key comes to me while I am in front (o p q a x 1 2 3 included)
+; version 7 (docs/API7.md, docs/PROGRAMS.md): the program's menus, its title, the clipboard, text in sizes and styles.
+K_MENU    equ $0145             ; IX = window record, HL = menu block (0 = none), kept in the program's memory
+K_MENUSEL equ $0148             ; A = the code of the item chosen: ask when key gives 3
+K_TITLE   equ $014B             ; IX = window record, HL = zero-ended title, up to 31 characters
+K_CLIPPUT equ $014E             ; HL = bytes, BC = length (over 4096 is cut)
+K_CLIPGET equ $0151             ; HL = buffer, BC = its size. BC = bytes copied, 0 = empty
+G_FTEXT   equ $0154             ; GA x, y, string, count; A = font. HL = x after the last letter
+G_FTEXTW  equ $0157             ; GA string, count; A = font. HL = width
+; the font byte: size 0-3 (12, 16, 24, 32 screen lines), plus:
+F_BOLD    equ 4
+F_ULINE   equ 8
+F_ITALIC  equ 16
+F_INVERSE equ 32                ; white on the selection blue
+F_BARE    equ 64                ; the ink only, no paper

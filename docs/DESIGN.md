@@ -18,7 +18,7 @@ clock is known on the machine).
 
 ## 2. Screen
 - SCLD 2 mode 5: 512x384, 16 colours, two pixels a byte. Seen on the board (the trial screen).
-- Layout: menu bar lines 0-15; desktop 16-367; to the bottom (2026-12-29; the pointer goes over it,
+- Layout: menu bar lines 0-15; desktop 16 to the bottom (2026-12-29; the pointer goes over it,
   `$64` bit 3). Lines 368-383 show the kernel's one-line messages on a plain strip.
 - **The kernel, toolkit, events and programs keep LeapG's coordinates** (x 0-511, y 0-191, one byte: a y unit is two lines).
   Only the drawing layer doubles y. It adds calls that take real lines for one-line rules, stripes and shadows. The pointer
@@ -179,7 +179,8 @@ kernel on any window change.**
 
 ## 9. Border
 In mode 5 the board draws the border through the picture's palette (Hardware-IDE `45d2424`). The desktop writes **1** to
-the border port: the desk blue. A bitstream older than that shows the stock blue.
+the border port. Palette entry 1 follows the desk colour (entries 1-3 change with it; the others are fixed). A bitstream
+older than that shows the stock blue.
 
 ## 10. Testing
 - Headless on the pinned lab core, fitted from the card folder as the board does (`tools/shot.mjs` already does this);

@@ -2,11 +2,14 @@
 
 For Notepad and Write. Owner: the desktop shows off the machine; where something can clearly be better than LeapG, make it so.
 `src/api.inc` gets `API_VER` 7 and these entries, added at the end of the table. Programs that do not use them are unchanged.
+Built 2026-12-29 (kernel part; lab only). Addresses: `K_MENU` $0145, `K_MENUSEL` $0148, `K_TITLE` $014B, `K_CLIPPUT` $014E,
+`K_CLIPGET` $0151, `G_FTEXT` $0154, `G_FTEXTW` $0157. How to use them: `docs/PROGRAMS.md`.
 
 ## Calls
 | Call | In | Does |
 |---|---|---|
 | `K_MENU` | IX = window record, HL = menu block (0 = none) | the program's menus. While its window is in front the bar reads `Leap`, its titles, `View`. The block stays in the program's memory (`$8000-$DFFF`) and is read each time a menu is drawn |
+| `K_MENUSEL` | | A = the code of the item chosen last: ask when `key` is given 3 |
 | `K_TITLE` | IX = window record, HL = zero-ended string | the window's title, up to 31 characters; repaints the title bar |
 | `K_CLIPPUT` | HL = bytes, BC = length | the clipboard (kernel memory, 4096 bytes, shared by all programs); longer is cut |
 | `K_CLIPGET` | HL = buffer, BC = its size | BC = bytes copied, 0 = empty |
@@ -14,7 +17,8 @@ For Notepad and Write. Owner: the desktop shows off the machine; where something
 | `G_FTEXTW` | GA string, count; A = font | HL = width |
 
 **Font byte:** bits 0-1 size (0 = 12 px high, 1 = 16, 2 = 24, 3 = 32), bit 2 bold, bit 3 underline, bit 4 italic, bit 5
-inverse (white on the selection blue, for a selection). Proportional. `GA y` is in units (2 lines), as everywhere; a letter
+inverse (white on the selection blue, for a selection), bit 6 no paper (the ink only: added when built, so that a line
+of mixed styles can be filled once and italic tips are not cut by the next run). Proportional. `GA y` is in units (2 lines), as everywhere; a letter
 is 6, 8, 12 or 16 units high. Terminus console fonts (OFL) from `/usr/share/consolefonts`, made proportional as
 `tools/assets.mjs` does. Bold and italic may be made from the regular shapes (OR with a one-pixel shift; a row shift).
 The processor may write these letters into video memory: the chip has no command that can (CLAUDE.md, "Drawing").
@@ -30,7 +34,8 @@ An item with `len` 0 is a dividing line (code 0).
 
 Choosing an item calls the program's `key` with A = 3; `K_MENUSEL` (A = the code) gives which. Menus stay modal as today.
 `Leap` and `View` stay the kernel's; `File > Close window` is the kernel's: a program with menus gets "Close window" added
-as the last item of its first menu.
+as the last item of its first menu (under a dividing line, added when built).
+Limits: a title is cut to 15 letters, a label to 31; more than 4 menus or 18 items are left out.
 
 ## Keys
 A program with `K_GRAB` gets CAPS SHIFT letters as +128 (as today). Shortcuts are the program's own affair.

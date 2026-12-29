@@ -11,7 +11,8 @@ MW      equ $E7E8               ; word
 MITEMS  equ $F080               ; NROWS x 4: the label's address, its length, what it does
 NROWS   equ 20
         ASSERT MITEMS+NROWS*4 <= $F0E0 && 1+NWIN <= NROWS
-NMENU   equ 4
+NMENU   equ 4                   ; the kernel's own titles; a program with menus has up to 4 between Leap and View
+A_PROG  equ 4                   ; a program's item: its code is in RCODE
 A_OPEN  equ 1
 A_CLOSE equ 2
 A_THEME equ 3
@@ -28,18 +29,18 @@ i_close:db 12,"Close window"
 i_none: db 11,"Nothing yet"
 i_theme:db 11,"Desk colour"
 
-; A = 0-3: its title at its place, in the pair set
+; A = a title in the bar (barbuild): at its place, in the pair set
 drawtitle:
         add a,a
         ld e,a
         ld d,0
-        ld hl,titlex
+        ld hl,BARX
         add hl,de
         ld c,(hl)
         inc hl
         ld b,(hl)
         ld (GA),bc
-        ld hl,titles
+        ld hl,BARS
         add hl,de
         ld e,(hl)
         inc hl
@@ -52,14 +53,19 @@ drawtitle:
         ld (GA+2),hl
         jp G_TEXT
 
-; C = y units, HL = x: A = the title there (0-3), carry = none. A title's space is from 8 before it to 8 before the next.
+; C = y units, HL = x: A = the title there, carry = none. A title's space is from 8 before it to 8 before the next.
 titleat:ld a,c
         cp 8
         ccf
         ret c
+        push hl
+        push bc
+        call barbuild
+        pop bc
+        pop hl
         ld de,8
         add hl,de               ; x + 8, against where the letters start
-        ld ix,titlex
+        ld ix,BARX
         ld b,0
 .t:     ld e,(ix+0)
         ld d,(ix+1)
@@ -70,9 +76,9 @@ titleat:ld a,c
         inc ix
         inc ix
         inc b
-        ld a,b
-        cp NMENU+1
-        jr c,.t
+        ld a,(NTITLE)
+        cp b
+        jr nc,.t
         scf                     ; past the last
         ret
 .left:  ld a,b
@@ -131,16 +137,21 @@ winitem:push af
         ld (hl),a
         ret
 
-; A = 0-3: open that menu
+; A = a title in the bar: open its menu
 menuopen:
         push af
         xor a
         ld (MN),a
         ld (DRAG),a
+        ld hl,RFLAG
+        ld b,NROWS
+.rf:    ld (hl),a
+        inc hl
+        djnz .rf
         pop af
         push af
         or a
-        jr nz,.file
+        jr nz,.other
         ld hl,i_open
         ld c,A_OPEN
         call item
@@ -148,8 +159,21 @@ menuopen:
         call winitem
         ld a,1
         call winitem
-        jr .size
-.file:  cp 1
+        jp .size
+.other: ld b,a
+        ld a,(BARPROG)
+        or a
+        jr z,.std
+        ld a,(NTITLE)           ; View is last; between it and Leap, the program's own
+        dec a
+        cp b
+        jr z,.view
+        ld a,b
+        dec a
+        call progrows
+        jp .size
+.std:   ld a,b
+        cp 1
         jr nz,.edit
         ld hl,i_close
         ld c,A_CLOSE
@@ -158,13 +182,13 @@ menuopen:
         jr nz,.f
         ld c,0
 .f:     call item
-        jr .size
+        jp .size
 .edit:  cp 2
         jr nz,.view
         ld hl,i_none
         ld c,0
         call item
-        jr .size
+        jp .size
 .view:  ld hl,i_theme
         ld c,A_THEME
         call item
@@ -213,13 +237,19 @@ menuopen:
         add a,a
         ld e,a
         ld d,0
-        ld hl,titlex
+        ld hl,BARX
         add hl,de
         ld e,(hl)
         inc hl
         ld d,(hl)
         ld hl,-8
         add hl,de
+        ex de,hl
+        ld hl,504               ; kept on the screen, with its shadow
+        ld bc,(MW)
+        or a
+        sbc hl,bc
+        call umin
         ld (MX0),hl
         pop af
         inc a
@@ -314,6 +344,27 @@ drawrow:push af
         call G_FILL
         pop af
         push af
+        ld e,a
+        ld d,0
+        ld hl,RFLAG
+        add hl,de
+        ld a,(hl)
+        or a
+        jr z,.text
+        bit 2,a                 ; a dividing line
+        jp nz,.divider
+        ld c,a
+        bit 1,c
+        jr z,.nt
+        pop af
+        push af
+        push bc
+        call drawtick
+        pop bc
+.nt:    bit 0,c                 ; greyed: the same face, in grey
+        jp nz,.grey
+.text:  pop af
+        push af
         ld hl,MSEL
         cp (hl)
         ld a,0
@@ -339,6 +390,105 @@ drawrow:push af
         ld a,(hl)
         ld (GA+6),a
         jp G_TEXT
+.divider:
+        pop af
+        call rowy
+        ld de,4
+        add hl,de               ; the row's middle
+        push hl
+        ld a,14
+        call G_SETCOL
+        ld hl,(MX0)
+        ld de,8
+        add hl,de
+        push hl
+        ld hl,(MW)
+        ld de,-16
+        add hl,de
+        ld b,h
+        ld c,l
+        pop hl
+        pop de
+        jp G_HLINE
+.grey:  pop af
+        push af
+        call rowy
+        ld (GA+2),hl
+        ld hl,(MX0)
+        ld de,16
+        add hl,de
+        ld (GA),hl
+        pop af
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        ld de,MITEMS
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld (GA+4),de
+        ld a,(hl)
+        ld (GA+6),a
+        ld a,$EE                ; colour 14
+        ld (FINK),a
+        ld a,1+FT_BOLD+FT_BARE
+        jp ftext
+
+; A = row: HL = its top in y units
+rowy:   add a,a
+        add a,a
+        add a,a
+        add a,10
+        ld l,a
+        ld h,0
+        ret
+
+; A = row: a tick left of its label, C = the row's flags (bit 0 greyed)
+drawtick:
+        push af
+        bit 0,c
+        ld c,0
+        jr z,.col
+        ld c,14
+.col:   call rowy
+        add hl,hl               ; screen lines
+        push hl
+        ld a,c
+        call G_SETCOL
+        pop hl
+        ld ix,tickxy
+        ld b,7
+.s:     push bc
+        push hl
+        ld c,(ix+1)
+        ld b,0
+        add hl,bc
+        ld (GA+2),hl
+        ld hl,(MX0)
+        ld c,(ix+0)
+        add hl,bc
+        ld (GA),hl
+        ld hl,2
+        ld (GA+4),hl
+        ld hl,3
+        ld (GA+6),hl
+        push ix
+        call G_FILLN
+        pop ix
+        inc ix
+        inc ix
+        pop hl
+        pop bc
+        djnz .s
+        pop af
+        call rowy               ; the label's place again
+        ld (GA+2),hl
+        ret
+; x from the menu's left, line from the row's top
+tickxy: db 4,7, 6,9, 7,10, 8,9, 9,7, 10,5, 11,3
 
 menuclose:
         ld a,(MENU)
@@ -503,6 +653,8 @@ menustep:
         push af
         call menuclose
         pop af
+        cp A_PROG
+        jp z,progpick
         cp A_OPEN
         jp z,openfiles
         cp A_CLOSE

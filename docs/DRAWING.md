@@ -9,6 +9,9 @@
     ink left-aligned). Code 127 is blank.
   - `icons.bin`: 5 icons (Calculator, Key Caps, Notepad, Paint, Puzzle), 32 rows x 4 bytes each, bit 7 left, 1 = ink.
 
+- `tools/ffonts.mjs` -> `build/ffont.bin` (the glyphs of `G_FTEXT`, command banks 10-13 of the desktop set, read at run time
+  through register `$32`; the loader does not copy them), `build/fwidth.bin`, `build/ffont.inc` (`src/ftext.asm`).
+
 ## Screen
 SCLD 2 mode 5: 512 x 384, 4 bits a pixel, left pixel in the high half, 256 bytes a line, picture 0 = video banks 0-11,
 picture 1 = video banks 24-35. **Logical coordinates:** x 0-511, y 0-191; a logical y unit is two lines.

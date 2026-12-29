@@ -1,7 +1,7 @@
 # Hand-off and runbook (overnight, 2026-12-28)
 
 Read this, then `CLAUDE.md`, then `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window kernel), `LOADING.md`,
-`POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`; for program writers `PROGRAMS.md` and `src/api.inc` (API 6).
+`POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`; for program writers `PROGRAMS.md` and `src/api.inc` (API 7: `API7.md`).
 
 ## Where it stands
 Branch `main`. Commits from this night are **not pushed** (push only when the owner asks; `nchiker/LeapG-Next`, private).
@@ -53,10 +53,12 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 - Arrow keys no longer move windows by themselves (CAPS SHIFT + 5-8 still do).
 - Menus are modal: programs pause while one is open. The Edit menu has nothing yet.
 - Notepad has Save / Open buttons and a name box (programs have no menus of their own yet).
-- The border is the desk blue (2026-12-29).
+- The border takes the desk's colour (2026-12-29).
 
 ## Traps
 - Drawing calls change IX and IY. Slot 4 is both program code and the window onto video memory.
+- `G_FTEXT` shows a command bank over slot 1 while it copies a glyph: that code is below `$2000`, and the interrupt puts the
+  bank away while it runs (`FOV`). Never call into slot 1 with `FOV` set.
 - Only the interrupt writes the sprite registers; everything else writes the shadow at `$E750`.
 - Slot 7 variables are spread: `$E000-$E0FF` drawing, `$E100-$E4FF` windows and programs, `$E700` loading, `$E730` pointer,
   `$E7E0` menus, `$F000` kernel. A word variable once overlapped its neighbour (`MW`): check both bytes.

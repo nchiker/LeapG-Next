@@ -1,0 +1,476 @@
+; API 7 (docs/API7.md): the program's menus in the bar, its title, the clipboard. And where G_FTEXT's variables are.
+; Slot 3, above the kernel's code: MBUF the labels of the menu that is open, KV variables (zero at start), CLIPB.
+MBUF    equ $6A00               ; NITEMS x 32: a length and up to 31 letters
+KV      equ $6D00               ; 512 bytes
+CLIPB   equ $7000
+CLIPMAX equ 4096
+NPMENU  equ 4                   ; a program's menus
+NITEMS  equ 18                  ; items in one
+TMAX    equ 15                  ; letters of a menu's title
+
+FOV     equ KV                  ; the command bank shown over slot 1, 0 = none
+NTITLE  equ KV+1                ; titles in the bar
+BARPROG equ KV+2                ; 1 = they are a program's
+BARX    equ KV+3                ; 7 words: where each starts, and the end of the last
+BARS    equ KV+17               ; 6 words: each a length and letters
+BARID   equ KV+29               ; the bar as painted: window + 1, the block
+BARNEW  equ KV+32               ; the front program has given menus: paint the bar again
+MENUSEL equ KV+33
+CLIPLEN equ KV+34               ; word
+RFLAG   equ KV+36               ; NROWS: bit 0 greyed, 1 ticked, 2 a dividing line
+RCODE   equ KV+56               ; NROWS: a program's item codes
+TBUF    equ KV+76               ; NPMENU x (TMAX + 1): the program's titles
+OLDWHO  equ KV+140
+FSTYLE  equ KV+144
+FCNT    equ KV+145
+FWID    equ KV+146
+FPEN    equ KV+148
+FEND    equ KV+150
+FTOP    equ KV+152
+FR0     equ KV+154
+FR1     equ KV+155
+FRN     equ KV+156
+FWTAB   equ KV+158
+FACE    equ KV+160              ; a record of faces (build/ffont.inc):
+FH      equ FACE
+FROWB   equ FACE+1
+FSMEAR  equ FACE+2
+FBANK   equ FACE+3
+FADDR   equ FACE+4
+FSTR    equ FACE+6
+FUROW   equ FACE+7
+FUTH    equ FACE+8
+FK      equ FACE+9
+FADV    equ KV+170
+FG      equ KV+171
+FODD    equ KV+172
+FBX     equ KV+173
+FM      equ KV+175              ; 3
+FCLIP   equ KV+178              ; 3
+FUL     equ KV+181              ; 3
+FROW    equ KV+184
+FVB     equ KV+185
+FINK    equ KV+186
+GBUF    equ KV+192              ; 64: a glyph's rows
+        ASSERT RCODE+NROWS <= TBUF && RFLAG+NROWS <= RCODE && TBUF+NPMENU*(TMAX+1) <= OLDWHO && GBUF+64 <= KV+512
+        ASSERT MBUF+NITEMS*32 <= KV && KV+512 <= CLIPB && CLIPB+CLIPMAX <= $8000
+        ASSERT NITEMS+2 <= NROWS
+
+; ---- the calls ----
+; IX = window record, HL = the menu block, 0 = none
+K_MENU: ld (ix+WIN_MENU),l
+        ld (ix+WIN_MENU+1),h
+        ld a,1
+        ld (BARNEW),a
+        ret
+
+K_MENUSEL:
+        ld a,(MENUSEL)
+        ret
+
+; IX = window record, HL = its title, ended by a zero
+K_TITLE:
+        ld e,(ix+WIN_TTL)
+        ld d,(ix+WIN_TTL+1)
+        ld b,0
+.c:     ld a,(hl)
+        or a
+        jr z,.end
+        ld (de),a
+        inc hl
+        inc de
+        inc b
+        ld a,b
+        cp 31
+        jr c,.c
+.end:   ld (ix+WIN_LEN),b
+        ld a,(ix+WIN_OPEN)
+        or a
+        ret z
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        add hl,de
+        ex de,hl
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld b,(ix+WIN_Y)
+        ld a,b
+        add a,12
+        ld c,a
+        jp damage
+
+; HL = bytes, BC = how many
+K_CLIPPUT:
+        push hl
+        ld hl,CLIPMAX
+        or a
+        sbc hl,bc
+        jr nc,.fits
+        ld bc,CLIPMAX
+.fits:  pop hl
+        ld (CLIPLEN),bc
+        ld a,b
+        or c
+        ret z
+        ld de,CLIPB
+        ldir
+        ret
+
+; HL = buffer, BC = its size: BC = bytes copied
+K_CLIPGET:
+        ex de,hl
+        ld hl,(CLIPLEN)
+        call umin_bc
+        ld a,b
+        or c
+        ret z
+        push bc
+        ld hl,CLIPB
+        ldir
+        pop bc
+        ret
+; BC = the lesser of HL and BC
+umin_bc:push hl
+        or a
+        sbc hl,bc
+        pop hl
+        ret nc
+        ld b,h
+        ld c,l
+        ret
+
+; ---- the bar ----
+; HL = the front window's menu block, A = the window; carry = it has none. Keeps IX.
+frontmenu:
+        ld a,(ZCNT)
+        or a
+        scf
+        ret z
+        push ix
+        ld a,(ZLIST)
+        call winrec
+        ld l,(ix+WIN_MENU)
+        ld h,(ix+WIN_MENU+1)
+        pop ix
+        ld a,h
+        or l
+        scf
+        ret z
+        ld a,(ZLIST)
+        or a
+        ret
+
+; before anything is painted: has the bar changed?
+barcheck:
+        call frontmenu
+        jr nc,.has
+        xor a
+        ld l,a
+        ld h,a
+        jr .cmp
+.has:   inc a
+.cmp:   ld b,a
+        ld a,(BARNEW)
+        or a
+        jr nz,.new
+        ld a,(BARID)
+        cp b
+        jr nz,.new
+        ld de,(BARID+1)
+        or a
+        sbc hl,de
+        add hl,de
+        ret z
+.new:   ld a,b
+        ld (BARID),a
+        ld (BARID+1),hl
+        xor a
+        ld (BARNEW),a
+        ld l,a
+        ld h,a
+        ld de,512
+        ld bc,8
+        jp damage
+
+; the front window's program into slots 4-6, to be undone by barback
+barmap: ld b,a
+        ld a,(PWHO)
+        ld (OLDWHO),a
+        ld a,b
+        jp mapprog
+barback:ld a,(OLDWHO)
+        jp mapprog
+
+; NTITLE, BARS, BARX and BARPROG, from the front window. Keeps IX, IY.
+barbuild:
+        push ix
+        call frontmenu
+        jr c,.std
+        push hl
+        call barmap
+        pop hl
+        ld a,(hl)               ; how many menus
+        inc hl
+        or a
+        jr z,.none
+        cp NPMENU+1
+        jr c,.n
+        ld a,NPMENU
+.n:     ld b,a
+        add a,2
+        ld (NTITLE),a
+        ld a,1
+        ld (BARPROG),a
+        ld ix,BARS
+        ld de,t_leap
+        call .put
+        ld de,TBUF
+.m:     push bc
+        push de
+        call .put
+        ld a,(hl)
+        inc hl
+        ld c,a                  ; the title's letters
+        cp TMAX+1
+        jr c,.l
+        ld a,TMAX
+.l:     ld (de),a
+        inc de
+        ld b,a
+        or a
+        jr z,.cut
+.ch:    ld a,(hl)
+        ld (de),a
+        inc hl
+        inc de
+        djnz .ch
+.cut:   ld a,c                  ; the letters left out
+        cp TMAX+1
+        jr c,.items
+        sub TMAX
+        ld e,a
+        ld d,0
+        add hl,de
+.items: call skipitems
+        pop de
+        ld a,e
+        add a,TMAX+1
+        ld e,a
+        pop bc
+        djnz .m
+        ld de,t_view
+        call .put
+        call barback
+        jr .x
+.none:  call barback
+.std:   ld a,NMENU
+        ld (NTITLE),a
+        xor a
+        ld (BARPROG),a
+        ld hl,titlex
+        ld de,BARX
+        ld bc,2*(NMENU+1)
+        ldir
+        ld hl,titles
+        ld de,BARS
+        ld bc,2*NMENU
+        ldir
+        pop ix
+        ret
+.x:     ld hl,16                ; each title 20 after the one before ends
+        ld ix,BARX
+        ld a,(NTITLE)
+        ld b,a
+        ld de,BARS
+.w:     ld (ix+0),l
+        ld (ix+1),h
+        inc ix
+        inc ix
+        push bc
+        push hl
+        ld a,(de)
+        ld l,a
+        inc de
+        ld a,(de)
+        ld h,a
+        inc de
+        push de
+        ld a,(hl)
+        ld (GA+6),a
+        inc hl
+        ld (GA+4),hl
+        call G_TEXTW
+        ld bc,20
+        add hl,bc
+        pop de
+        pop bc
+        add hl,bc
+        pop bc
+        djnz .w
+        ld bc,4
+        add hl,bc
+        ld (ix+0),l
+        ld (ix+1),h
+        pop ix
+        ret
+.put:   ld (ix+0),e             ; a title's address into BARS
+        ld (ix+1),d
+        inc ix
+        inc ix
+        ret
+
+; HL at a menu's item count: HL past its items
+skipitems:
+        ld a,(hl)
+        inc hl
+        or a
+        ret z
+        ld b,a
+.i:     inc hl                  ; code, flags
+        inc hl
+        ld e,(hl)
+        ld d,0
+        inc hl
+        add hl,de
+        djnz .i
+        ret
+
+; A = which of the front program's menus: its rows, the labels copied to MBUF
+progrows:
+        ld c,a
+        push bc
+        call frontmenu
+        pop bc
+        ret c
+        push hl
+        push bc
+        call barmap
+        pop bc
+        pop hl
+        inc hl                  ; the count of menus
+        ld a,c
+        push af
+        or a
+        jr z,.found
+.skip:  ld e,(hl)
+        ld d,0
+        inc hl
+        add hl,de
+        push bc
+        call skipitems
+        pop bc
+        dec c
+        jr nz,.skip
+.found: ld e,(hl)
+        ld d,0
+        inc hl
+        add hl,de
+        ld a,(hl)
+        inc hl
+        or a
+        jr z,.done
+        cp NITEMS+1
+        jr c,.n
+        ld a,NITEMS
+.n:     ld b,a
+        ld de,MBUF
+.item:  push bc
+        push de
+        ld a,(MN)
+        ld c,a
+        ld b,0
+        ld ix,RCODE
+        add ix,bc
+        ld a,(hl)
+        ld (ix+0),a             ; its code
+        inc hl
+        ld a,(hl)
+        inc hl
+        and 3
+        ld ix,RFLAG
+        add ix,bc
+        ld c,A_PROG
+        bit 0,a
+        jr z,.on
+        ld c,0                  ; greyed: nothing to choose
+.on:    ld b,a                  ; B = the flags
+        ld a,(hl)               ; its letters
+        inc hl
+        or a
+        jr nz,.label
+        ld b,4                  ; none: a dividing line
+        ld c,0
+.label: ld (ix+0),b
+        push af                 ; the whole length
+        cp 32
+        jr c,.cl
+        ld a,31
+.cl:    ld (de),a
+        inc de
+        or a
+        jr z,.copied
+        ld b,a
+.ch:    ld a,(hl)
+        ld (de),a
+        inc hl
+        inc de
+        djnz .ch
+.copied:pop af
+        cp 32
+        jr c,.whole
+        sub 31
+        ld e,a
+        ld d,0
+        add hl,de
+.whole: pop de
+        push de
+        push hl
+        ex de,hl
+        call item               ; HL = the label, C = what it does
+        pop hl
+        pop de
+        ex de,hl
+        ld bc,32
+        add hl,bc
+        ex de,hl
+        pop bc
+        djnz .item
+.done:  call barback
+        pop af
+        or a
+        jr nz,.any              ; the first menu: Close window, under a line
+        ld a,(MN)
+        or a
+        jr z,.close
+        ld e,a
+        ld d,0
+        ld hl,RFLAG
+        add hl,de
+        ld (hl),4
+        ld hl,i_blank
+        ld c,0
+        call item
+.close: ld hl,i_close
+        ld c,A_CLOSE
+        jp item
+.any:   ld a,(MN)
+        or a
+        ret nz
+        ld hl,i_none
+        ld c,0
+        jp item
+i_blank:db 0
+
+; a program's item has been chosen (row MSEL): its key, with A = 3
+progpick:
+        ld a,(MSEL)
+        ld e,a
+        ld d,0
+        ld hl,RCODE
+        add hl,de
+        ld a,(hl)
+        ld (MENUSEL),a
+        ld c,3
+        jp tokey

@@ -2,12 +2,14 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+const FBANK0 = 10;               // as in tools/ffonts.mjs
 const root = fileURLToPath(new URL('..', import.meta.url));
 const at = (p) => root + p;
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit' });
 rmSync(at('build/desk'), { recursive: true, force: true });
 mkdirSync(at('build/desk'), { recursive: true });
 run('node', ['tools/assets.mjs']);
+run('node', ['tools/ffonts.mjs']);
 const asm = (args) => {
   try { execFileSync('sjasmplus', ['--nologo', '--msg=war', ...args], { cwd: root, stdio: 'inherit' }); } catch { process.exit(1); }
 };
@@ -36,14 +38,16 @@ for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'cou
   while (end > 22 && !image[end - 1]) end--;
   writeFileSync(at(`build/lgp/${name}.LGP`), image.subarray(0, end));
 }
-const banks = Buffer.concat(['kernel', 'prog0', 'prog1', 'files'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))));
-if (banks.length !== 81920) throw new Error('banks: ' + banks.length);
+// after them, from command bank 10 (tools/ffonts.mjs, FBANK0), the fonts of G_FTEXT: the loader does not copy those
+const fonts = readFileSync(at('build/ffont.bin'));
+const banks = Buffer.concat([...['kernel', 'prog0', 'prog1', 'files'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))), fonts]);
+if (banks.length !== FBANK0 * 8192 + fonts.length) throw new Error('banks: ' + banks.length);
 writeFileSync(at('build/desk/BANKS.BIN'), banks);
 const card = at('build/card/ROMS/LEAPG/');
 mkdirSync(card, { recursive: true });
 writeFileSync(card + 'HOME.ROM', home);
 // the card's second window is the showpiece; build/desk keeps two counters, which the window tests compare
-const set = Buffer.concat(['kernel', 'prog0', process.env.PROG ? 'prog1' : 'show', 'files'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))));
+const set = Buffer.concat([...['kernel', 'prog0', process.env.PROG ? 'prog1' : 'show', 'files'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))), fonts]);
 writeFileSync(at('build/desk/CARD.BIN'), set);
 writeFileSync(card + 'BANKS.BIN', set);
 writeFileSync(card + 'NAME.TXT', 'LeapG desktop\n');

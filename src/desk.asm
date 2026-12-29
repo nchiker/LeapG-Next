@@ -83,6 +83,7 @@ WIN_LEN equ 8
 WIN_OPEN equ 9
 WIN_N   equ 10
 WIN_GRAB equ 11
+WIN_MENU equ 12                 ; word: the program's menu block, 0 = none
 
         MACRO REG r, v
         ld bc,r*256+v
@@ -106,6 +107,10 @@ WIN_GRAB equ 11
         jp start
 isr:    push af
         push hl
+        ld a,(FOV)              ; G_FTEXT has a command bank over slot 1: the kernel there is needed
+        or a
+        ld a,$FF
+        call nz,ovset
         ld hl,(FRAMES)
         inc hl
         ld (FRAMES),hl
@@ -130,10 +135,24 @@ isr:    push af
 .free:  xor a
         ld (BRKN),a
 .out:   call ptrisr
+        ld a,(FOV)
+        or a
+        call nz,ovset
         pop hl
         pop af
         ei
         reti
+; A = what register $32 is to hold; the register selector is kept
+ovset:  ld l,a
+        in a,(SELECT)
+        ld h,a
+        ld a,$32
+        out (SELECT),a
+        ld a,l
+        out (DATA),a
+        ld a,h
+        out (SELECT),a
+        ret
 
         MODULE api
         INCLUDE "api.inc"
@@ -166,10 +185,19 @@ isr:    push af
         ENTRY api.K_RUN, K_RUN
         ENTRY api.K_MOUSE, K_MOUSE
         ENTRY api.K_GRAB, K_GRAB
+        ENTRY api.K_MENU, K_MENU
+        ENTRY api.K_MENUSEL, K_MENUSEL
+        ENTRY api.K_TITLE, K_TITLE
+        ENTRY api.K_CLIPPUT, K_CLIPPUT
+        ENTRY api.K_CLIPGET, K_CLIPGET
+        ENTRY api.G_FTEXT, G_FTEXT
+        ENTRY api.G_FTEXTW, G_FTEXTW
 
 K_VERSION:
         ld a,api.API_VER
         ret
+
+        INCLUDE "ftext.asm"     ; its reader must be below $2000
 
 start:  di
         ld sp,$FF00
@@ -193,6 +221,11 @@ start:  di
         ld de,PEND+1
         ld bc,$FF
         ld (hl),a
+        ldir
+        ld hl,KV                ; API 7's variables
+        ld de,KV+1
+        ld bc,$1FF
+        ld (hl),0
         ldir
         ld hl,BMAP              ; the kernel's and the built-in programs' banks are taken
         ld b,POOL
@@ -305,6 +338,11 @@ callprog:
 ; A = program: its data cleared and its init called (at boot and after it was stopped)
 startprog:
         push af
+        call winrec
+        ld (ix+WIN_MENU),0      ; init asks again
+        ld (ix+WIN_MENU+1),0
+        pop af
+        push af
         call mapprog
         ld hl,$C000
         ld de,$C001
@@ -320,6 +358,7 @@ startprog:
 recover:ld sp,$FF00
         xor a
         ld (INPROG),a
+        ld (FOV),a
         ld (BRKN),a
         ld (DCNT),a
         ld (DRAG),a
@@ -623,7 +662,8 @@ dentry: push hl                 ; A = index: IX = its place
         pop hl
         ret
 
-flush:  xor a
+flush:  call barcheck           ; the bar follows the front window's menus
+        xor a
 .n:     ld hl,DCNT
         cp (hl)
         jr nc,.done
@@ -1289,6 +1329,7 @@ deskdraw:
         or a
         sbc hl,de
         jr nc,.strip
+        call barbuild
         COL 4
         call .full
         ld hl,0
@@ -1303,7 +1344,8 @@ deskdraw:
         call drawtitle
         pop af
         inc a
-        cp NMENU
+        ld hl,NTITLE
+        cp (hl)
         jr c,.title
         COL 0                   ; the line under the bar, after the text, which paints its whole cell
         call .full
@@ -2067,6 +2109,7 @@ ticks:  ld a,(FRAMES)
         INCLUDE "pointer.asm"
         INCLUDE "menu.asm"
         INCLUDE "sprites.asm"
+        INCLUDE "api7.asm"
 
 ; HL = a number: five digits at DE
 K_NUM:  ld bc,-10000
@@ -2086,7 +2129,7 @@ K_NUM:  ld bc,-10000
         ld (de),a
         inc de
         ret
-        ASSERT $ <= $8000
+        ASSERT $ <= MBUF
         ds $8000-$,0
         SAVEBIN "build/desk/kernel.bin",0,$8000
 
