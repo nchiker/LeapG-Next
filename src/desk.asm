@@ -82,6 +82,7 @@ WIN_TTL equ 6
 WIN_LEN equ 8
 WIN_OPEN equ 9
 WIN_N   equ 10
+WIN_GRAB equ 11
 
         MACRO REG r, v
         ld bc,r*256+v
@@ -164,6 +165,7 @@ isr:    push af
         ENTRY api.K_DIR, K_DIR
         ENTRY api.K_RUN, K_RUN
         ENTRY api.K_MOUSE, K_MOUSE
+        ENTRY api.K_GRAB, K_GRAB
 
 K_VERSION:
         ld a,api.API_VER
@@ -1821,6 +1823,15 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         ret z
         jp menuclose
 .nomenu:ld a,c
+        or a                    ; a plain key, and the front program wants them all: it is the program's
+        jp m,.ours
+        call grabbed
+        jr z,.ours
+        ld a,c
+        cp b
+        ret z
+        jp tokey
+.ours:  ld a,c
         ld de,$FC00             ; -4, 0
         cp '5'+128
         jp z,nudge
@@ -1877,6 +1888,25 @@ tokey:  ld a,(ZCNT)
         ld hl,$8006
         jp callprog
 
+; Z = the front window's program has not asked for every key. Keeps C.
+grabbed:ld a,(ZCNT)
+        or a
+        ret z
+        push bc
+        ld a,(ZLIST)
+        call winrec
+        pop bc
+        ld a,(ix+WIN_GRAB)
+        or a
+        ret
+; a program's call: A = 1, every plain key is mine while I am in front; 0 gives the shortcuts back
+K_GRAB: push af
+        ld a,(PWHO)
+        call winrec
+        pop af
+        ld (ix+WIN_GRAB),a
+        ret
+
 ; the window "Open a program", and a key that says it was asked for
 openfiles:
         ld a,FILESW
@@ -1884,9 +1914,11 @@ openfiles:
         ld c,1
         jr tokey
 
+; A = the key held: a character, +128 with CAPS SHIFT; with SYMBOL SHIFT the sign printed on the key; the PC keys the
+; 2068 does not have (punctuation, Delete = 12) from the new-keys registers. 0 = none.
 scan:   ld hl,keytab
         ld d,0                  ; the key found
-        ld e,0                  ; CAPS
+        ld e,0                  ; bit 7 CAPS, bit 0 SYMBOL
         ld b,$FE
 .row:   ld a,b
         in a,($FE)
@@ -1897,8 +1929,11 @@ scan:   ld hl,keytab
         ld a,(hl)
         cp 1
         jr nz,.nc
-        ld e,128
-.nc:    cp 3
+        set 7,e
+.nc:    cp 2
+        jr nz,.ns
+        set 0,e
+.ns:    cp 3
         jr c,.sh                ; a shift key
         ld d,a
 .sh:    pop af
@@ -1909,10 +1944,63 @@ scan:   ld hl,keytab
         jr c,.row
         ld a,d
         or a
+        jr z,newkey
+        bit 0,e
+        jr z,.plain
+        ld hl,symtab
+.s:     ld a,(hl)
+        inc hl
+        or a
+        ret z                   ; no sign on that key
+        cp d
+        ld a,(hl)
+        inc hl
         ret z
-        or e
+        jr .s
+.plain: ld a,e
+        and $80
+        or d
+        ret
+newkey: ld a,(HASKEYS)
+        or a
+        ret z
+        ld a,$21
+        call creg
+        ld d,12
+        and 4                   ; n 10: Delete
+        jr nz,.one
+        ld hl,newtab
+        ld a,$22
+        call creg
+        and $FC                 ; n 18-23
+        ld b,8
+        or a
+        jr nz,.find
+        ld a,$23
+        call creg
+        and $0F                 ; n 24-27
+        ld hl,newtab+16
+        ld b,4
+        or a
+        ret z
+.find:  rra
+        jr c,.got
+        inc hl
+        inc hl
+        djnz .find
+        xor a
+        ret
+.got:   bit 7,e
+        jr z,.u
+        inc hl
+.u:     ld d,(hl)
+.one:   ld a,d
         ret
 keytab: db 1,"zxcv", "asdfg", "qwert", "12345", "09876", "poiuy", 13,"lkjh", " ",2,"mnb"
+symtab: db "1!2@3#4$5%6&7'8(9)0_", "r<t>o;p", 34, "h^j-k+l=z:c?v/b*n,m.", 0
+; by bit of $22 (from 16), then $23: each unshifted, shifted
+newtab: db 0,0, 0,0, "-_", "=+", "[{", "]}", 92,"|", ";:"
+        db 39,34, ",<", ".>", "/?"
 
 ; ---- the programs' turn ---------------------------------------------------------------------------------------------
 ticks:  ld a,(FRAMES)
