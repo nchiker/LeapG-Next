@@ -202,6 +202,31 @@ bench:  call G_NOCLIP
         TEXT 56, 160, 3, r1, r1_
         ld hl,(STR+16)
         call number
+        ld a,8                          ; the speed in effect: 0-3 = 1x, 2x, 4x, 8x
+        out (SELECT),a
+        in a,(DATA)
+        and 3
+        ld b,a
+        ld a,'1'
+        inc b
+        jr .sp2
+.sp:    add a,a                         ; '1' -> '2' -> '4' -> '8' as digits
+        sub '0'
+.sp2:   djnz .sp
+        ld (STR+9),a
+        ld hl,speed
+        ld de,STR
+        ld bc,9
+        ldir
+        ld a,'x'
+        ld (STR+10),a
+        ld hl,(PEN)
+        ld (GA),hl
+        ld hl,STR
+        ld (GA+4),hl
+        ld a,11
+        ld (GA+6),a
+        call G_TEXT
         TEXT 56, 169, 3, r2, r2_
         ld hl,(STR+18)
         call number
@@ -310,6 +335,7 @@ l3:     db "Sphinx of black quartz, judge my vow. (odd x)"
 l3_:
 r1:     db "Plain copy, one window of text:  "
 r1_:
+speed:  db "   speed "
 r2:     db "Keyed copy:  "
 r2_:
 r3:     db "Written by the processor:  "
