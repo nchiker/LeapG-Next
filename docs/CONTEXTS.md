@@ -62,5 +62,18 @@ preemptive. Differences: it keeps each window's picture in a buffer and copies i
 option if dragging is slow), its windows resize, and it loads apps from files (ours run at a fixed address, so they would
 need no relocation).
 
+## Seen in Alto / zwin and its author's other work (Tomaž Štih; read 2026-12-28, nothing run or copied)
+- **zwin** (codename ALTO): a graphical desktop on the multitasking system `yos`, for the Spectrum, the Next, CPC and others.
+  No public source found; only announcements (it is given out through the author's Patreon).
+- **yos** (in github.com/tstih/xyz): **preemptive**, 50 Hz round robin, threads, events, programs in banks, shared libraries.
+  Its platform notes say ALTO runs on a **cooperative** form of it on Partner, CPC and Next; which it uses on the Spectrum is
+  not known.
+- **yx** (github.com/tstih/yx): an earlier kernel with windows. `window_invalidate` is the repaint above: paint the overlap,
+  cut the rest into up to four rectangles, go on with the windows behind. An independent check of the method. It does not
+  copy pixels when a window moves.
+- No top-level licence was found on either repository, so no code is copied.
+- **Kept cooperative.** Preemption would need a stack per program and guards around the drawing chip, whose parameters are
+  one shared set. A long job (a fill, a file copy) does a slice each `tick` instead.
+
 ## Then
 The card read and write (registers `$C0-$CC`) as its own short step, before 2b.
