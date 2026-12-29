@@ -12,6 +12,7 @@ FIRST   equ $C006
 NAMEZ   equ $C008               ; 9 bytes: a name and its end
 ROW     equ $C012
 TOP     equ $C013
+LASTH   equ $C014               ; the height last seen
 LIST    equ $C100               ; NAMES x 8, zero filled
 DIRBUF  equ $C800
 ROWH    equ 8                   ; a line of letters, in y units
@@ -27,8 +28,15 @@ ROWH    equ 8                   ; a line of letters, in y units
 title:  db "Open a program"
 title_:
 
-init:
-tick:   ret
+init:   ret
+; the rows and the help line follow the height, which the kernel does not repaint whole: ask for it
+tick:   ld a,(LASTH)
+        cp (ix+WIN_H)
+        ret z
+        ld a,(ix+WIN_H)
+        ld (LASTH),a
+        ld (WINP),ix
+        jp redraw
 
 key:    ld (WINP),ix
         cp 1

@@ -241,6 +241,7 @@ loadcfg:ld hl,cfgname
 .e:     or a
         jp z,settheme
         dec a
+        ld (RIDX),a
         push af
         ld l,a
         ld h,0

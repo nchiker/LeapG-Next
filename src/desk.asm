@@ -70,6 +70,8 @@ FNAME   equ $E709               ; "NAME.LGP",0
 MSG     equ $E716               ; the line at the bottom: its address, 0 = none
 MSGLEN  equ $E718
 LBANKS  equ $E719               ; three banks being taken
+BOOTING equ $E71C               ; 1 while the desktop is being put back, 2 if a program was stopped in that
+RIDX    equ $E71D               ; the entry of the settings being put back
 CFG     equ $EE00               ; the settings file, to $EEFF
         ASSERT (WINS&255) == 0 && NWIN*16 <= ZLIST-WINS && NWIN <= PROGS-ZLIST && NWIN*16 <= BMAP-PROGS && NBANK <= TITLES-BMAP && NWIN*32 <= $1E0
 WIN_X   equ 0
@@ -228,10 +230,17 @@ start:  di
         xor a
         call k_open
         ei
+        ld a,1
+        ld (BOOTING),a
         call loadcfg            ; as it was left
-        xor a
+booted: xor a
         ld (DCNT),a
         ld (DIRTY),a
+        ld a,(BOOTING)
+        cp 2
+        call z,dirty            ; a program was stopped on the way: leave it out from now on
+        xor a
+        ld (BOOTING),a
         call K_PAINTALL
         ld a,$A5
         ld (DONE),a
@@ -338,7 +347,15 @@ recover:ld sp,$FF00
 .built: call startprog
 .on:    call scan               ; the keys still held are not presses
         ld (LASTKEY),a
-        jp IDLE
+        ld a,(BOOTING)
+        or a
+        jp z,IDLE
+        ld a,2                  ; stopped while starting: the rest is still to be put back
+        ld (BOOTING),a
+        ld hl,booted
+        push hl
+        ld a,(RIDX)
+        jp loadcfg.e
 
 ; A = window: IX = its record
 winrec: add a,a
@@ -1932,7 +1949,7 @@ ticks:  ld a,(FRAMES)
         call callprog
 .n:     pop af
         inc a
-        cp NPROG
+        cp NWIN
         jr c,.p
         ret
 
