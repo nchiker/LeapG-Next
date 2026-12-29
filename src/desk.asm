@@ -974,9 +974,9 @@ drawwin:ld (WNUM),a
         add hl,de
         pop bc
         djnz .str
-        COL 15
+        COL 6
         call ga_close
-        ld hl,(GA)              ; a margin clear of the stripes
+        ld hl,(GA)              ; a margin clear of the stripes, in the title's colour
         ld de,-4
         add hl,de
         ld (GA),hl
@@ -986,6 +986,9 @@ drawwin:ld (WNUM),a
         dec (hl)
         ld hl,8
         ld (GA+6),hl
+        call G_FILL
+        COL 15
+        call ga_close
         call G_FILL
         COL 0
         call ga_close
@@ -1185,17 +1188,17 @@ drawwin:ld (WNUM),a
         COL 0
         call ga_grow
         call G_FRAME
-        ld bc,$0301             ; a small square, and a larger one over its corner
-        ld de,$0704
+        ld bc,$0201             ; a small square, and a larger one over its corner
+        ld de,$0603
         call .sq
         COL 15
-        ld bc,$0603
-        ld de,$0804
+        ld bc,$0402
+        ld de,$0603
         call .in
         call G_FILL
         COL 0
-        ld bc,$0603
-        ld de,$0804
+        ld bc,$0402
+        ld de,$0603
 .sq:    call .in
         jp G_FRAME
 ; GA = the grow box's corner + (B, C), D wide, E high
@@ -1254,19 +1257,19 @@ ga_close:
 ga_grow:ld hl,(WX)
         ld de,(WW)
         add hl,de
-        ld de,-16
+        ld de,-12
         add hl,de
         ld (GA),hl
         ld a,(WY)
         ld hl,WH
         add a,(hl)
-        sub 8
+        sub 6
         ld l,a
         ld h,0
         ld (GA+2),hl
-        ld hl,16
+        ld hl,12
         ld (GA+4),hl
-        ld hl,8
+        ld hl,6
         ld (GA+6),hl
         ret
 

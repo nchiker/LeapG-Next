@@ -451,7 +451,7 @@ press:  ld hl,(CY)
         ld a,1
         ld (DRAG),a
         ret
-.body:  ld a,(ix+WIN_X)         ; the grow box: the last 16 pixels of the last 8 units
+.body:  ld a,(ix+WIN_X)         ; the grow box: the last 12 pixels of the last 6 units
         add a,(ix+WIN_W)
         ld l,a
         ld a,(ix+WIN_X+1)
@@ -466,12 +466,12 @@ press:  ld hl,(CY)
         or a
         jr nz,.content
         ld a,l
-        cp 17
+        cp 13
         jr nc,.content
         ld a,(ix+WIN_Y)
         add a,(ix+WIN_H)
         sub c                   ; bottom - y, over 0
-        cp 9
+        cp 7
         jr nc,.content
         ld (GRABX),hl
         ld l,a

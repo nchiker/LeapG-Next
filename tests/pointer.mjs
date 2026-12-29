@@ -32,7 +32,7 @@ function model(d) {
         drag = { kind: 'move', n, gx: px - r.x, gy: a };
         return { at: 'title', n, behind: b > 0 };
       }
-      if (r.x + r.w - px <= 16 && r.y + r.h - c <= 8) { drag = { kind: 'size', n, gx: r.x + r.w - px, gy: r.y + r.h - c }; return { at: 'grow', n, behind: b > 0 }; }
+      if (r.x + r.w - px <= 12 && r.y + r.h - c <= 6) { drag = { kind: 'size', n, gx: r.x + r.w - px, gy: r.y + r.h - c }; return { at: 'grow', n, behind: b > 0 }; }
       return { at: 'content', n, behind: b > 0, mx: px - r.x, my: a };
     },
     move(px, line) {
@@ -210,8 +210,8 @@ sections.targets = () => {
     ['title, last pixel', () => [f().x + f().w - 1, 2 * f().y + 10], 'title'], ['first line of the contents', () => [f().x + 50, 2 * (f().y + 12)], 'content'],
     ['left of the close box', () => [f().x + 11, 2 * (f().y + 5)], 'title'], ['right of the close box', () => [f().x + 28, 2 * (f().y + 5)], 'title'],
     ['above the close box', () => [f().x + 20, 2 * (f().y + 2) + 1], 'title'], ['below the close box', () => [f().x + 20, 2 * (f().y + 9)], 'title'],
-    ['grow box, top left', () => [f().x + f().w - 16, 2 * (f().y + f().h - 8)], 'grow'], ['grow box, bottom right', () => [f().x + f().w - 1, 2 * (f().y + f().h) - 1], 'grow'],
-    ['left of the grow box', () => [f().x + f().w - 17, 2 * (f().y + f().h - 4)], 'content'], ['above the grow box', () => [f().x + f().w - 8, 2 * (f().y + f().h - 9) + 1], 'content'],
+    ['grow box, top left', () => [f().x + f().w - 12, 2 * (f().y + f().h - 6)], 'grow'], ['grow box, bottom right', () => [f().x + f().w - 1, 2 * (f().y + f().h) - 1], 'grow'],
+    ['left of the grow box', () => [f().x + f().w - 13, 2 * (f().y + f().h - 4)], 'content'], ['above the grow box', () => [f().x + f().w - 8, 2 * (f().y + f().h - 7) + 1], 'content'],
     ['right of the window', () => [f().x + f().w, 2 * (f().y + 20)], 'desk'], ['below the window', () => [f().x + 40, 2 * (f().y + f().h)], 'desk'],
     ['left of the window', () => [f().x - 1, 2 * (f().y + 20)], 'desk'], ['above the window', () => [f().x + 40, 2 * f().y - 1], 'desk'],
   ];
