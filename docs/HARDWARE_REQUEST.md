@@ -39,16 +39,16 @@ mouse has reported or also need a `NEEDS.TXT` word.
 must handle two HID interfaces. Please say which the owner should buy. Whether TinyUSB on the Pico copes with the
 owner's hardware is unknown until tried.
 
-## 2. A border colour from the picture's palette
-The desktop runs in mode 5 with its own palette. The border is the stock chip's, so it can only be one of the 8 stock
-colours, none of which matches.
+## 2. The border drawn through the picture's palette
+The desktop runs in mode 5 with its own palette. The border goes through the doubler's fixed table of stock colours
+(`ts_doubler.v`: stock pixels read `pal[rq[3:0]]`), so it cannot show a palette colour.
+
+**Wanted:** while the SCLD 2 mode is not 0, send border pixels as palette indexes 0-7 (the value written to the border
+port). No new register: programs set the colour with `$43` as now. At reset entries 0-7 are the stock colours, so nothing
+changes for software that leaves them. Software that does change them would see its border follow; if that matters, put it
+behind a control bit. The same in the lab (`core/scld.js`). **Size and timing not looked at.**
 
 This also costs FPGA space: if only one of the two fits, take the mouse.
-
-**Wanted:** a register that shows the border in a chosen palette entry while the SCLD 2 mode is not 0. For example, in
-the free range `$70-$7F`: `$70` the entry, `$71` bit 0 on. Off at reset, at `NEW` and after a mode write, so nothing
-changes for other software. In the FPGA, `scld2_disp.v` tags border pixels as stock colour; sending them as a palette
-index when the bit is on looks small (**read from a comment only, not designed**).
 
 ## 3. A question that goes with the mouse (not asked for by the owner)
 In modes 5 and 6 sprites are not shown in the last 16 lines (BASIC's lower screen), so a sprite pointer vanishes there.

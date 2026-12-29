@@ -21,7 +21,10 @@
 - The lab is not the board: say what has been seen on the board and what only in the lab.
 - Machine facts: Hardware-IDE `docs/DEVELOPER_GUIDE.md`, `docs/SCLD2_REGISTERS.md`, `docs/LEAPNEXT_CHANGES.md`.
 
-Plan: `docs/PLAN.md`.
+Design: `docs/DESIGN.md` (draft until the owner approves it; no desktop Z80 before that). Plan and history: `docs/PLAN.md`.
+
+## Agents
+Haiku runs tests; Sonnet writes models, tests and surveys; no model above Sonnet without the owner's yes. Name it on every call.
 
 ## Facts that bind the code (learned on the board)
 - The board switches the added hardware on only for a set with **at least one command bank** (`BANKS.BIN`; `gw_on` in
