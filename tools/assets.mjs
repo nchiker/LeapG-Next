@@ -31,7 +31,10 @@ for (let code = 32; code < 128; code++) {
   const left = Math.clz32(all) - 24;
   let right = 7; while (!(all & (0x80 >> right))) right--;
   advances[n] = right - left + 2;
-  for (let j = 0; j < 16; j++) rows[n * 16 + j] = (g[j] << left) & 0xFF;
+  // row 0 stays blank (G_TEXTC starts at row 1): the few glyphs that reach it (the backtick) move down one row
+  const down = g[0] ? 1 : 0;
+  if (down && g[15]) throw new Error('glyph fills rows 0 and 15: code ' + code);
+  for (let j = 0; j < 16 - down; j++) rows[n * 16 + j + down] = (g[j] << left) & 0xFF;
 }
 
 // ---- icons: drawn on a scratch picture, then cut out

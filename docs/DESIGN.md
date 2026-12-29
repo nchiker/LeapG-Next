@@ -22,7 +22,7 @@ clock is known on the machine).
   stops at 367).
 - **The kernel, toolkit, events and programs keep LeapG's coordinates** (x 0-511, y 0-191, one byte: a y unit is two lines).
   Only the drawing layer doubles y. It adds calls that take real lines for one-line rules, stripes and shadows. The pointer
-  sprite alone moves in real lines. Windows snap to 16x16 on screen.
+  sprite alone moves in real lines. Windows move in steps of 2 pixels and 2 lines (x stays even: odd positions take the chip's slow path).
 - **Palette,** fixed for the whole desktop, so Paint and the chrome share it:
 
 | Entry | Use | Entry | Use |
@@ -97,19 +97,26 @@ before a command is sent.
 - **To prove first (phase 1), on the board:** a page that times three ways of drawing a window of text (plain copy, keyed
   copy, CPU writes). The lab's times are not evidence: the review estimates the keyed copy at 60-110 ms for a full window on
   the board, against 17 ms in the lab. **Bound: a full window of text (18 lines of 60) in 50 ms or less.**
-- Window dragging: the whole window moves with the pointer (copy, then repaint what it uncovered). If that is not smooth on
-  the board, an outline instead.
+- Window dragging: the whole window moves with the pointer: the chip copies it, then the uncovered strips are repainted.
+  The copy starts when the beam (register `$66`) is past the window, to avoid tearing. If it is not smooth on the board, an
+  outline instead.
+- The text caret is a sprite, so blinking redraws nothing.
+- **DMA** carries bulk data between added memory and video memory (Paint's canvas and undo, large save-unders). It reaches
+  all memory; the copy command reaches only the two pictures.
 
 ## 5. Kernel
-- Kept from LeapG: objects and messages, window list and owner grid, damage and repaint, menus, the event queue, focus,
-  toolkit controls, dialogs, the double-click rule.
+- Kept from LeapG: objects and messages, window list, damage and repaint, menus, the event queue, focus, toolkit controls,
+  dialogs, the double-click rule.
+- **Replaced: LeapG's owner grid of 16x16 cells** (a limit of the stock screen) by a list of each window's visible
+  rectangles. It is what lets windows move in 2-pixel steps. To be tested against a painted-cell model.
 - Changed: every pixel coordinate and drawing call; banking (`KFAR` becomes a slot switch); the program launcher (a table of
   resident programs); the pointer interrupt (it only writes sprite records, no drawing).
 - **Interrupt rule:** the handler sends no drawing commands, uses only slots 0, 1 and 7, is the only writer of the sprite
   registers, and puts back `$27`'s selection. No `DI` section longer than about 250 T-states (the request lasts about 9 us).
 
 ## 6. Input
-- Keyboard: as today (the stock key ports; the Pico feeds them).
+- Keyboard: the stock key ports, plus the machine's new-keys registers `$20-$24` (arrows, Page Up/Down, Delete, Alt, F1-F5),
+  so arrows are not CAPS SHIFT combinations. `NEEDS.TXT` then also asks for `KEYS2`.
 - Pointer: arrow keys. A Kempston mouse when Hardware-IDE adds one (`HARDWARE_REQUEST.md`). The pointer's y is kept in real
   lines (two bytes, 0-367) for the sprite and halved for events.
 - The pointer uses palette entries of its own colours; the see-through colour register is set at start (its reset value is

@@ -25,27 +25,25 @@ PBKEY   equ PB+12
 PBFROM  equ PB+14
 PBOPT   equ PB+15
 PAIRN    equ $E040
-TXTCMD  equ $E041               ; 5 = plain copy (normal), 6 = keyed (the timing page)
 CMDB    equ $E042
 OLD14   equ $E043
 PEN     equ $E048
 TY      equ $E04A
 TPTR    equ $E04C
 TCNT    equ $E04E
-INSIDE  equ $E04F               ; 1 = the text line is wholly inside the clip, top and bottom
 RSH     equ $E050
 RCNT    equ $E051
 RLINE   equ $E052
 RXB     equ $E054
 RBASE   equ $E055
 RG      equ $E056
-; by slot n = glyph * 2 + shift, a page each:
-TSXL    equ $E800               ; its source x, low and high
-TSXH    equ $E900
-TSY     equ $EA00               ; its source line, without the pair's
-TW      equ $EB00               ; the width to copy (even)
-TADV    equ $EC00               ; the pen's advance
+RECS    equ $E800               ; by slot n = glyph * 2 + shift, 8 bytes: source x (2), source line without the pair's, the pen's
+                                ; advance, the width to copy (even), the glyph's last inked row, 2 spare
 PAIRY   equ $E058               ; pair x 64
+CLEAR   equ $E059               ; 1 = G_TEXTC
+LIM     equ $E05A               ; word: the pen below this = the whole letter is left of the clip's right edge
+ADVT    equ $EF00               ; by code: its advance
+VIN     equ $E05C               ; 1 = the line is wholly inside the clip, top and bottom
 LUT     equ $E500               ; 4 bytes: the two-pixel bytes of the pair
 
 PICC    equ 24                  ; picture 1's first video bank
@@ -62,8 +60,6 @@ G_INIT: REG $41,5
         REG $47,0
         REG $46,0
         REG $53,0
-        ld a,5
-        ld (TXTCMD),a
         call G_NOCLIP
         xor a
         ld (PAIRN),a
@@ -490,103 +486,270 @@ tnext:  ld a,(TCNT)
 
 pairink:db 0,15, 15,8, 5,6, 0,4 ; ink, paper
 
-G_TEXT: call tsetup
+; G_TEXT paints each glyph with its paper. G_TEXTC is for a line the caller has just filled with the pair's paper: it
+; draws nothing for a space and copies only the rows from 1 to the glyph's last inked one.
+G_TEXT: xor a
+        jr tgo
+G_TEXTC:ld a,1
+tgo:    ld (CLEAR),a
+        call tsetup
         ld a,(PAIRN)
         add a,a
         ld e,a
         ld d,0
         ld hl,pairink+1
         add hl,de
-        ld a,(hl)               ; the paper: the key of a keyed copy
+        ld a,(hl)               ; the paper: the key, should a keyed copy be wanted
         ld e,$81
         call tail
-        ld a,(TXTCMD)
+        ld a,5
         ld (CMDB),a
         ld a,(PAIRN)
         rrca
         rrca
         ld (PAIRY),a
-        ; is the whole string inside the clip? then no letter needs looking at
+        ld hl,(CX1)
+        ld de,-9
+        add hl,de
+        ld (LIM),hl
+        xor a
+        ld (VIN),a
         ld hl,(TY)
         ld de,(CY0)
         call less
-        jr c,.clipped
+        jr c,.loop
         ld de,16
         add hl,de
         ex de,hl
         ld hl,(CY1)
         call less               ; CY1 < TY+16
-        jr c,.clipped
-        ld hl,(PEN)
+        jr c,.loop
+        ld a,1
+        ld (VIN),a
+.loop:  ld a,(TCNT)
+        or a
+        jp z,textend
+        ld a,(VIN)
+        or a
+        jr z,.edge
+        ld hl,(PEN)             ; a letter wholly inside the sides: the fast way, until one is not
         ld a,l
         and $FE
         ld l,a
         ld de,(CX0)
         call less
-        jr c,.clipped
-        call G_TEXTW
-        ld de,(PEN)
-        add hl,de
-        inc hl                  ; a letter's width is rounded up to even
-        ex de,hl
-        ld hl,(CX1)
+        jr c,.edge
+        ld hl,(PEN)
+        ld de,(LIM)
         call less
-        jr nc,fast
-.clipped:
-.next:  call tnext
-        jr c,textend
+        jp c,fast
+.edge:  ld hl,(PEN)             ; letters that cannot be seen only move the pen, in a tight loop
+        ld de,(CX0)
+        or a
+        sbc hl,de
+        ld de,9
+        add hl,de               ; pen + 9 - CX0: negative = wholly left of the clip
+        bit 7,h
+        jr z,.notleft
+        call advopen
+.left:  call advance
+        dec iyl
+        jr z,.leftend
+        bit 7,h
+        jr nz,.left
+.leftend:
+        ld bc,(CX0)             ; not DE: that is the string
+        add hl,bc
+        ld bc,-9
+        add hl,bc
+        call advclose
+        jp .loop
+.notleft:
+        ld hl,(PEN)
+        ld a,l
+        and $FE
+        ld l,a
+        ld de,(CX1)
+        call less
+        jr c,.seen
+        call advopen            ; wholly right of it, and so is all that follows
+        ld hl,(PEN)
+.right: call advance
+        dec iyl
+        jr nz,.right
+        call advclose
+        jp textend
+.seen:  call tnext              ; one letter the careful way
         ld d,a                  ; D = glyph, E = advance
-        ld a,(PEN)
+        ld hl,(PEN)
+        push hl
+        ld a,l
         and 1
         ld c,a
         ld a,d
         add a,a
         or c
-        ld l,a                  ; L = the slot
-        ld h,TSXL/256
+        ld l,a                  ; the slot
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,h
+        add a,RECS/256
+        ld h,a
         ld a,(hl)
         ld (SX),a
-        inc h
+        inc hl
         ld a,(hl)
         ld (SX+1),a
-        inc h
+        inc hl
         ld a,(PAIRY)
         add a,(hl)
         ld (SY),a
         xor a
         ld (SY+1),a
-        inc h
+        inc hl
+        inc hl
         ld a,(hl)
         ld (RW),a
         xor a
         ld (RW+1),a
-        ld hl,(PEN)
+        pop hl                  ; the pen
+        ld d,0
+        push hl
+        add hl,de
+        ld (PEN),hl
+        pop hl
         ld a,l
         and $FE
         ld l,a
         ld (RX),hl
-        ld hl,(PEN)
-        ld d,0
-        add hl,de
-        ld (PEN),hl
         ld hl,(TY)
         ld (RY),hl
         ld hl,16
         ld (RH),hl
         call blit
-        jp .next
+        jp .loop
 textend:ld hl,(PEN)
         ret
 
-; the fast way: what does not change is sent once, then six source and size bytes, x and the command for each letter.
-; DE = the string, B = letters, IX = the pen, C = the pair's line
-fast:   ld a,(TCNT)
-        or a
-        jr z,textend
-        ld hl,16
-        ld (PBH),hl
+; DE = the string, IYL = letters left, B = the advance table's page; advclose takes HL as the new pen
+advopen:ld de,(TPTR)
+        ld a,(TCNT)
+        ld iyl,a
+        ld b,ADVT/256
+        ret
+advance:ld a,(de)
+        inc de
+        ld c,a
+        ld a,(bc)
+        add a,l
+        ld l,a
+        ret nc
+        inc h
+        ret
+advclose:
+        ld (PEN),hl
+        ld (TPTR),de
+        ld a,iyl
+        ld (TCNT),a
+        ret
+
+; The fast way. What does not change is sent once; then for each letter ten bytes and the command. The first of them waits
+; for the chip, so the letter before is being drawn while the next one is looked up.
+; DE = the string, IX = the pen, IYL = letters, IYH = the pair's line, C = the data port
+        MACRO FASTLOOP clear
+.g:     ld hl,LIM               ; would the letter cross the right edge?
+        ld a,ixl
+        sub (hl)
+        inc hl
+        ld a,ixh
+        sbc a,(hl)
+        jp nc,fastout
+        ld a,(de)
+        sub 32
+        IF clear
+        jp z,.space
+        cp 95
+        jp nc,.space
+        ELSE
+        cp 95
+        jr c,.ok
+        xor a                   ; a code with no letter: a space
+.ok:
+        ENDIF
+        inc de
+        add a,a
+        ld l,a
+        ld a,ixl
+        and 1
+        or l
+        ld l,a                  ; the slot
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,h
+        add a,RECS/256
+        ld h,a                  ; HL = its record
+        ld a,$50
+        out (SELECT),a
+        xor a
+        out (c),a               ; index 0
+        ld a,$51
+        out (SELECT),a
+        outi                    ; source x
+        outi
+        ld a,(hl)
+        add a,iyh
+        out (c),a               ; source line
+        inc hl
+        ld a,(hl)
+        ex af,af'               ; A' = the advance
+        inc hl
+        xor a
+        out (c),a
+        outi                    ; width
+        out (c),a
+        IF clear
+        outi                    ; height: rows 1 to the last inked one
+        ELSE
+        ld a,16
+        out (c),a
+        xor a
+        ENDIF
+        out (c),a
+        ld a,ixl
+        and $FE
+        out (c),a               ; to x
+        ld a,ixh
+        out (c),a
+        ld a,$52
+        out (SELECT),a
+        ld a,5
+        out (c),a
+        ex af,af'
+.adv:   add a,ixl
+        ld ixl,a
+        jr nc,.nc
+        inc ixh
+.nc:    dec iyl
+        jp nz,.g
+        jp fastout
+        IF clear
+.space: inc de
+        ld a,(RECS+3)           ; the space's advance
+        jr .adv
+        ENDIF
+        ENDM
+
+fast:   ld a,(CLEAR)
         ld hl,(TY)
+        ld de,16
+        add a,l                 ; TY is even: clear text starts at its row 1
+        ld l,a
         ld (PBTY),hl
+        ld (PBH),de
         REG $50,0
         ld a,$51
         out (SELECT),a
@@ -594,70 +757,26 @@ fast:   ld a,(TCNT)
         ld bc,16*256+DATA
         otir
         ld a,(TCNT)
+        ld iyl,a
+        ld a,(CLEAR)
         ld b,a
+        ld a,(PAIRY)
+        add a,b
+        ld iyh,a
         ld de,(TPTR)
         ld ix,(PEN)
-        ld a,(PAIRY)
-        ld c,a
-.g:     ld a,(de)
-        inc de
-        sub 32
-        cp 95
-        jr c,.ok
-        xor a                   ; a code with no letter: a space
-.ok:    add a,a
-        ld l,a
-        ld a,ixl
-        and 1
-        or l
-        ld l,a                  ; the slot
-        ld h,TSXL/256
-        ld a,$50
-        out (SELECT),a
-        xor a
-        out (DATA),a
-        ld a,$51
-        out (SELECT),a
-        ld a,(hl)
-        out (DATA),a            ; source x
-        inc h
-        ld a,(hl)
-        out (DATA),a
-        inc h
-        ld a,(hl)
-        add a,c
-        out (DATA),a            ; source line
-        xor a
-        out (DATA),a
-        inc h
-        ld a,(hl)
-        out (DATA),a            ; width
-        xor a
-        out (DATA),a
-        ld a,$50
-        out (SELECT),a
-        ld a,8
-        out (DATA),a
-        ld a,$51
-        out (SELECT),a
-        ld a,ixl
-        and $FE
-        out (DATA),a            ; to x
-        ld a,ixh
-        out (DATA),a
-        ld a,$52
-        out (SELECT),a
-        ld a,(CMDB)
-        out (DATA),a
-        inc h
-        ld a,(hl)               ; the advance
-        add a,ixl
-        ld ixl,a
-        jr nc,.nc
-        inc ixh
-.nc:    djnz .g
+        ld c,DATA
+        ld a,b
+        or a
+        jp nz,fastclear
+        FASTLOOP 0
+fastclear:
+        FASTLOOP 1
+fastout:ld (TPTR),de
         ld (PEN),ix
-        jp textend
+        ld a,iyl
+        ld (TCNT),a
+        jp tgo.loop
 
 ; ---- glyphs written by the processor (the atlas, and the timing page) ------------------------------------------
 ; A = pair: its four two-pixel bytes
@@ -764,35 +883,62 @@ vclose: REG $48,0
         out (DATA),a
         ret
 
-mkslots:ld l,0                  ; the slot
-        ld de,0                 ; x
-        ld c,0                  ; line
-.n:     ld h,TSXL/256
-        ld (hl),e
-        inc h
-        ld (hl),d
-        inc h
-        ld (hl),c
-        push de
-        ld a,l
-        srl a                   ; the glyph
+mkslots:ld hl,ADVT
+.t:     ld a,l
+        call glyph
         ld e,a
         ld d,0
         push hl
         ld hl,font
         add hl,de
-        ld a,(hl)               ; its advance
+        ld a,(hl)
         pop hl
-        ld h,TADV/256
         ld (hl),a
-        ld b,a
-        ld a,l
+        inc l
+        jr nz,.t
+        ld ix,RECS
+        ld de,0                 ; x
+        ld c,0                  ; line
+        ld b,0                  ; the slot
+.n:     ld (ix+0),e
+        ld (ix+1),d
+        ld (ix+2),c
+        push de
+        ld a,b
+        srl a                   ; the glyph
+        ld e,a
+        ld d,0
+        ld hl,font
+        add hl,de
+        ld a,(hl)               ; its advance
+        ld (ix+3),a
+        ld l,a
+        ld a,b
         and 1                   ; the shift
-        add a,b
+        add a,l
         inc a
         and $FE
-        ld h,TW/256
-        ld (hl),a
+        ld (ix+4),a
+        ld l,e                  ; its rows: font + 96 + glyph x 16
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,font+96+15
+        add hl,de
+        ld e,15
+.ink:   ld a,(hl)
+        or a
+        jr nz,.found
+        dec hl
+        dec e
+        jr nz,.ink
+.found: ld (ix+5),e             ; the last inked row, 0 = none
+        ld (ix+6),0
+        ld (ix+7),0
+        ld de,8
+        add ix,de
         pop de
         ld a,e
         add a,10
@@ -809,8 +955,8 @@ mkslots:ld l,0                  ; the slot
         ld a,c
         add a,16
         ld c,a
-.on:    inc l
-        ld a,l
+.on:    inc b
+        ld a,b
         cp 192
         jr c,.n
         ret
@@ -835,15 +981,21 @@ atlas:  call vopen
         srl a
         ld (RG),a
         ld l,c
-        ld h,TSXL/256
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,h
+        add a,RECS/256
+        ld h,a
         ld e,(hl)
-        inc h
+        inc hl
         ld d,(hl)
         srl d
         rr e
         ld a,e
         ld (RXB),a
-        inc h
+        inc hl
         ld a,(TCNT)
         add a,(hl)
         ld (RLINE),a
@@ -951,34 +1103,6 @@ mkicons:call vopen
         ret nc
         ld a,(RSH)
         ret
-
-; the timing page's third way: GA's string drawn by the processor. vopen first.
-cputext:call tsetup
-        ld a,(PAIRN)
-        call mklut
-        xor a
-        ld (RBASE),a
-.next:  call tnext
-        ret c
-        ld (RG),a
-        push de
-        ld hl,(PEN)
-        ld a,l
-        and 1
-        ld (RSH),a
-        srl h
-        rr l
-        ld a,l
-        ld (RXB),a
-        ld hl,(TY)
-        ld (RLINE),hl
-        call render
-        pop de
-        ld hl,(PEN)
-        ld d,0
-        add hl,de
-        ld (PEN),hl
-        jr .next
 
 palette:db 0,0,0, 80,124,178, 34,72,130, 104,150,200, 248,244,230, 30,72,160, 220,232,255, 80,80,90
         db 30,80,190, 170,48,32, 20,115,70, 125,45,155, 235,130,30, 245,205,50, 170,170,180, 255,255,255

@@ -166,37 +166,32 @@ demo:   call G_NOCLIP
         TEXT 81, 124, 0, l3, l3_
         ret
 
-; 18 lines of 60 characters, ten times, each way; then the time of one window of text in milliseconds
+; A window of 18 lines of 60 characters, ten times each way: opaque; on paper just cleared (the clear included); and a
+; strip 16 pixels wide of it, as dragging a window uncovers. Times are ms for one window.
 bench:  call G_NOCLIP
-        ld a,15
-        call G_SETCOL
-        RECT 0, 0, 512, 192
-        call G_FILL
-        ld a,5
-        ld (TXTCMD),a
+        call white
+        ld hl,G_TEXT
+        ld (STR+26),hl
+        xor a
         call timed
         ld (STR+16),hl
-        ld a,6
-        ld (TXTCMD),a
+        ld hl,G_TEXTC
+        ld (STR+26),hl
+        ld a,1                  ; each window is cleared first
         call timed
         ld (STR+18),hl
-        ld a,5
-        ld (TXTCMD),a
-        call vopen
-        call G_SYNC
-        halt
-        ld hl,0
-        ld (FRAMES),hl
-        ld b,10
-.cpu:   push bc
-        ld hl,cputext
-        call page
-        pop bc
-        djnz .cpu
-        ld hl,(FRAMES)
-        add hl,hl
+        ld hl,G_TEXT
+        ld (STR+26),hl
+        RECT 240, 0, 16, 192
+        call G_SETCLIP
+        xor a
+        call timed
         ld (STR+20),hl
-        call vclose
+        call G_NOCLIP
+        call white
+        ld hl,G_TEXTC
+        ld (STR+26),hl
+        call page
         FILL 40, 156, 432, 34, 4
         FRAME 40, 156, 432, 34, 0
         TEXT 56, 160, 3, r1, r1_
@@ -235,25 +230,44 @@ bench:  call G_NOCLIP
         call number
         ret
 
-; HL = twice the frames of ten pages by G_TEXT = ms a page
-timed:  call G_SYNC
+white:  ld a,15
+        call G_SETCOL
+        RECT 0, 0, 512, 156
+        jp G_FILL
+
+; A = 1: clear before each window. HL = ms for one (ten are timed; 60 frames a second: ms = frames x 5 / 3)
+timed:  ld (STR+22),a
+        call G_SYNC
         halt
         ld hl,0
         ld (FRAMES),hl
         ld b,10
 .p:     push bc
-        ld hl,G_TEXT
+        ld a,(STR+22)
+        or a
+        call nz,white
         call page
         pop bc
         djnz .p
         call G_SYNC
         ld hl,(FRAMES)
+        ld d,h
+        ld e,l
         add hl,hl
+        add hl,hl
+        add hl,de               ; x 5
+        ld de,3
+        ld bc,-1
+.d:     inc bc
+        or a
+        sbc hl,de
+        jr nc,.d
+        ld h,b
+        ld l,c
         ret
 
-; HL = the routine that draws a line
-page:   ld (STR+24),hl
-        xor a
+; the window of text, by the routine in STR+26
+page:   xor a
         call G_SETPAIR
         ld hl,16
         ld (GA),hl
@@ -267,7 +281,7 @@ page:   ld (STR+24),hl
 .l:     push bc
         ld hl,.back
         push hl
-        ld hl,(STR+24)
+        ld hl,(STR+26)
         jp (hl)
 .back:  ld hl,(GA+2)
         ld de,8
@@ -333,12 +347,12 @@ l2:     db "Press 1 to time text. SPACE draws this again."
 l2_:
 l3:     db "Sphinx of black quartz, judge my vow. (odd x)"
 l3_:
-r1:     db "Plain copy, one window of text:  "
+r1:     db "One window of text, painted:  "
 r1_:
 speed:  db "   speed "
-r2:     db "Keyed copy:  "
+r2:     db "On paper just cleared, with the clear:  "
 r2_:
-r3:     db "Written by the processor:  "
+r3:     db "A strip of it 16 pixels wide:  "
 r3_:
 sample: db "The quick brown fox jumps over the lazy dog. 0123456789 ABCD"
 sample_:

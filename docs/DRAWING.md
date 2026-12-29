@@ -44,6 +44,7 @@ Registers may be clobbered. Slots are as on entry after every call.
 | `G_DESK` | logical rectangle GA filled with the desk pattern, aligned to the screen |
 | `G_SETPAIR` | A = pair 0-3 for text |
 | `G_TEXT` | GA x, y, string, count: glyphs opaque in the pair, 16 lines from 2y, x advancing; HL = x after the last. Codes outside 32-126 draw as space. A glyph at odd x may also paint the pixel to its left, and any glyph one pixel to its right, in the pair's paper |
+| `G_TEXTC` | as `G_TEXT`, for a line the caller has just filled with the pair's paper: the picture ends the same, but a space copies nothing and each glyph only its rows 1 to its last inked one (font row 0 is always blank) |
 | `G_TEXTW` | GA string (+4), count (+6): HL = the sum of the advances |
 | `G_ICON` | A = icon 0-4 at GA x, y (logical): the ink pixels only |
 | `G_COPY` | screen to screen: GA x,y,w,h to tx,ty (logical), correct when they overlap; clipped at the destination; the source must be on the screen |
@@ -52,9 +53,14 @@ Registers may be clobbered. Slots are as on entry after every call.
 ## Bounds (on the board; the lab's times are not evidence)
 A full window of text, 18 lines of 60 characters, in 50 ms or less.
 
-## On the board (owner, 2026-12-28; the text page's numbers, one window of text)
-Plain copy **46 ms** (bound 50: met, little to spare), keyed copy **116 ms**, processor writes 352 ms. The lab showed 30, 38
-and 340: **it hides the keyed copy's cost.** So long text never uses the keyed copy; another colour pair goes into the atlas.
+## On the board (owner, 2026-12-28, at 8x; first text page, one window of text)
+The page showed 46, 116 and 352 ms. **It read 20% high:** it assumed 50 frames a second, and the machine runs 60.11. True
+figures: plain copy **38 ms** (bound 50: met), keyed copy **97 ms**, processor writes 293 ms. Lab: 25, 32, 283. **The lab
+hides the keyed copy's cost,** so long text never uses it; another colour pair goes into the atlas.
+
+After the speed-ups (lab, not yet on the board): painted 20 ms, on cleared paper with the clear 21 ms, a 16-pixel strip of
+the window 11 ms (43 ms before its hidden letters got a loop of their own). The review measured a similar loop on the FPGA
+source in simulation at 21-24 ms.
 
 ## As built (2026-12-28, lab)
 - `tests/draw.mjs`: 9,186 checks pass (seeds 1 and 7). A planted fault in `G_FRAME` was caught.
