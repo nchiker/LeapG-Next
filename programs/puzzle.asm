@@ -43,10 +43,11 @@ key:    ld (WINP),ix
         jr nz,.d
         call deal
         jp all
-.d:     ld c,a
+.d:     push af                 ; (solved uses the registers)
         call solved
+        pop bc
         ret z                   ; done: only N does anything now
-        ld a,c
+        ld a,b
         ld b,4                  ; I J K L: the gap moves the other way
         cp "i"
         jr z,.go
