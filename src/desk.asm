@@ -126,7 +126,8 @@ isr:    push af
         jr .out
 .free:  xor a
         ld (BRKN),a
-.out:   pop hl
+.out:   call ptrisr
+        pop hl
         pop af
         ei
         reti
@@ -160,6 +161,7 @@ isr:    push af
         ENTRY api.K_SPRITE, K_SPRITE
         ENTRY api.K_DIR, K_DIR
         ENTRY api.K_RUN, K_RUN
+        ENTRY api.K_MOUSE, K_MOUSE
 
 K_VERSION:
         ld a,api.API_VER
@@ -206,6 +208,7 @@ start:  di
         djnz .pt
         call G_INIT
         REG $62,1               ; sprites' see-through colour
+        call ptrinit
         call sprites_off
         xor a                   ; each program: its data bank cleared, then init
 .p:     push af
@@ -234,6 +237,7 @@ start:  di
         ld (DONE),a
 IDLE:   halt
         call keys
+        call pointer
         call pending
         call ticks
         call flush
@@ -302,6 +306,8 @@ recover:ld sp,$FF00
         ld (INPROG),a
         ld (BRKN),a
         ld (DCNT),a
+        ld (DRAG),a
+        ld (CLICK),a
         call G_NOCLIP
         REG $48,0               ; (a picture may have been half copied)
         call sprites_off
@@ -1528,22 +1534,40 @@ dwindowshadow:
 nudge:  ld a,(ZCNT)
         or a
         ret z
-        push de
         ld a,(ZLIST)
         call winrec
-        pop de
+        ld a,e
+        rla
+        sbc a,a
+        ld b,a
+        ld c,e                  ; BC = the change in y
         ld l,d
         ld a,d
         rla
         sbc a,a
         ld h,a
-        ld c,(ix+WIN_X)
-        ld b,(ix+WIN_X+1)
+        ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        add hl,de
+        push hl
+        ld l,(ix+WIN_Y)
+        ld h,0
         add hl,bc
+        ex de,hl
+        pop hl
+; HL = the x wanted, DE = the y (both signed): the front window goes as near as the desktop allows
+moveto: ld a,(ZCNT)
+        or a
+        ret z
+        push de
+        push hl
+        ld a,(ZLIST)
+        call winrec
+        pop hl
         bit 7,h
         jr z,.x0
         ld hl,0
-.x0:    push de
+.x0:    res 0,l
         push hl
         ld hl,504               ; 512 - 8 - w
         ld e,(ix+WIN_W)
@@ -1554,11 +1578,17 @@ nudge:  ld a,(ZCNT)
         pop hl
         call umin
         pop de
-        ld a,(ix+WIN_Y)
-        add a,e
+        bit 7,d
+        jr nz,.low
+        ld a,d
+        or a
+        jr nz,.high
+        ld a,e
         cp 8
         jr nc,.y0
-        ld a,8
+.low:   ld a,8
+        jr .y0
+.high:  ld a,255
 .y0:    ld e,a
         ld a,180                ; 184 - 4 - h
         sub (ix+WIN_H)
@@ -1580,27 +1610,42 @@ nudge:  ld a,(ZCNT)
 resize: ld a,(ZCNT)
         or a
         ret z
-        call sprites_off
-        push de
         ld a,(ZLIST)
         call winrec
-        ld l,(ix+WIN_W)         ; the old size
-        ld h,(ix+WIN_W+1)
-        ld (OLDW),hl
-        ld a,(ix+WIN_H)
-        ld (OLDH),a
-        pop de
+        ld a,e
+        rla
+        sbc a,a
+        ld b,a
+        ld c,e
         ld l,d
         ld a,d
         rla
         sbc a,a
         ld h,a
-        ld c,(ix+WIN_W)
-        ld b,(ix+WIN_W+1)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        add hl,de
+        push hl
+        ld l,(ix+WIN_H)
+        ld h,0
         add hl,bc
+        ex de,hl
+        pop hl
+; HL = the width wanted, DE = the height (both signed): the front window takes it as near as the desktop allows
+sizeto: ld a,(ZCNT)
+        or a
+        ret z
         push de
+        push hl
+        ld a,(ZLIST)
+        call winrec
+        pop hl
         ld de,96
-        call umax
+        bit 7,h
+        jr z,.w0
+        ex de,hl
+.w0:    call umax
+        res 0,l
         push hl
         ld hl,504
         ld e,(ix+WIN_X)
@@ -1611,20 +1656,41 @@ resize: ld a,(ZCNT)
         pop hl
         call umin
         pop de
-        ld (ix+WIN_W),l
-        ld (ix+WIN_W+1),h
-        ld a,(ix+WIN_H)
-        add a,e
+        bit 7,d
+        jr nz,.low
+        ld a,d
+        or a
+        jr nz,.high
+        ld a,e
         cp 24
         jr nc,.h0
-        ld a,24
+.low:   ld a,24
+        jr .h0
+.high:  ld a,255
 .h0:    ld e,a
         ld a,180
         sub (ix+WIN_Y)
         cp e
         jr nc,.h1
         ld e,a
-.h1:    ld (ix+WIN_H),e
+.h1:    ld a,(ix+WIN_W)         ; nothing new: nothing done
+        cp l
+        jr nz,.new
+        ld a,(ix+WIN_W+1)
+        cp h
+        jr nz,.new
+        ld a,(ix+WIN_H)
+        cp e
+        ret z
+.new:   call sprites_off
+        ld c,(ix+WIN_W)         ; the old size
+        ld b,(ix+WIN_W+1)
+        ld (OLDW),bc
+        ld a,(ix+WIN_H)
+        ld (OLDH),a
+        ld (ix+WIN_W),l
+        ld (ix+WIN_W+1),h
+        ld (ix+WIN_H),e
         call dirty
 ; only what a change of size can show differently is damaged, so the contents that stay are not painted again (programs
 ; draw from the top left and do not reflow; one that did would need dwindow here)
@@ -1667,6 +1733,21 @@ resize: ld a,(ZCNT)
         or a
         sbc hl,de
         jr z,.tall
+        ld a,(OLDH)
+        cp (ix+WIN_H)
+        jr z,.wide
+        ld a,(OLDY)             ; both at once (the pointer can): the whole of the larger box, shadow and all
+        ld b,a
+        ld a,(BHI)
+        add a,4
+        ld c,a
+        ld hl,(RHI)
+        ld de,8
+        add hl,de
+        ex de,hl
+        ld hl,(OLDX)
+        jp damage
+.wide:
         ; wider or narrower: the title (it is centred), and the right edge with its corner and shadow
         ld a,(OLDY)
         ld b,a
@@ -1851,6 +1932,7 @@ ticks:  ld a,(FRAMES)
         INCLUDE "card.asm"
         INCLUDE "settings.asm"
         INCLUDE "load.asm"
+        INCLUDE "pointer.asm"
         INCLUDE "sprites.asm"
 
 ; HL = a number: five digits at DE

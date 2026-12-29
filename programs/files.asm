@@ -36,7 +36,9 @@ key:    ld (WINP),ix
         cp "r"
         jp z,scan
         cp 13
-        jr z,open
+        jp z,open
+        cp 2
+        jp z,click
         ld hl,SEL
         cp "j"
         jr nz,.k
@@ -44,7 +46,7 @@ key:    ld (WINP),ix
         ld a,(COUNT)
         cp (hl)
         jr z,.back
-        jr nc,redraw
+        jp nc,shown
 .back:  dec (hl)
         ret
 .k:     cp "k"
@@ -53,6 +55,19 @@ key:    ld (WINP),ix
         or a
         ret z
         dec (hl)
+shown:  call rows               ; scroll so that the chosen row shows
+        ld b,a
+        ld a,(TOP)
+        ld c,a
+        ld a,(SEL)
+        cp c
+        jr c,.set
+        sub b
+        jr c,redraw
+        inc a
+        cp c
+        jr c,redraw
+.set:   ld (TOP),a
 redraw: ld ix,(WINP)
         ld e,(ix+WIN_W)
         ld d,(ix+WIN_W+1)
@@ -64,6 +79,44 @@ redraw: ld ix,(WINP)
         ld b,12
         ld hl,2
         jp K_INVWIN
+
+; A = the rows that fit
+rows:   ld ix,(WINP)
+        ld a,(ix+WIN_H)
+        sub 24
+        jr c,.none
+        rrca
+        rrca
+        rrca
+        and 31
+        ret
+.none:  xor a
+        ret
+
+click:  call K_MOUSE
+        ld a,b
+        sub 14
+        ret c
+        rrca
+        rrca
+        rrca
+        and 31
+        ld c,a
+        call rows
+        ld b,a
+        ld a,c
+        cp b
+        ret nc
+        ld hl,TOP
+        add a,(hl)
+        ld hl,COUNT
+        cp (hl)
+        ret nc
+        ld hl,SEL
+        cp (hl)
+        jr z,open
+        ld (hl),a
+        jp redraw
 
 open:   ld a,(COUNT)
         or a
@@ -129,10 +182,11 @@ scan:   xor a
         jr z,.zero
         dec a
         cp (hl)
-        jp nc,redraw
+        jp nc,shown
         ld (hl),a
-        jp redraw
+        jp shown
 .zero:  ld (hl),a
+        ld (TOP),a
         jp redraw
 
 ; HL = a directory entry: kept if it is a NAME.LGP and there is room
@@ -260,14 +314,6 @@ draw:   ld (WINP),ix
         and 31
         ret z
         ld (ROW),a              ; rows that fit
-        ld b,a
-        ld a,(SEL)              ; the first shown: so that the chosen one is in them
-        sub b
-        jr c,.t0
-        inc a
-        jr .t
-.t0:    xor a
-.t:     ld (TOP),a
         ld a,(ix+WIN_Y)
         add a,(ix+WIN_H)
         sub 9

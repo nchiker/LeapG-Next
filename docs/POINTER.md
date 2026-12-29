@@ -1,0 +1,21 @@
+# The pointer (contract and as built, 2026-12-28; phase 2b, first part)
+
+- **Arrow keys** move it (2 screen pixels a frame, 4 after 10 frames, 8 after 24). **Alt** (either) or **F1** is the button.
+  All read from the new-keys registers `$20-$23`; `$24` = 1 so that they press no stock key (CAPS SHIFT + 5 6 7 8 still move
+  the front window). A board without that part has no pointer and works as before.
+- A click on a window raises it. On the front window: the title bar drags it (live), the grow box resizes it (live), the
+  close box closes it when let go inside it. A title bar or grow box of a window behind can be dragged in the same stroke.
+- A click inside the front window goes to the program as key code 2, the place from `K_MOUSE` (API 5). Only to programs
+  whose header says API 5 or later.
+- "Open a program": click a row to choose it, click it again to open it.
+- **Sprites:** the interrupt is the only writer of the sprite registers. `K_SPRITE` and the kernel write a shadow
+  (`$E750`) that it sends. The pointer is sprites 0 and 1 (on top), shapes 32 and 33; a program's sprites 0-15 are 2-17.
+- Not yet: menus, the toolkit.
+
+## Board check (owner)
+Do the arrows move the arrow, and at a comfortable speed? Does Alt click (or does only F1)? Drag, resize and close a
+window; is dragging smooth, does it tear? Open "Harbour": balls and pointer together.
+
+## To test (`tests/pointer.mjs`)
+Speed and edges; every click target, front and behind; drag and resize to every limit, both sizes at once, against
+`K_PAINTALL`; clicks delivered to the program only as stated; sprites: pointer on top, programs' shifted by two.

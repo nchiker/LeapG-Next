@@ -1,0 +1,406 @@
+; The pointer (docs/POINTER.md): arrow keys from the new-keys registers move it, Alt or F1 is its button. The interrupt
+; moves it and is the only writer of the sprite registers: everything else writes the records' shadow (SPR).
+PX      equ $E730               ; word, pixels
+PY      equ $E732               ; word, screen lines
+HELD    equ $E734               ; frames an arrow has been held
+BTN     equ $E735               ; the button is down
+CLICK   equ $E736               ; it has gone down, at CX, CY
+CX      equ $E737
+CY      equ $E739
+HASKEYS equ $E73B               ; the new-keys registers are fitted
+SDIRTY  equ $E73C               ; SPR has changed
+DRAG    equ $E73D               ; 0 none, 1 moving, 2 sizing, 3 the close box is held
+GRABX   equ $E73E               ; words: what the pointer holds, from the window's corner
+GRABY   equ $E740
+MOUSEX  equ $E742               ; a click inside a window, from its corner (pixels, units)
+MOUSEY  equ $E744
+SPR     equ $E750               ; 18 records of 8: the pointer's two, then the programs' sixteen
+SPRN    equ 18
+PSHAPE  equ 32                  ; its shapes: video bank 49
+        ASSERT SPR+SPRN*8 <= $E800
+
+ptrinit:call vopen
+        REG $48,49
+        ld hl,arrow
+        ld de,$8000
+        ld bc,512
+        ldir
+        call vclose
+        ld a,4
+        call creg
+        and 8                   ; the new keys
+        ret z
+        ld (HASKEYS),a
+        REG $24,1               ; they press no stock key
+        ld hl,256
+        ld (PX),hl
+        ld hl,192
+        ld (PY),hl
+        jp ptrspr
+
+; the pointer's two records at PX, PY
+ptrspr: ld ix,SPR
+        ld hl,(PX)
+        ld (ix+0),l
+        ld (ix+1),h
+        ld (ix+8),l
+        ld (ix+9),h
+        ld hl,(PY)
+        ld (ix+2),l
+        ld (ix+3),h
+        ld de,16
+        add hl,de
+        ld (ix+10),l
+        ld (ix+11),h
+        ld (ix+4),PSHAPE
+        ld (ix+12),PSHAPE+1
+        ld (ix+5),1
+        ld (ix+13),1
+        ld a,1
+        ld (SDIRTY),a
+        ret
+
+; from the interrupt (AF and HL already kept)
+ptrisr: push bc
+        push de
+        push ix
+        in a,(SELECT)
+        push af
+        ld a,(HASKEYS)
+        or a
+        jp z,.spr
+        ld a,$20
+        call creg
+        ld c,a                  ; arrows in 0-3, F1 in 4
+        ld a,$21
+        call creg
+        and $80                 ; left Alt
+        ld b,a
+        ld a,$22
+        call creg
+        and 1                   ; right Alt
+        or b
+        ld b,a
+        ld a,c
+        and $10
+        or b
+        ld hl,BTN
+        jr z,.up
+        ld a,(hl)
+        or a
+        jr nz,.move
+        ld (hl),1
+        ld a,1
+        ld (CLICK),a
+        ld hl,(PX)
+        ld (CX),hl
+        ld hl,(PY)
+        ld (CY),hl
+        jr .move
+.up:    ld (hl),0
+.move:  ld a,c
+        and 15
+        ld hl,HELD
+        jr nz,.held
+        ld (hl),a
+        jr .spr
+.held:  ld a,(hl)
+        cp 30
+        jr nc,.sp
+        inc (hl)
+.sp:    ld a,(hl)
+        ld de,2
+        cp 10
+        jr c,.go
+        ld e,4
+        cp 24
+        jr c,.go
+        ld e,8
+.go:    ld hl,(PX)
+        bit 0,c                 ; left
+        jr z,.r
+        or a
+        sbc hl,de
+        jr nc,.r
+        ld hl,0
+.r:     bit 1,c
+        jr z,.x
+        add hl,de
+        push hl
+        push de
+        ld de,512
+        or a
+        sbc hl,de
+        pop de
+        pop hl
+        jr c,.x
+        ld hl,511
+.x:     ld (PX),hl
+        ld hl,(PY)
+        bit 2,c                 ; up
+        jr z,.d
+        or a
+        sbc hl,de
+        jr nc,.d
+        ld hl,0
+.d:     bit 3,c
+        jr z,.y
+        add hl,de
+        push hl
+        ld de,368               ; sprites are not shown below
+        or a
+        sbc hl,de
+        pop hl
+        jr c,.y
+        ld hl,367
+.y:     ld (PY),hl
+        call ptrspr
+.spr:   ld a,(SDIRTY)
+        or a
+        jr z,.done
+        xor a
+        ld (SDIRTY),a
+        REG $60,0
+        ld a,$61
+        out (SELECT),a
+        ld hl,SPR
+        ld bc,SPRN*8*256+DATA
+        otir
+        REG $64,3               ; shown, and take the records
+.done:  pop af
+        out (SELECT),a
+        pop ix
+        pop de
+        pop bc
+        ret
+
+; a program's call: HL = x, B = y (units) of the last click inside its window
+K_MOUSE:ld hl,(MOUSEX)
+        ld a,(MOUSEY)
+        ld b,a
+        ret
+
+; ---- the main loop's part ------------------------------------------------------------------------------------------
+pointer:ld a,(CLICK)
+        or a
+        jr z,.d
+        xor a
+        ld (CLICK),a
+        call msgclear
+        call press
+.d:     ld a,(DRAG)
+        or a
+        ret z
+        ld a,(ZCNT)
+        or a
+        jr z,.stop
+        ld a,(ZLIST)
+        call winrec
+        ld a,(DRAG)
+        dec a
+        jr z,.move
+        dec a
+        jr z,.size
+        ld a,(BTN)              ; the close box: closes if let go inside it
+        or a
+        ret nz
+        ld (DRAG),a
+        ld hl,(PY)
+        srl h
+        rr l
+        ld c,l
+        ld hl,(PX)
+        call inclose
+        jp c,k_close
+        ret
+.move:  ld hl,(PY)
+        srl h
+        rr l
+        ld de,(GRABY)
+        or a
+        sbc hl,de
+        ex de,hl
+        ld hl,(PX)
+        ld bc,(GRABX)
+        or a
+        sbc hl,bc
+        call moveto
+        jr .rel
+.size:  ld hl,(PY)
+        srl h
+        rr l
+        ld de,(GRABY)
+        add hl,de
+        ld e,(ix+WIN_Y)
+        ld d,0
+        or a
+        sbc hl,de
+        ex de,hl
+        ld hl,(PX)
+        ld bc,(GRABX)
+        add hl,bc
+        ld c,(ix+WIN_X)
+        ld b,(ix+WIN_X+1)
+        or a
+        sbc hl,bc
+        call sizeto
+.rel:   ld a,(BTN)
+        or a
+        ret nz
+.stop:  xor a
+        ld (DRAG),a
+        ret
+
+; IX = the front window, HL = x, C = y (units): carry = inside its close box
+inclose:ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        or a
+        sbc hl,de
+        ccf
+        ret nc
+        ld de,-12
+        add hl,de
+        ld a,h
+        or a
+        jr nz,.no
+        ld a,l
+        cp 16
+        ret nc
+        ld a,c
+        sub (ix+WIN_Y)
+        sub 3
+        cp 6
+        ret
+.no:    or a
+        ret
+
+; the button has gone down at CX, CY: the front-most window there is raised; its title bar is held to move it, its corner
+; to size it, its close box to close it (if it was in front already), and a click inside goes to the program (API 5)
+press:  ld hl,(CY)
+        srl h
+        rr l
+        ld c,l                  ; C = y in units
+        ld b,0                  ; the place in the list
+.w:     ld a,(ZCNT)
+        cp b
+        ret z
+        ret c
+        ld hl,ZLIST
+        ld e,b
+        ld d,0
+        add hl,de
+        ld a,(hl)
+        push af
+        call winrec
+        ld hl,(CX)
+        ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        or a
+        sbc hl,de
+        jr c,.n                 ; left of it
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        or a
+        sbc hl,de
+        jr nc,.n
+        ld a,c
+        sub (ix+WIN_Y)
+        jr c,.n
+        cp (ix+WIN_H)
+        jr c,.hit
+.n:     pop af
+        inc b
+        jr .w
+.hit:   pop af                  ; A = window, B = its place
+        push bc
+        push af
+        ld a,b
+        or a
+        jr z,.front
+        pop af
+        push af
+        call k_open
+.front: pop af
+        push af
+        call winrec
+        pop de                  ; D = window
+        pop bc                  ; B = the place it had, C = y
+        ld a,c
+        sub (ix+WIN_Y)          ; A = units down the window
+        cp 12
+        jr nc,.body
+        ld a,b
+        or a
+        jr nz,.title
+        push de
+        ld hl,(CX)
+        call inclose
+        pop de
+        jr nc,.title
+        ld a,3
+        ld (DRAG),a
+        ret
+.title: ld hl,(CX)
+        ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        or a
+        sbc hl,de
+        ld (GRABX),hl
+        ld a,c
+        sub (ix+WIN_Y)
+        ld l,a
+        ld h,0
+        ld (GRABY),hl
+        ld a,1
+        ld (DRAG),a
+        ret
+.body:  ld a,(ix+WIN_X)         ; the grow box: the last 16 pixels of the last 8 units
+        add a,(ix+WIN_W)
+        ld l,a
+        ld a,(ix+WIN_X+1)
+        adc a,(ix+WIN_W+1)
+        ld h,a
+        push de
+        ld de,(CX)
+        or a
+        sbc hl,de               ; HL = right edge - x, over 0
+        pop de
+        ld a,h
+        or a
+        jr nz,.content
+        ld a,l
+        cp 17
+        jr nc,.content
+        ld a,(ix+WIN_Y)
+        add a,(ix+WIN_H)
+        sub c                   ; bottom - y, over 0
+        cp 9
+        jr nc,.content
+        ld (GRABX),hl
+        ld l,a
+        ld h,0
+        ld (GRABY),hl
+        ld a,2
+        ld (DRAG),a
+        ret
+.content:
+        ld a,b
+        or a
+        ret nz                  ; a click on a window behind only raises it
+        ld hl,(CX)
+        ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        or a
+        sbc hl,de
+        ld (MOUSEX),hl
+        ld a,c
+        sub (ix+WIN_Y)
+        ld (MOUSEY),a
+        ld a,(ZLIST)
+        call mapprog
+        ld a,($800E)
+        cp 5                    ; a program from before clicks does not get them
+        ret c
+        ld c,2
+        jp tokey
+arrow:  INCBIN "build/pointer.bin"

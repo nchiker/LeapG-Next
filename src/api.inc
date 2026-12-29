@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 4
+API_VER equ 5
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -53,3 +53,5 @@ K_SPRITE  equ $0136             ; IX = window record, A = sprite 0-15, HL = x, B
 K_DIR     equ $0139             ; HL = first entry, DE = a 256-byte buffer: up to 16 entries of 16 bytes (12 name, zero
                                 ; filled, 4 size). A = how many (under 16 = the end), carry = no card. Waits for the card.
 K_RUN     equ $013C             ; HL = a name, to its dot or zero: NAME.LGP is opened when your routine has returned
+; version 5: the pointer. A program whose header says 5 or more gets key 2 for a click inside its window.
+K_MOUSE   equ $013F             ; HL = x, B = y (units) of that click, from the window's corner

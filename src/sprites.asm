@@ -125,9 +125,11 @@ G_SHAPE:and 31
         jp vclose
 
 ; IX = window record, A = sprite 0-15, HL = x and B = y (units) inside the window, C = shape, D = 1 to show, 0 to hide.
-; Done only for the front window's program; a sprite not wholly inside the contents is hidden.
+; Done only for the front window's program; a sprite not wholly inside the contents is hidden. Written to the records'
+; shadow (after the pointer's two, so the pointer is on top); the interrupt sends it.
 K_SPRITE:
         and 15
+        add a,2
         ld e,a
         ld a,(ZCNT)
         or a
@@ -138,7 +140,6 @@ K_SPRITE:
         cp (hl)
         pop hl
         ret nz
-        REG_E $60
         dec d
         jr nz,.hide
         inc d
@@ -171,48 +172,60 @@ K_SPRITE:
         jr c,.hide
         jr .write
 .hide:  ld d,0
-.write: ld a,$61
-        out (SELECT),a
-        push de
-        ld e,(ix+WIN_X)
+.write: push de                 ; D = shown
         ld d,(ix+WIN_X+1)
+        ld a,e                  ; the sprite
+        ld e,(ix+WIN_X)
         add hl,de
-        pop de
-        ld a,l
-        out (DATA),a
-        ld a,h
-        out (DATA),a
-        ld a,(ix+WIN_Y)
-        add a,b
+        push hl                 ; x on the screen
         ld l,a
         ld h,0
         add hl,hl
-        ld a,l
-        out (DATA),a
-        ld a,h
-        out (DATA),a
-        ld a,c
-        out (DATA),a
-        ld a,d
-        out (DATA),a
-        xor a
-        out (DATA),a
-        out (DATA),a
-        REG $64,3               ; shown, and take the records
+        add hl,hl
+        add hl,hl
+        ld de,SPR
+        add hl,de
+        pop de
+        ld (hl),e
+        inc hl
+        ld (hl),d
+        inc hl
+        ld a,(ix+WIN_Y)
+        add a,b
+        add a,a                 ; units to lines
+        ld (hl),a
+        inc hl
+        ld a,0
+        adc a,a
+        ld (hl),a
+        inc hl
+        ld (hl),c
+        inc hl
+        pop de
+        ld (hl),d
+        inc hl
+        ld (hl),0
+        inc hl
+        ld (hl),0
+        ld a,1
+        ld (SDIRTY),a
         ret
 
-; every sprite gone: the front window is changing
+; every program's sprite gone: the front window is changing
 sprites_off:
         push af
         push bc
-        REG $60,0
-        ld a,$61
-        out (SELECT),a
-        ld b,128
-.z:     xor a
-        out (DATA),a
-        djnz .z
-        REG $64,3
+        push de
+        push hl
+        ld hl,SPR+16
+        ld de,SPR+17
+        ld bc,(SPRN-2)*8-1
+        ld (hl),0
+        ldir
+        ld a,1
+        ld (SDIRTY),a
+        pop hl
+        pop de
         pop bc
         pop af
         ret

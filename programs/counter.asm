@@ -84,7 +84,9 @@ label:  call line               ; then the number after it
         ld (GA+6),a
         jp G_TEXTC
 ; CAPS SHIFT + H hangs here and CAPS SHIFT + J in the next draw, on purpose: to try the way out (hold BREAK)
-key:    cp 'h'+128
+key:    cp 2                    ; a click: not a key
+        ret z
+        cp 'h'+128
 hang:   jr z,hang
         cp 's'+128              ; CAPS SHIFT + S keeps the count on the card, CAPS SHIFT + L brings it back
         jr z,save

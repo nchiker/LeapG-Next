@@ -71,7 +71,18 @@ const icons = new Uint8Array(5 * 32 * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[y * W + x]) icons[k * 128 + y * 4 + (x >> 3)] |= 0x80 >> (x & 7);
 });
 
+// the pointer (as tools/gen-screen.mjs): black with a white edge, 16 x 32 as two sprite shapes; colour 1 is see-through
+const poly = [[0, 0], [0, 21], [5, 17], [8, 25], [12, 23.5], [9, 16], [15, 16]];
+const inside = (x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if ((b > y) !== (e > y) && x < (d - a) * (y - b) / (e - b) + a) c = !c; } return c; };
+const arrow = new Uint8Array(16 * 32).fill(1);
+const ink = (x, y) => x >= 0 && y >= 0 && (inside(x + 0.5, y + 0.5) || (x === 0 && y < 21));
+for (let y = 0; y < 32; y++) for (let x = 0; x < 16; x++) {
+  if (ink(x, y)) arrow[y * 16 + x] = 0;
+  else if (ink(x - 1, y) || ink(x, y - 1) || ink(x - 1, y - 1)) arrow[y * 16 + x] = 15;
+}
+
 mkdirSync(new URL('../build', import.meta.url), { recursive: true });
+writeFileSync(new URL('../build/pointer.bin', import.meta.url), arrow);
 writeFileSync(new URL('../build/font.bin', import.meta.url), Uint8Array.from([...advances, ...rows]));
 writeFileSync(new URL('../build/icons.bin', import.meta.url), icons);
 console.log('font', file, 'widest advance', Math.max(...advances), 'icons', icons.length, 'bytes');
