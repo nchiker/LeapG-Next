@@ -11,8 +11,8 @@ showpiece; `tools/run-program.mjs`.
 
 **Seen on the board (owner):** phase 1 timings (text 31 / 25 / 10 ms at 8x). Phase 2a: "everything feels good", the one
 complaint (text flashing on resize) fixed after. After the four additions: "all looks good", settings are still there after a
-restart, and the balls run smoothly. **Not yet tried on the board:** the BREAK escape. CAPS SHIFT + S / L in Counter was not
-mentioned. (After a restart only Harbour showed: a closed window is remembered; `1` reopens Counter. With no menus yet there
+restart, and the balls run smoothly. The BREAK escape works (Counter hung with CAPS SHIFT + H closes and Harbour comes to the
+front). **Not mentioned:** CAPS SHIFT + S / L in Counter. (After a restart only Harbour showed: a closed window is remembered; `1` reopens Counter. With no menus yet there
 is nothing on screen to show that it can.)
 
 ## Runbook
