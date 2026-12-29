@@ -8,7 +8,6 @@ NPMENU  equ 4                   ; a program's menus
 NITEMS  equ 18                  ; items in one
 TMAX    equ 15                  ; letters of a menu's title
 
-FOV     equ KV                  ; the command bank shown over slot 1, 0 = none
 NTITLE  equ KV+1                ; titles in the bar
 BARPROG equ KV+2                ; 1 = they are a program's
 BARX    equ KV+3                ; 7 words: where each starts, and the end of the last
@@ -279,7 +278,64 @@ barbuild:
         ldir
         pop ix
         ret
-.x:     ld hl,16                ; each title 20 after the one before ends
+; the program's titles, as many as leave View on the screen (its space ends 12 after its letters)
+.x:     ld de,t_view
+        call .width
+        ld de,512-12
+        ex de,hl
+        or a
+        sbc hl,de               ; HL = the last x View may start at
+        push hl
+        ld de,(BARS)
+        call .width
+        ld de,16+20
+        add hl,de               ; HL = the first program title's x
+        ld c,1                  ; C = its place
+.fit:   ld a,(NTITLE)
+        dec a
+        cp c
+        jr z,.fitted
+        push hl
+        ld a,c
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,BARS
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        push bc
+        call .width
+        pop bc
+        ld de,20
+        add hl,de
+        pop de
+        add hl,de               ; HL = where View would start after it
+        pop de
+        push de
+        ex de,hl
+        or a
+        sbc hl,de
+        ex de,hl
+        jr c,.over
+        inc c
+        jr .fit
+.over:  ld a,c                  ; View takes its place
+        inc a
+        ld (NTITLE),a
+        ld a,c
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,BARS
+        add hl,de
+        ld de,t_view
+        ld (hl),e
+        inc hl
+        ld (hl),d
+.fitted:pop hl
+        ld hl,16                ; each title 20 after the one before ends
         ld ix,BARX
         ld a,(NTITLE)
         ld b,a
@@ -315,6 +371,12 @@ barbuild:
         ld (ix+1),h
         pop ix
         ret
+; DE = a title (length, letters): HL = its width
+.width: ld a,(de)
+        ld (GA+6),a
+        inc de
+        ld (GA+4),de
+        jp G_TEXTW
 .put:   ld (ix+0),e             ; a title's address into BARS
         ld (ix+1),d
         inc ix

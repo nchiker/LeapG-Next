@@ -29,6 +29,11 @@ for (const [ch, what] of [['h', 'key'], ['j', 'draw']]) {
   press(['1']); press(['2']);                                  // both open, program 2 in front
   press(['b']); press(['b']);
   ok(keysOf(1) >= 2, what + ': keys counted before the hang');
+  // a title the program has given itself (as K_TITLE does) goes back to the header's
+  const rec = WINS + 16, ttl = R[rec + 6] | (R[rec + 7] << 8), name = () => String.fromCharCode(...R.subarray(ttl, ttl + R[rec + 8]));
+  const title = name(), place = () => [0, 1, 2, 3, 4, 5].map((i) => R[rec + i]).join();
+  R[ttl] = 63; R[rec + 8] = 1;
+  const was = place();
   press(['^', ch]);
   run(120);
   ok(!inIdle(), what + ': the program did not hang (the test is not testing)');
@@ -38,6 +43,9 @@ for (const [ch, what] of [['h', 'key'], ['j', 'draw']]) {
   ok(inIdle(), what + ': still stuck after BREAK');
   ok(open(1) === 0 && R[ZCNT] === 1 && R[ZLIST] === 0, what + ': the stuck window was not closed');
   ok(keysOf(1) === 0, what + ': the program was not started afresh');
+  ok(title.length > 0 && name() === title, what + `: the title is ${JSON.stringify(name())}, not ${JSON.stringify(title)}`);
+  ok(place() === was, what + ': the window moved or changed size');
+  ok(m.added.commands.read(0x32) === 0xFF, what + ': a command bank is left over slot 1');
   const before = keysOf(0);
   press(['b']);
   ok(keysOf(0) === before + 1, what + ': the other program does not get keys');

@@ -1,7 +1,7 @@
 ; G_FTEXT and G_FTEXTW (docs/API7.md): text in four sizes, bold, underline, italic, inverse. The glyphs are in command
 ; banks of the set (tools/ffonts.mjs), read where slot 1 shows them; nothing of them is copied at boot. While a command
 ; bank is shown slot 1 does not hold the kernel, so the code that reads it is here, below $2000, and the interrupt puts
-; the bank away while it runs (FOV). The chip fills the paper; the processor writes the ink (the chip has no command
+; the bank away while it runs (it keeps register $32). The chip fills the paper; the processor writes the ink (the chip has no command
 ; for letters of these sizes).
 FT_BOLD equ 4
 FT_ULINE equ 8
@@ -495,16 +495,13 @@ fletter:ld (FG),a
         ret
 
 ; A = command bank, HL = an address in it as slot 1 shows it, BC = a length: to GBUF. Interrupts stay on.
-fload:  ld (FOV),a
-        ld e,a
+fload:  ld e,a
         ld a,CMDBANK
         out (SELECT),a
         ld a,e
         out (DATA),a
         ld de,GBUF
         ldir
-        xor a                   ; FOV first: an interrupt between the two must not show the bank again
-        ld (FOV),a
         ld a,CMDBANK
         out (SELECT),a
         ld a,$FF

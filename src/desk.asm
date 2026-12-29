@@ -107,10 +107,17 @@ WIN_MENU equ 12                 ; word: the program's menu block, 0 = none
         jp start
 isr:    push af
         push hl
-        ld a,(FOV)              ; G_FTEXT has a command bank over slot 1: the kernel there is needed
-        or a
+        in a,(SELECT)           ; G_FTEXT may have a command bank over slot 1, where the kernel is needed: register $32 is
+        ld h,a                  ; put by and the bank taken away while this runs
+        ld a,$32
+        out (SELECT),a
+        in a,(DATA)
+        ld l,a
         ld a,$FF
-        call nz,ovset
+        out (DATA),a
+        ld a,h
+        out (SELECT),a
+        push hl                 ; H = the selector, L = the bank (recover drops both, with no bank shown)
         ld hl,(FRAMES)
         inc hl
         ld (FRAMES),hl
@@ -135,24 +142,17 @@ isr:    push af
 .free:  xor a
         ld (BRKN),a
 .out:   call ptrisr
-        ld a,(FOV)
-        or a
-        call nz,ovset
         pop hl
-        pop af
-        ei
-        reti
-; A = what register $32 is to hold; the register selector is kept
-ovset:  ld l,a
-        in a,(SELECT)
-        ld h,a
         ld a,$32
         out (SELECT),a
         ld a,l
         out (DATA),a
         ld a,h
         out (SELECT),a
-        ret
+        pop hl
+        pop af
+        ei
+        reti
 
         MODULE api
         INCLUDE "api.inc"
@@ -359,7 +359,6 @@ startprog:
 recover:ld sp,$FF00
         xor a
         ld (INPROG),a
-        ld (FOV),a
         ld (BRKN),a
         ld (DCNT),a
         ld (DRAG),a
@@ -388,7 +387,18 @@ recover:ld sp,$FF00
         call unload             ; a loaded one is put out
         call dirty
         jr .on
-.built: call startprog
+.built: push af                 ; the title its header gives (K_TITLE may have changed it), its place and size kept
+        call mapprog
+        pop af
+        push af
+        call winrec
+        ld hl,($800C)
+        ld bc,"G"*256+"L"
+        or a
+        sbc hl,bc
+        call z,htitle
+        pop af
+        call startprog
 .on:    call scan               ; the keys still held are not presses
         ld (LASTKEY),a
         ld a,(BOOTING)
@@ -448,6 +458,9 @@ header: ld c,a
         ld hl,($8013)
         ld (ix+WIN_W),l
         ld (ix+WIN_W+1),h
+; IX = the window, the program mapped: the title its header gives
+htitle: ld e,(ix+WIN_TTL)
+        ld d,(ix+WIN_TTL+1)
         ld a,($8015)
         cp 32
         jr c,.len

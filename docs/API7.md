@@ -35,7 +35,8 @@ An item with `len` 0 is a dividing line (code 0).
 Choosing an item calls the program's `key` with A = 3; `K_MENUSEL` (A = the code) gives which. Menus stay modal as today.
 `Leap` and `View` stay the kernel's; `File > Close window` is the kernel's: a program with menus gets "Close window" added
 as the last item of its first menu (under a dividing line, added when built).
-Limits: a title is cut to 15 letters, a label to 31; more than 4 menus or 18 items are left out.
+Limits: a title is cut to 15 letters, a label to 31; more than 4 menus or 18 items are left out. So are a title and all
+after it when `View` would no longer fit on the screen after it (four wide 15-letter titles do not fit).
 
 ## Keys
 A program with `K_GRAB` gets CAPS SHIFT letters as +128 (as today). Shortcuts are the program's own affair.

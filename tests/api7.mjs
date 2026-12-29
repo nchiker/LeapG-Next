@@ -11,7 +11,8 @@ const OTHER = assemble('API7B', 'tests/fixtures/api7.asm', ['-DSECOND']);
 const STATIC = assemble('STATIC', 'tests/fixtures/static.asm');
 const UI = read('build/font.bin');                                  // the bar's and menus' face: 96 advances first
 const uiw = (s) => [...s].reduce((a, c) => a + UI[c.charCodeAt(0) - 32], 0);
-const IDLE = sym.get('IDLE'), FOV = 0x6D00, NTITLE = 0x6D01, BARX = 0x6D03, CLIPLEN = 0x6D22, CURCOL = 0xE05E;
+const IDLE = sym.get('IDLE'), NTITLE = 0x6D01, BARX = 0x6D03, CLIPLEN = 0x6D22, CURCOL = 0xE05E;
+const bank = (d) => d.m.added.commands.read(0x32);                  // the command bank over slot 1, $FF = none
 const CX = 0xE010, GA = 0xE000, TEXT = 0x6100;
 const barX = (titles) => { const out = []; let x = 16; for (const t of titles) { out.push(x); x += uiw(t) + 20; } out.push(x + 4); return out; };
 const DEFAULT = ['Leap', 'File', 'Edit', 'View'], SEVENBAR = ['Leap', 'File', 'Edit', 'Style', 'View'], OTHERBAR = ['Leap', 'Toys', 'View'];
@@ -267,7 +268,7 @@ function ftextCase(d, style, s, x, y, clip, what) {
   if (PLANT) want[(2 * y + 3) * 256 + 40] ^= 0x50;
   let bad = 0, first = null;
   for (let i = 0; i < PICTURE; i++) if (after[i] !== want[i]) { bad++; first ??= [2 * (i & 255), i >> 8, after[i], want[i]]; }
-  eq([d.peek(CURCOL), d.peek(FOV)], [colour, 0], what + ': colour kept, bank away');
+  eq([d.peek(CURCOL), bank(d)], [colour, 0xFF], what + ': colour kept, bank away');
   return ok(!bad, `${what}: ${bad} bytes wrong, first at x,line,got,want ${JSON.stringify(first)}`);
 }
 function screenNoise(d, rnd) { for (let i = 0; i < PICTURE; i++) d.video.ram[i] = rnd(0, 255); }
@@ -336,23 +337,43 @@ sections.interrupt = () => {
   [...s].forEach((c, i) => d.poke(TEXT + i, c.charCodeAt(0)));
   d.poke16(GA, 10); d.poke16(GA + 2, 40); d.poke16(GA + 4, TEXT); d.poke(GA + 6, s.length);
   [0, 0, 512, 384].forEach((v, i) => d.poke16(CX + 2 * i, v));
-  const want = d.picture(); model(want, 7, s, 10, 40, [0, 0, 512, 384]);
-  const st = d.state, idle = st.sp, sp = idle - 2;
-  d.poke(sp, IDLE & 255); d.poke(sp + 1, IDLE >> 8);
-  st.sp = sp; st.pc = FTEXT; st.a = 7; st.halted = 0; st.prefix = 0;
-  let taken = 0, steps = 0, frames = d.peek16(0xE044);
-  for (; !(st.pc === IDLE && st.sp === idle) && steps < 3e6; steps++) {
-    d.m.stepInstruction();
-    if (d.peek(FOV) && (steps % 7 === 0) && d.m.cpu.irq()) taken++;
+  const st = d.state, from = sym.get('fload'), to = sym.get('faces');
+  const enter = (style) => {
+    const idle = st.sp, sp = idle - 2;
+    d.poke(sp, IDLE & 255); d.poke(sp + 1, IDLE >> 8);
+    st.sp = sp; st.pc = FTEXT; st.a = style; st.halted = 0; st.prefix = 0;
+    return () => st.pc === IDLE && st.sp === idle;
+  };
+  // one interrupt after every instruction of fload (the first time each is passed; LDIR after its first byte)
+  for (let style = 0; style < 8; style++) {
+    const want = d.picture(); model(want, style, s, 10, 40, [0, 0, 512, 384]);
+    const done = enter(style), seen = new Set();
+    let shown = 0, frames = d.peek16(0xE044);
+    for (let n = 0; !done(); n++) {
+      if (n > 3e6) throw new Stop(`style ${style}: the call did not return`);
+      const was = st.pc;
+      d.m.stepInstruction();
+      if (was >= from && was < to && !seen.has(was)) {
+        const under = bank(d) !== 0xFF;
+        if (d.m.cpu.irq()) { seen.add(was); if (under) shown++; }
+      }
+    }
+    d.turn();
+    ok(seen.size >= 9 && shown >= 4, `style ${style}: interrupted after ${seen.size} instructions, ${shown} with a bank shown`);
+    ok(((d.peek16(0xE044) - frames) & 0xFFFF) >= seen.size, `style ${style}: the handler ran`);
+    if (PLANT) want[81 * 256 + 8] ^= 0x10;
+    eq(d.picture().reduce((n, v, i) => n + (v !== want[i]), 0), 0, `style ${style}: the text is whole`);
+    eq(bank(d), 0xFF, `style ${style}: no bank left shown`);
   }
-  d.turn();
-  ok(taken > 20, 'interrupts taken with a bank shown: ' + taken);
-  ok(((d.peek16(0xE044) - frames) & 0xFFFF) >= taken, 'the handler ran');
-  if (PLANT) want[81 * 256 + 8] ^= 0x10;
-  const got = d.picture();
-  eq(got.reduce((n, v, i) => n + (v !== want[i]), 0), 0, 'the text is whole');
-  eq(d.peek(FOV), 0, 'no bank left shown');
   d.run(100); d.settle(); ok(true, 'the desk goes on');
+  // BREAK's way out, taken by an interrupt that finds a bank shown
+  enter(7);
+  for (let n = 0; !(st.pc >= from && st.pc < to && bank(d) !== 0xFF); n++) { if (n > 3e6) throw new Stop('no bank shown'); d.m.stepInstruction(); }
+  d.poke(sym.get('INPROG'), 1); d.poke(sym.get('BRKN'), 59); d.down(['^', ' ']);
+  ok(d.m.cpu.irq(), 'the interrupt is taken');
+  for (let n = 0; st.pc !== IDLE; n++) { if (n > 3e6) throw new Stop('BREAK did not come back'); d.m.stepInstruction(); }
+  d.up(['^', ' ']);
+  eq([bank(d), d.peek(sym.get('INPROG'))], [0xFF, 0], 'stopped by BREAK: no bank shown');
 };
 
 // ---- more than a menu block may hold ---------------------------------------------------------------------------------
@@ -375,6 +396,17 @@ sections.limits = () => {
   d.openClick(3); eq(d.labels(), ['Nothing yet'], 'a menu with no items'); d.away();
   d.openClick(4); eq(d.labels()[0], 'Item 3.0', 'the fourth'); const { x, w } = d.box(); ok(x + w + 8 <= 512, `kept on the screen: ${x}+${w}`);
   d.hover(d.rowAt(2)); d.buttonDown(); d.buttonUp(); eq(d.get(a, 0xC000, 2), [3, 1], 'its third item'); d.paintOk('after');
+  // titles too wide for the bar: left out from the first that would push View off the screen
+  const wide = 'W'.repeat(15);
+  d.put(a, 0xC100, [4, ...[0, 1, 2, 3].flatMap(() => [...str(wide), 1, 9, 0, ...str('One')])]);
+  d.press(['n']);
+  const fit = ['Leap'];
+  while (fit.length < 5 && barX([...fit, wide, 'View']).at(-2) + uiw('View') + 12 <= 512) fit.push(wide);
+  fit.push('View');
+  ok(fit.length < 6 && fit.length > 2, 'the case leaves some out: ' + fit.length);
+  eq(d.bar(), barX(fit), 'as many as fit, then View'); d.paintOk('wide titles');
+  d.openClick(fit.length - 1); eq(d.labels()[0], 'Desk colour', 'View is there and opens'); d.away();
+  d.openClick(fit.length - 2); eq(d.labels()[0], 'One', 'the last that fits opens'); d.away(); d.paintOk('closed');
 };
 
 runSections();
