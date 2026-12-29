@@ -22,8 +22,9 @@ removes stack switching altogether. Cost: a dialog that waits for an answer must
   interrupt handler touches only slots 0 and 7 and restores register `$27`'s selection.
 
 ## A program
-Its code starts with three jumps: `init` (once, at boot), `draw` (IX = window record; the clip is set; paint the window's
-inside), `key` (A = code; only the front window's owner). Rules: `draw` paints the same picture however often and in however
+Its code starts with four jumps: `init` (once, at boot), `draw` (IX = window record; the clip is set; paint the window's
+inside), `key` (A = code; only the front window's owner), `tick` (once a frame for **every** program with an open window,
+front or not: A = whole seconds since its last call; returns at once when idle, and adds damage if what it shows changed). Rules: `draw` paints the same picture however often and in however
 many pieces it is called; it changes nothing; it works whether or not the program is in front.
 
 ## Windows (records in slot 7, up to 14)
@@ -46,13 +47,20 @@ as damage what the old place shows that the new one does not cover (up to four s
 
 ## Demo and tests
 Two programs, each with one window: each counts the keys it has received, which shows its data survives while the other is
-in front. Keys (stock, until phase 2b): `1` / `2` raise (open if closed) a window, the CAPS SHIFT arrows move the front one
+in front, and the seconds it has been open, which shows both run at once. Keys (stock, until phase 2b): `1` / `2` raise (open if closed) a window, the CAPS SHIFT arrows move the front one
 2 pixels or lines (held = repeating), `X` closes it.
 
 - Model: each window painted whole, back to front (the painter's way), against the kernel's picture after every operation;
   random operations, several seeds. Also: each program's data bank is untouched by the other; slots and `$27` restored.
 - Planted fault for each new test group.
 - On the board: drag one window across the other. Is it smooth, and does it tear?
+
+## Seen in zxdesk (github.com/mindbox77/zxdesk, MIT; README read 2026-12-28, not run; no code copied)
+A desktop for the 48K / 128K Spectrum with the same shape: one main loop, programs as init / event / paint routines with a
+tick, three loaded apps in overlapping windows, dialogs that call back instead of waiting. It is cooperative, not
+preemptive. Differences: it keeps each window's picture in a buffer and copies it (we repaint; a stored bitmap stays an
+option if dragging is slow), its windows resize, and it loads apps from files (ours run at a fixed address, so they would
+need no relocation).
 
 ## Then
 The card read and write (registers `$C0-$CC`) as its own short step, before 2b.
