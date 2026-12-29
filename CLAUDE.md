@@ -1,9 +1,11 @@
 # LeapG-Next (working name): the Leap desktop for the FPGA machine
 
+**Start with `docs/HANDOFF.md`:** where it stands, the runbook, the traps and what is next.
+
 ## Decisions (owner, 2026-12-28)
 - New repo. Target: **only the FPGA machine** (Hardware-IDE, Tang Nano 20K), no stock TS2068 version.
 - Purpose: **to show off the FPGA machine.** The board runs at up to 8x, so spend speed on looks.
-- Open: the screen mode (proposed: SCLD 2 mode 6, 512x384 in 256 colours), and a mouse (the board has none).
+- Screen: SCLD 2 mode 5 (below). Open: a mouse (the board has none).
 
 ## The look (owner, 2026-12-28: "everything else looks good", seen on the board)
 - 512x384 (SCLD 2 mode 5), LeapG's clean design drawn natively: the fuller colouring (palette level 3 in `src/spike.asm`),
@@ -24,7 +26,7 @@
 - The lab is not the board: say what has been seen on the board and what only in the lab.
 - Machine facts: Hardware-IDE `docs/DEVELOPER_GUIDE.md`, `docs/SCLD2_REGISTERS.md`, `docs/LEAPNEXT_CHANGES.md`.
 
-Design: `docs/DESIGN.md` (draft until the owner approves it; no desktop Z80 before that). Plan and history: `docs/PLAN.md`.
+Design: `docs/DESIGN.md` (approved 2026-12-28, with later additions). Plan and history: `docs/PLAN.md`.
 
 ## Drawing
 **Use the chip's own commands wherever possible (owner, 2026-12-28).** The processor writes video memory only where the chip has
