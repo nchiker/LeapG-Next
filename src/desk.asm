@@ -1661,7 +1661,7 @@ sizeto: ld a,(ZCNT)
         ld de,96
         bit 7,h
         jr z,.w0
-        ex de,hl
+        ld hl,96                ; (left of the window: umax is unsigned)
 .w0:    call umax
         res 0,l
         push hl
@@ -1811,7 +1811,14 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         ld b,(hl)
         ld (hl),a
         or a
-        ret z
+        jr nz,.down
+        ld (SWALLOW),a
+        ret
+.down:  ld c,a
+        ld a,(SWALLOW)
+        or a
+        ld a,c
+        ret nz
         cp b
         call nz,msgclear
         ld c,a
@@ -1821,6 +1828,8 @@ keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         ld a,c
         cp b
         ret z
+        ld a,1                  ; and it does nothing more while it stays down
+        ld (SWALLOW),a
         jp menuclose
 .nomenu:ld a,c
         cp 'a'+128              ; a character or a capital, and the front program wants them all: it is the program's

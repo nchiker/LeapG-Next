@@ -5,6 +5,7 @@ MSEL    equ $E7E1               ; the row under the pointer, 255 none
 MFIRST  equ $E7E2               ; the button that opened it is still its first
 MHELD   equ $E7E3               ; the button as last seen
 MN      equ $E7E4               ; rows
+SWALLOW equ $E7EA               ; the key that put a menu away is still down
 MX0     equ $E7E6               ; word
 MW      equ $E7E8               ; word
 MITEMS  equ $F080               ; NROWS x 4: the label's address, its length, what it does
@@ -411,7 +412,27 @@ menustep:
         ld a,(MFIRST)           ; the press that opened it is not seen again here
         or a
         jr nz,.move
-        call rowat
+        ld hl,(CY)              ; on a title: that menu, or away with this one's own
+        srl h
+        rr l
+        ld c,l
+        ld hl,(CX)
+        call titleat
+        jr c,.row0
+        ld b,a
+        ld a,(MENU)
+        dec a
+        cp b
+        jp z,menuclose
+        push bc
+        call menuclose
+        pop bc
+        ld a,1
+        ld (MFIRST),a
+        ld (MHELD),a
+        ld a,b
+        jp menuopen
+.row0:  call rowat
         cp 255
         jr nz,.move
         jp menuclose            ; a press anywhere else
