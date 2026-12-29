@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createModel, W, H, PALETTE, NONE } from './draw-model.mjs';
+import { createModel, W, H, PALETTE, PAIRS, NONE } from './draw-model.mjs';
 const { machineFor } = await import('../vendor/hw-core/core/config.js');
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -24,7 +24,7 @@ for (const line of readFileSync(resolve(BUILD, 'main.sym'), 'utf8').split('\n'))
   if (s) symbols.set(s[1], parseInt(s[2], 16) & 0xFFFF);
 }
 const sym = (name) => { if (!symbols.has(name)) throw new Error('main.sym has no symbol ' + name); return symbols.get(name); };
-const NAMES = ['G_INIT', 'G_SETCLIP', 'G_NOCLIP', 'G_SETCOL', 'G_FILL', 'G_FILLN', 'G_FRAME', 'G_HLINE', 'G_DESK', 'G_SETPAIR', 'G_TEXT', 'G_TEXTW', 'G_ICON', 'G_COPY', 'G_SYNC'];
+const NAMES = ['G_INIT', 'G_SETCLIP', 'G_NOCLIP', 'G_SETCOL', 'G_FILL', 'G_FILLN', 'G_FRAME', 'G_HLINE', 'G_DESK', 'G_SETPAIR', 'G_TEXT', 'G_TEXTC', 'G_TEXTW', 'G_ICON', 'G_COPY', 'G_SYNC'];
 const G = Object.fromEntries(NAMES.map((n) => [n, sym(n)]));
 const GA = sym('GA'), DONE = sym('DONE'), IDLE = sym('IDLE');
 const STRBUF = process.env.STRBUF ? Number(process.env.STRBUF.replace('$', '0x')) : symbols.get('STRBUF') ?? 0xC000;
@@ -118,8 +118,9 @@ function invariants(label, out, ga) {
 }
 
 // A drawing call: the screen is filled with noise (or kept), the model starts from it, both draw, they are compared.
-function draw(label, name, words, regs, apply, { noise = true, expectHL } = {}) {
+function draw(label, name, words, regs, apply, { noise = true, expectHL, prep } = {}) {
   if (noise) randomize(video.ram, 0, W * H / 2);
+  prep?.();                                                               // part of the starting picture, for machine and model
   model.screen.set(unpack(0));
   model.begin();
   const ga = setGA(words);
@@ -154,6 +155,24 @@ function text(x, y, s) {
   putString(codes);
   const label = `G_TEXT x=${x} y=${y} count=${codes.length} ${show(codes)} pair=${model.pair} ${clipName()}`;
   draw(label, 'G_TEXT', [x, y, STRBUF, (rnd(0, 255) << 8) | codes.length], {}, () => model.text(x, y, codes));
+}
+// Picture 0, straight into video memory: the clipped part of pixels x0..x1-1, lines y0..y1-1.
+function paint(x0, x1, y0, y1, c) {
+  const k = model.clip;
+  for (let y = Math.max(y0, k.y0); y < Math.min(y1, k.y1); y++) for (let x = Math.max(x0, k.x0); x < Math.min(x1, k.x1); x++) {
+    const i = y * (W / 2) + (x >> 1);
+    video.ram[i] = x & 1 ? (video.ram[i] & 0xF0) | c : (video.ram[i] & 0x0F) | (c << 4);
+  }
+}
+// G_TEXTC: the line is filled with the pair's paper (exactly the text's width, or `wide`: the whole screen's width), within
+// the clip; then it must leave what G_TEXT would.
+function textc(x, y, s, { wide = false } = {}) {
+  const codes = typeof s === 'string' ? [...s].map((c) => c.charCodeAt(0)) : s;
+  putString(codes);
+  const end = x + model.textw(codes);
+  const label = `G_TEXTC x=${x} y=${y} count=${codes.length} ${show(codes)} pair=${model.pair} ${clipName()} filled=${wide ? 'whole width' : `x${x}..${end}`}`;
+  draw(label, 'G_TEXTC', [x, y, STRBUF, (rnd(0, 255) << 8) | codes.length], {}, () => model.text(x, y, codes),
+    { prep: () => paint(wide ? 0 : x, wide ? W : end, 2 * y, 2 * y + 16, PAIRS[model.pair].paper) });
 }
 function textw(s) {
   const codes = typeof s === 'string' ? [...s].map((c) => c.charCodeAt(0)) : s;
@@ -233,6 +252,78 @@ const groups = {
     text(0, 0, 'Corner'); text(1, 184, 'Corner');
     for (let y = 0; y < 180; y += 45) text(rnd(0, 3), y, 'The quick brown fox jumps over the lazy dog. THE FIVE BOXING WIZARDS JUMP');
     text(0, 90, Array.from({ length: 255 }, (_, i) => 32 + (i % 95)));
+  },
+  textc() {
+    const all = Array.from({ length: 95 }, (_, i) => 32 + i);                // includes the backtick, 96
+    const mixed = [65, 0, 31, 96, 127, 128, 200, 255, 32, 96, 96, 103, 0, 0, 106];
+    for (let p = 0; p < 4; p++) {
+      setpair(p);
+      for (const x of [2, 3]) {
+        for (let i = 0; i < 95; i += 32) textc(x, 10 + i / 4, all.slice(i, i + 32));
+        textc(x, 50, 'gjpqy,;_ Qj| gypsy jog'); textc(x, 60, '`'); textc(x, 61, 'a`b `` `');
+        textc(x, 70, ''); textc(x, 71, ' '); textc(x, 72, '        '); textc(x, 73, 'a      b   c'); textc(x, 74, '   lead and trail   ');
+        textc(x, 80, mixed); textc(x, 90, 'i l . ! | 1 W m @', { wide: true });
+      }
+      // every edge of a clip, for both parities of the text and the clip
+      for (const [cx, cy, cw, ch] of [[40, 40, 100, 30], [41, 41, 99, 29]]) {
+        setclip(cx, cy, cw, ch);
+        const s = 'gjy  Wm` {|} quip,  _Ag';
+        for (const x of [cx - 13, cx - 4, cx - 1, cx, cx + 1]) textc(x, cy + 5, s);        // left
+        for (const x of [cx + cw - 40, cx + cw - 9, cx + cw - 8, cx + cw - 2, cx + cw - 1, cx + cw]) textc(x, cy + 5, s);  // right
+        for (const y of [cy - 8, cy - 7, cy - 4, cy - 1, cy, cy + 1]) { textc(cx + 3, y, s); textc(cx - 6, y, s, { wide: true }); }        // top
+        for (const y of [cy + ch - 9, cy + ch - 8, cy + ch - 7, cy + ch - 4, cy + ch - 1, cy + ch]) { textc(cx + 2, y, s); textc(cx + cw - 30, y, s, { wide: true }); }  // bottom
+      }
+      for (const ch of [1, 2, 3, 5, 7]) { setclip(0, 100, 512, ch); for (const y of [93, 96, 98, 100]) textc(7, y, 'Thin gjpqy clip'); }
+      noclip();
+    }
+    setpair(0);
+    for (const x of [-1, -2, -3, -8, -9, -100, -101]) textc(x, 30, 'Left edge Wm gy');
+    for (const x of [500, 501, 505, 508, 511, 512, 513, 700]) textc(x, 40, 'Right edge Wm gy');
+    for (const y of [-1, -4, -7, -8, -20, 184, 185, 188, 191, 192]) textc(101, y, 'Top and bottom gy');
+    for (let y = 0; y < 180; y += 45) textc(rnd(0, 3), y, 'The quick brown fox jumps over the lazy dog. THE FIVE BOXING WIZARDS JUMP');
+    textc(0, 90, Array.from({ length: 255 }, (_, i) => 32 + (i % 95)));
+    for (let i = 0; i < 150; i++) {
+      setpair(rnd(0, 3));
+      if (rnd(0, 2)) setclip(rnd(-20, 500), rnd(-10, 180), rnd(1, 300), rnd(1, 60)); else noclip();
+      const s = Array.from({ length: rnd(0, 30) }, () => (rnd(0, 3) ? (rnd(0, 9) ? rnd(33, 126) : rnd(0, 255)) : 32));
+      textc(model.clip.x0 + rnd(-60, 60), (model.clip.y0 >> 1) + rnd(-10, 10), s, { wide: !rnd(0, 3) });
+    }
+    noclip();
+  },
+  strip() {
+    const s = 'Wim jogs: 42 gypsy `quips`, l.i!  |  MW@ {_} dog; Ay';   // <= 60 characters
+    const codes = [...s].map((c) => c.charCodeAt(0));
+    if (codes.length > 60) fatal('strip: string too long');
+    const total = model.textw(codes);
+    // one clip strip, both calls
+    const strip = (x, y, cx, cw, cy = 0, ch = 192) => {
+      setclip(cx, cy, cw, ch);
+      text(x, y, codes); textc(x, y, codes, { wide: !rnd(0, 3) });
+    };
+    let p = 0;
+    for (const x of [20, 21]) {
+      // narrow clips at many offsets along the string, from wholly left of it to wholly right
+      for (let off = -45; off <= total + 12; off += rnd(5, 13)) { setpair(p++ & 3); strip(x, 50, Math.max(0, x + off), rnd(1, 40)); }
+      for (const cw of [1, 2, 3, 8, 9, 10, 40]) { setpair(p++ & 3); strip(x, 50, x + rnd(0, total - 1), cw); }
+      // wholly left and wholly right, to the pixel
+      for (const cx of [x - 3, x - 2, x - 1]) strip(x + 30, 50, cx, 30);
+      for (const d of [-2, -1, 0, 1, 2]) strip(x, 50, x + total + d, 20);
+      for (const d of [-2, -1, 0, 1, 2]) strip(x + 30, 50, x + 30 + d - 10, 10);
+    }
+    // negative x: the clip lies along the part that reaches the screen
+    for (const x of [-1, -2, -9, -10, -57, -200, -201, -(total - 25), -(total - 1), -total, -(total + 1), -(total + 40)]) {
+      for (const cx of [0, 1, rnd(2, 30), rnd(31, 200)]) { setpair(p++ & 3); strip(x, 50, cx, rnd(1, 40)); }
+    }
+    // the right edge at every value across three letter widths (WWW, and at the start, middle and end of the string)
+    const three = 3 * model.advance(87);
+    for (const x of [100, 101]) for (const at of [0, model.textw(codes.slice(0, 27)), total - three]) {
+      for (let d = 0; d <= three; d++) { setpair(p++ & 3); const x1 = x + at + d; strip(x, 50, Math.max(0, x1 - 24), Math.min(x1, 24)); }
+    }
+    // and with the clip's left edge far to the left, so that the run before the edge is long
+    for (const x of [8, 9]) for (let d = 0; d <= three; d++) strip(x, 50, 0, x + 150 + d);
+    // strips that also cut the line at the top or bottom
+    for (let i = 0; i < 80; i++) { setpair(rnd(0, 3)); const x = rnd(-100, 100); strip(x, 50, Math.max(0, x + rnd(-10, total)), rnd(1, 40), rnd(43, 56), rnd(1, 12)); }
+    noclip();
   },
   textw() {
     textw(''); textw(' '); textw('Calculator'); textw([0, 31, 127, 255, 65, 66]);
