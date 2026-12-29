@@ -18,7 +18,7 @@ removes stack switching altogether. Cost: a dialog that waits for an answer must
 
 - `BANKS.BIN` holds the kernel (command banks 0-3), then two code banks for each program. The loader copies them all to added
   RAM and gives each program a zeroed data bank.
-- A program table in slot 7: for each program its three banks. **Calling a program** = write slots 4-6, call, put back. The
+- A program table in slot 7: for each program its three banks. **Calling a program** = write slots 4-6, then call; they are left mapped, and every call maps its own first. The
   interrupt handler touches only slots 0 and 7 and restores register `$27`'s selection.
 
 ## A program

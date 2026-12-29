@@ -37,6 +37,7 @@ TSEEN   equ $F062               ; FRAMES at the last look
 SECS    equ $F063               ; seconds to hand out this time round
 OX1     equ $F064               ; a move: the old box's right and bottom
 OY1     equ $F066
+TLEFT   equ $F06A               ; the leftmost a title's space starts
 CUR     equ $F068               ; the record being drawn (the drawing calls use IX and IY)
 WINS    equ $F080               ; NWIN x 16
 WIN_X   equ 0
@@ -231,7 +232,7 @@ k_close:ld a,(ZCNT)
         call zremove
         jp dfronttitle
 
-; damage: the front window's title bar; a whole window with its shadow (IX)
+; damage: what only the front window shows, its title bar and grow corner; a whole window with its shadow (IX)
 dfronttitle:
         ld a,(ZCNT)
         or a
@@ -250,6 +251,22 @@ dfronttitle:
         ld b,a
         add a,12
         ld c,a
+        call damage
+        ld a,(ZLIST)
+        call winrec
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        add hl,de
+        ex de,hl                ; DE = the right edge
+        ld hl,-16
+        add hl,de
+        ld a,(ix+WIN_Y)
+        add a,(ix+WIN_H)
+        ld c,a
+        sub 8
+        ld b,a
         jp damage
 dwindow:ld l,(ix+WIN_X)
         ld h,(ix+WIN_X+1)
@@ -659,7 +676,7 @@ drawwin:ld (WNUM),a
         call G_FRAME
         ld a,(WNUM)
         or a
-        jr nz,.title
+        jp nz,.title
         COL 6                   ; the front window: stripes and a close box
         INWIN 2, 1, -4, 10
         call G_FILL
@@ -692,6 +709,16 @@ drawwin:ld (WNUM),a
         djnz .str
         COL 15
         call ga_close
+        ld hl,(GA)              ; a margin clear of the stripes
+        ld de,-4
+        add hl,de
+        ld (GA),hl
+        ld hl,24
+        ld (GA+4),hl
+        ld hl,GA+2
+        dec (hl)
+        ld hl,8
+        ld (GA+6),hl
         call G_FILL
         COL 0
         call ga_close
@@ -703,6 +730,37 @@ drawwin:ld (WNUM),a
         ld a,(ix+WIN_LEN)
         ld (GA+6),a
         call G_TEXTW            ; HL = its width
+        ex de,hl
+        ld hl,CX0               ; the title's space: clear of the close box and the frame
+        push de
+        ld de,SAVEC
+        ld bc,8
+        ldir
+        ld hl,(WX)
+        ld de,4
+        ld a,(WNUM)
+        or a
+        jr nz,.l4
+        ld de,32
+.l4:    add hl,de
+        ld (TLEFT),hl
+        ld de,(CX0)
+        call umax
+        ld (CX0),hl
+        ld hl,(WX)
+        ld de,(WW)
+        add hl,de
+        ld de,-4
+        add hl,de
+        ld de,(CX1)
+        call umin
+        ld (CX1),hl
+        ld de,(CX0)
+        or a
+        sbc hl,de
+        jr nc,.room
+        ld (CX1),de             ; none of it shows
+.room:  pop hl                  ; the width
         push hl
         ex de,hl
         ld hl,(WW)
@@ -711,8 +769,22 @@ drawwin:ld (WNUM),a
         sra h
         rr l
         ld de,(WX)
-        add hl,de               ; HL = the title's x
-        pop de                  ; DE = its width
+        add hl,de               ; HL = the title's x, centred
+        ld de,(TLEFT)
+        ex de,hl
+        ld bc,8
+        add hl,bc               ; the leftmost it may start
+        ex de,hl
+        push de
+        push hl
+        or a
+        sbc hl,de               ; (both from the window: compare signed by the difference)
+        bit 7,h
+        pop hl
+        pop de
+        jr z,.fits
+        ex de,hl
+.fits:  pop de                  ; DE = its width
         push hl
         ld a,(WNUM)
         or a
@@ -755,6 +827,10 @@ drawwin:ld (WNUM),a
         ld a,(ix+WIN_LEN)
         ld (GA+6),a
         call G_TEXT
+        ld hl,SAVEC
+        ld de,CX0
+        ld bc,8
+        ldir
         COL 0
         INWIN 0, 11, 0, 1
         ld hl,(GA+2)            ; the line under the title: one line
@@ -832,12 +908,52 @@ drawwin:ld (WNUM),a
         ld l,(ix+WIN_W)
         ld h,(ix+WIN_W+1)
         ld (WW),hl
+        ld a,(WNUM)
+        or a
+        ret nz
         COL 15
         call ga_grow
         call G_FILL
         COL 0
         call ga_grow
+        call G_FRAME
+        ld bc,$0301             ; a small square, and a larger one over its corner
+        ld de,$0704
+        call .sq
+        COL 15
+        ld bc,$0603
+        ld de,$0804
+        call .in
+        call G_FILL
+        COL 0
+        ld bc,$0603
+        ld de,$0804
+.sq:    call .in
         jp G_FRAME
+; GA = the grow box's corner + (B, C), D wide, E high
+.in:    push bc
+        push de
+        call ga_grow
+        pop de
+        pop bc
+        ld hl,(GA)
+        ld a,b
+        add a,l
+        ld l,a
+        jr nc,.i1
+        inc h
+.i1:    ld (GA),hl
+        ld hl,GA+2
+        ld a,c
+        add a,(hl)
+        ld (hl),a
+        ld a,d
+        ld (GA+4),a
+        xor a
+        ld (GA+5),a
+        ld a,e
+        ld (GA+6),a
+        ret
 
 ga_body:ld hl,(WX)
         ld (GA),hl
@@ -909,12 +1025,6 @@ deskdraw:
         ld hl,8
         ld (GA+6),hl
         call G_FILL
-        COL 0
-        ld hl,15
-        ld (GA+2),hl
-        ld hl,1
-        ld (GA+6),hl
-        call G_FILLN
         ld a,3
         call G_SETPAIR
         ld hl,16
@@ -926,6 +1036,13 @@ deskdraw:
         ld a,menus_-menus
         ld (GA+6),a
         call G_TEXT
+        COL 0                   ; the line under the bar, after the text, which paints its whole cell
+        call .full
+        ld hl,15
+        ld (GA+2),hl
+        ld hl,1
+        ld (GA+6),hl
+        call G_FILLN
 .strip: ld hl,(CY1)
         ld de,369
         or a

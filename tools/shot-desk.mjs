@@ -36,3 +36,5 @@ const down = (r, b) => { m.keyboard.matrix[r] &= ~(1 << b) & 0xFF; }, up = (r, b
 const hold = (keys, n) => { for (const k of keys) down(...k); run(n); for (const k of keys) up(...k); run(4); };
 hold([[0, 0], [4, 2]], 30); shot('desk-moved');          // CAPS SHIFT + 8: right
 hold([[3, 1]], 3); hold([[2, 0]], 1); hold([[5, 0]], 10); run(130); shot('desk-raised');
+hold([[5, 1]], 60); hold([[2, 0]], 60); shot('desk-small');
+hold([[3, 0]], 3); shot('desk-small-behind');

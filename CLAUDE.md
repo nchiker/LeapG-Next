@@ -34,6 +34,9 @@ no way (building the letter and icon store). Prefer the plain commands the FPGA 
 `node tools/build-desktop.mjs && node tests/draw.mjs`; screens: `node tools/shot-desktop.mjs`. `tools/build.mjs` is the old trial
 screen and writes the same card folder: the last build wins. **Phase 1 is built (lab only); the board check is the owner's.**
 
+**Phase 2a is built (lab; board check is the owner's):** `node tools/build-desk.mjs && node tests/desk.mjs` (SEED); screens:
+`node tools/shot-desk.mjs`. The card folder `ROMS/LEAPG` is now the desktop; the drawing test is `LEAPGT`.
+
 ## Agents
 Haiku runs tests; Sonnet writes models, tests and surveys; no model above Sonnet without the owner's yes. Name it on every call.
 
