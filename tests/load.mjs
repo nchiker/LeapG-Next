@@ -557,7 +557,7 @@ function replay(seed, ops) {
       }
     } else if (op.type === 'key') {
       // the model changes first: a window raised or closed gets or misses the seconds of this very turn
-      if (op.key === '1' || op.key === '2') { hold([op.key], 1); raise('#' + op.key); }
+      if (op.key === '1' || op.key === '2') { d.down([op.key]); d.turn(); d.up([op.key]); raise('#' + op.key); account(); hold([], 0); }
       else if (op.key === 'x') { d.down(['x']); d.turn(); d.up(['x']); if (front !== undefined) { model.z.shift(); if (front[0] !== '#') delete model.data[front]; } account(); hold([], 0); }
       else { hold([op.key], 1); if (front !== undefined && front !== '#3') model.data[front].keys++; }
     } else if (op.type === 'open') openOp(op.id);
