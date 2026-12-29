@@ -64,7 +64,8 @@ clock is known on the machine).
 LeapG closes every window and empties the program's memory when another program starts. Here they stay:
 - Each window record says which program **owns** it (its banks for slots 4-6). The window list is in slot 7.
 - To draw, hit-test or send a message to a window, the kernel maps its owner's banks, calls, and maps back.
-- Each program has its own stack and saved stack pointer. Control passes between programs only inside the get-event call.
+- The kernel owns the main loop and calls each program's routines; a program has no stack of its own (`CONTEXTS.md`; this
+  replaces a stack for each program).
 - A program's draw code must work while another program is in front.
 - The clipboard is in kernel memory, not in a program's banks.
 
