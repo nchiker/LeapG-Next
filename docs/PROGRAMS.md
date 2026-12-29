@@ -17,3 +17,11 @@
   sprites. The kernel shows them only while your window is in front and only inside it: place them every `tick`.
   `programs/showpiece.asm` uses all three.
 - The lab is not the board. Loading a program from the SD card is not built yet: for now a program is built into the set.
+
+## Later calls (API 4-6; `src/api.inc` has the registers)
+- **A program on the card:** `NAME.LGP` is the image as at `$8000` (`docs/LOADING.md`). `K_DIR` lists the card's files, `K_RUN`
+  opens a program once your routine has returned.
+- **Clicks** (header says API 5 or more): key code 2 arrives for a click inside your front window; `K_MOUSE` gives where.
+- **Keyboard** (API 6): characters arrive (+128 with CAPS SHIFT), SYMBOL SHIFT gives the key's sign, Delete is 12.
+  `K_GRAB` with A=1 sends you every plain key while you are in front.
+- Draw from your window's record, not at fixed screen places: windows move.
