@@ -26,6 +26,14 @@
 
 Design: `docs/DESIGN.md` (draft until the owner approves it; no desktop Z80 before that). Plan and history: `docs/PLAN.md`.
 
+## Drawing
+**Use the chip's own commands wherever possible (owner, 2026-12-28).** The processor writes video memory only where the chip has
+no way (building the letter and icon store). Prefer the plain commands the FPGA runs fast over those it does cell by cell.
+
+## Build and test
+`node tools/build-desktop.mjs && node tests/draw.mjs`; screens: `node tools/shot-desktop.mjs`. `tools/build.mjs` is the old trial
+screen and writes the same card folder: the last build wins. **Phase 1 is built (lab only); the board check is the owner's.**
+
 ## Agents
 Haiku runs tests; Sonnet writes models, tests and surveys; no model above Sonnet without the owner's yes. Name it on every call.
 
