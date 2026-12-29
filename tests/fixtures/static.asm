@@ -9,7 +9,11 @@
         db "LG", API_VER
         dw 40 : db 40, 80 : dw 200
         db title_-title
+        IFDEF LONG
+title:  db "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"    ; 31, the most a title may be
+        ELSE
 title:  db "Still"
+        ENDIF
 title_:
 none:   ret
 draw:   ld l,(ix+WIN_X)
