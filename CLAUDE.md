@@ -13,6 +13,9 @@
 - Rejected: the first spike's gradient and 8x8 font.
 
 ## Rules
+- **Porting (owner, 2026-12-28): if something can easily be improved while it is ported, improve it.** Say in the phase report
+  what was improved. Anything that is not easy, or changes how the desktop behaves in a way the owner might not expect, is
+  proposed first.
 - Never edit `~/Projects/2068-Hardware-IDE`, `~/Projects/LeapNext` or `~/Projects/LeapG` from here. Copies go in
   `docs/PROVENANCE.md`.
 - **Commit as the work goes** (owner, 2026-12-28). Push only when the owner asks; there is no remote yet.
