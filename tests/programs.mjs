@@ -5,7 +5,7 @@
 // into the picture) of every section; every section must fail.
 // Sections that check a rule the programs do not keep fail on purpose: see the faults in the report.
 // Program memory is read from the program's data bank ($C000...), the places in programs/*.asm.
-import { boot, diskOf, read, ok, eq, sections, runSections, rng, PLANT, PROGS, BANK, createMemoryDisk, current } from './harness.mjs';
+import { boot, diskOf, read, ok, eq, sections, runSections, rng, PLANT, PROGS, BANK, createMemoryDisk, current, Stop } from './harness.mjs';
 
 const SEED = Number(process.env.SEED ?? 1);
 const LGP = Object.fromEntries(['CALC', 'PUZZLE', 'NOTEPAD'].map((n) => [n, read(`build/lgp/${n}.LGP`)]));
@@ -237,8 +237,10 @@ function puzzle(opts) {
     if (!fine) { model = board(); moves = d.wd(MOVES); }
     return fine;
   };
-  const key = (k, what, opts) => { const c = besideGap(model, k); if (c >= 0) moves += slide(model, c); d.press([k]); return check(what ?? `key ${k}`, opts); };
-  const click = (c, what, opts, dx = 27, dy = 8) => { moves += slide(model, c); d.clickIn(cellX(c) + dx, cellY(c) + dy); return check(what ?? `click on cell ${c}`, opts); };
+  // LeapG's rules: once solved only N does anything; a press that slides any number of tiles is one move
+  const act = (c) => { if (!isSolved() && c >= 0 && slide(model, c)) moves++; };
+  const key = (k, what, opts) => { act(besideGap(model, k)); d.press([k]); return check(what ?? `key ${k}`, opts); };
+  const click = (c, what, opts, dx = 27, dy = 8) => { act(c); d.clickIn(cellX(c) + dx, cellY(c) + dy); return check(what ?? `click on cell ${c}`, opts); };
   const deal = (what, opts) => {
     d.press(['n']);
     model = board(); moves = 0;
@@ -252,8 +254,11 @@ function puzzle(opts) {
   const put = (b) => { model = b.slice(); b.forEach((v, i) => d.setb(BOARD + i, v)); d.setb(GAP, b.indexOf(0)); d.setb(MOVES, 0); d.setb(MOVES + 1, 0); moves = 0; };
   const gapTo = (g) => {
     const col = (i) => i % 4, row = (i) => i >> 2;
-    while (col(model.indexOf(0)) !== col(g)) key(col(model.indexOf(0)) < col(g) ? 'j' : 'l');
-    while (row(model.indexOf(0)) !== row(g)) key(row(model.indexOf(0)) < row(g) ? 'i' : 'k');
+    if (isSolved()) deal('dealt again, the walk had solved it');
+    let n = 0;
+    const step = (k) => { if (!key(k) || ++n > 8) throw new Stop(`the gap cannot be walked to ${g} with I J K L`); };
+    while (col(model.indexOf(0)) !== col(g)) step(col(model.indexOf(0)) < col(g) ? 'j' : 'l');
+    while (row(model.indexOf(0)) !== row(g)) step(row(model.indexOf(0)) < row(g) ? 'i' : 'k');
   };
   return { d, board, check, key, click, deal, put, gapTo, model: () => model, moves: () => moves, setMoves: (n) => { moves = n; d.setb(MOVES, n & 255); d.setb(MOVES + 1, n >> 8); } };
 }
@@ -316,7 +321,7 @@ sections.puzzle_solved = () => {
     p.deal(how + ': N after solved', { paint: true });
   }
   // counts of one, two ... five digits
-  for (const n of [8, 9, 99, 999, 9999, 65000]) { p.put(oneOff(SOLVED, 0)); p.setMoves(n); p.click(3, 'count ' + n, { paint: true }); }
+  for (const n of [8, 9, 99, 999, 9999, 65000]) { p.put(oneOff(SOLVED, 14)); p.setMoves(n); p.click(15, 'solved with ' + (n + 1) + ' moves', { paint: true }); }
 };
 
 // What the line under the board shows on the screen (the sections above compare the text the program built, not its drawing)
@@ -349,20 +354,24 @@ sections.puzzle_line = () => {
 // The LeapG rules the port says it keeps (docs/PUZZLE.md; LeapG src/apps/puzzle.asm)
 sections.puzzle_rule_locked = () => {
   const p = puzzle();
-  const a = SOLVED.slice(); slide(a, 14); p.put(a); p.key('j');
+  const a = SOLVED.slice(); slide(a, 14); p.put(a); p.key('j', 'the last move');
   p.d.paintOk('solved');
-  const before = p.board();
-  p.d.clickIn(cellX(12) + 27, cellY(12) + 8);
-  must(p.board(), before, 'PUZZLE.md: once solved, a click does nothing until a new game');
-  p.d.press(['l']);
-  must(p.board(), before, 'PUZZLE.md: once solved, a key does nothing until a new game');
+  ok(p.model().join() === SOLVED.join() && p.moves() === 1, 'the test itself: solved in one move');
+  for (let c = 0; c < 16; c++) p.click(c, `once solved, a click on cell ${c} does nothing`);
+  for (const k of 'ijkl') p.key(k, `once solved, ${k} does nothing`);
+  p.d.paintOk('after all that');
+  p.deal('N still deals', { paint: true });
+  p.key(p.model().indexOf(0) % 4 < 3 ? 'j' : 'l', 'and the keys work again', { paint: true });
 };
 sections.puzzle_rule_count = () => {
   const p = puzzle();
-  p.put([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0].map((v, i, a) => (i < 8 ? v : a[i])));
-  p.d.clickIn(cellX(12) + 27, cellY(12) + 8);
-  p.d.paintOk('a run of three');
-  must(p.d.wd(MOVES), 1, 'LeapG counts a run of three tiles as one move');
+  for (const [from, to] of [[15, 12], [15, 3], [0, 3], [5, 13], [13, 5], [10, 8]]) {
+    const board = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 14, 0];       // (not solvable: never solved on the way)
+    const g = board.indexOf(0); [board[g], board[from]] = [board[from], board[g]];
+    p.put(board);
+    p.click(to, `a run from ${from} to ${to} is one move`, { paint: true });
+    must(p.d.wd(MOVES), 1, `LeapG counts the run from ${from} to ${to} as one move`);
+  }
 };
 
 // =================================================================================================================
@@ -480,8 +489,8 @@ function notepad(opts) {
   // the caret and the first line, put there directly (only an edit or a click can move them otherwise)
   const jump = (cur) => { m.cur = cur; d.setb(N.CUR, cur & 255); d.setb(N.CUR + 1, cur >> 8); };
   const type = (s) => { for (const c of s) key(c); };
-  // the word "Saved" / "Opened" taken away and all painted again, so that note_status's fault is not counted elsewhere
-  const unsay = () => { d.setb(N.STATE, 0); m.state = 0; click(TX + 1, TY); };
+  // all painted again after Open
+  const unsay = () => { click(TX + 1, TY); };
   const move = (k) => d.press(['^', k]);
   // the corner dragged by dw, dh
   const resize = (dw, dh) => {
@@ -704,12 +713,12 @@ sections.note_random = () => {
     else if (k < 82) { n.click(r.rnd(0, Math.min(370, n.d.g().w - 18)), r.rnd(TY - 1, TY + 8 * n.rows() - 1)); }   // inside the window, off its grow box
     else if (k < 86) n.key(r.pick([...'.,;:!?-()']));
     else if (k < 90) n.move(r.pick([...'5678']));
-    else if (k < 95) { n.toolbar(r.pick(['save', 'save', 'open'])); fine = done() && fine; n.d.setb(N.STATE, 0); n.m.state = 0; n.click(r.rnd(0, Math.min(300, n.d.g().w - 18)), TY); }
+    else if (k < 95) { n.toolbar(r.pick(['save', 'save', 'open'])); fine = done() && fine; n.click(r.rnd(0, Math.min(300, n.d.g().w - 18)), TY); }
     else if (k < 98) { n.toolbar('name'); n.key(r.pick(['del', 'a', '1'])); fine = done() && fine; n.key(r.pick(['del', 't'])); fine = done() && fine; n.key('\r'); }
     else { n.resize(r.rnd(-150, 150) & ~1, r.rnd(-60, 60)); n.resized(); n.rewrap(); }
     fine = done() && fine;
     if (k % 7 === 0) n.picture(`random ${ops}`);
-    if (!fine) { fails++; n.d.setb(N.STATE, 0); n.m.state = 0; n.rewrap(); }
+    if (!fine) { fails++; n.rewrap(); }
   }
   n.picture('at the end');
   console.log(`     notepad: ${ops} checked operations, ${n.m.s.length} bytes, ${n.lines().length} lines`);
