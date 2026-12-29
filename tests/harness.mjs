@@ -149,6 +149,20 @@ export function boot(disk = createMemoryDisk(), { seed = 1 } = {}) {
   };
   const paintOk = (what) => { const d = paintDiff(); return ok(!d, `${what}: picture differs from K_PAINTALL: ${d}; windows ${JSON.stringify(wins())}`); };
 
+  // the main loop kept busy while fn runs (frames only: d.run): interrupts go on, nothing is looked at until it ends
+  const whileBusy = (fn) => {
+    runToIdle();
+    const STUB = 0xE7F0, FLAG = STUB + 10;                          // ei; wait: ld a,(FLAG); or a; jr nz,wait; ret
+    [0xFB, 0x3A, FLAG & 255, FLAG >> 8, 0xB7, 0x20, 0xFA, 0xC9].forEach((v, i) => poke(STUB + i, v));
+    poke(FLAG, 1);
+    state.sp = (state.sp - 2) & 0xFFFF; poke(state.sp, IDLE & 255); poke(state.sp + 1, IDLE >> 8);
+    state.pc = STUB; state.halted = 0; state.prefix = 0;
+    fn();
+    poke(FLAG, 0);
+    for (let n = 0; !atIdle(); n++) { if (n > 2e6) throw new Stop('the busy loop did not end, ' + where()); m.stepInstruction(); }
+    settle();
+  };
+
   for (let i = 0; i < 1500 && R[DONE] !== 0xA5; i++) m.runFrame();
   if (R[DONE] !== 0xA5) throw new Stop('boot: DONE not set, ' + where());
   settle(); settle();
@@ -170,6 +184,6 @@ export function boot(disk = createMemoryDisk(), { seed = 1 } = {}) {
     return out;
   };
 
-  return { m, R, video, memory, state, nk, disk, peek, peek16, poke, poke16, run, turn, settle, down, up, press, ptr, warp, buttonDown, buttonUp, click, drag,
+  return { m, R, video, memory, state, nk, disk, peek, peek16, poke, poke16, run, turn, settle, down, up, press, ptr, warp, buttonDown, buttonUp, click, drag, whileBusy,
     geom, order, wins, bytes, data, word, title, picture, pixel, paintDiff, paintOk, load };
 }

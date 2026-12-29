@@ -20,6 +20,11 @@ MLASTX  equ $E747               ; its counters then
 MLASTY  equ $E748
 MBTN    equ $E749               ; not 0: its left button is down
 MOUSEB  equ $FADF               ; the mouse ports: buttons (0 = held, bit 1 left), x, y (grows upwards); all $FF: no mouse
+UX      equ $E74A               ; word: PX where the button was last let go
+UY      equ $E74C               ; word: PY there
+DBTN    equ $E7EB               ; the button as heldat last saw it
+ATX      equ $E7EC               ; word: where the pointer is for the main loop (heldat)
+ATY      equ $E7EE               ; word
 SPR     equ $E750               ; 18 records of 8: the pointer's two, then the programs' sixteen
 SPRN    equ 18
 PSHAPE  equ 32                  ; its shapes: video bank 49
@@ -109,7 +114,14 @@ ptrisr: push bc
         ld hl,(PY)
         ld (CY),hl
         jr .move
-.up:    ld (hl),0
+.up:    ld a,(hl)
+        or a
+        jr z,.move
+        ld (hl),0               ; just let go: where, for a main loop that looks later
+        ld hl,(PX)
+        ld (UX),hl
+        ld hl,(PY)
+        ld (UY),hl
 .move:  ld a,c
         and 15
         ld hl,HELD
@@ -269,12 +281,14 @@ pointer:ld a,(MENU)
         jp nz,menustep
         ld a,(CLICK)
         or a
-        jr z,.d
+        jr z,dragstep
+        call dragstep           ; what was held was let go before this press: that first
         xor a
         ld (CLICK),a
         call msgclear
         call press
-.d:     ld a,(DRAG)
+dragstep:
+        ld a,(DRAG)
         or a
         ret z
         ld a,(ZCNT)
@@ -282,37 +296,38 @@ pointer:ld a,(MENU)
         jr z,.stop
         ld a,(ZLIST)
         call winrec
+        call heldat
         ld a,(DRAG)
         dec a
         jr z,.move
         dec a
         jr z,.size
-        ld a,(BTN)              ; the close box: closes if let go inside it
+        ld a,(DBTN)             ; the close box: closes if let go inside it
         or a
         ret nz
         ld (DRAG),a
-        ld hl,(PY)
+        ld hl,(ATY)
         srl h
         rr l
         ld c,l
-        ld hl,(PX)
+        ld hl,(ATX)
         call inclose
         jp c,k_close
         ret
-.move:  ld hl,(PY)
+.move:  ld hl,(ATY)
         srl h
         rr l
         ld de,(GRABY)
         or a
         sbc hl,de
         ex de,hl
-        ld hl,(PX)
+        ld hl,(ATX)
         ld bc,(GRABX)
         or a
         sbc hl,bc
         call moveto
         jr .rel
-.size:  ld hl,(PY)
+.size:  ld hl,(ATY)
         srl h
         rr l
         ld de,(GRABY)
@@ -322,7 +337,7 @@ pointer:ld a,(MENU)
         or a
         sbc hl,de
         ex de,hl
-        ld hl,(PX)
+        ld hl,(ATX)
         ld bc,(GRABX)
         add hl,bc
         ld c,(ix+WIN_X)
@@ -330,11 +345,39 @@ pointer:ld a,(MENU)
         or a
         sbc hl,bc
         call sizeto
-.rel:   ld a,(BTN)
+.rel:   ld a,(DBTN)
         or a
         ret nz
 .stop:  xor a
         ld (DRAG),a
+        ret
+
+; DBTN, ATX, ATY: the button, and where the pointer is for what it holds: where it was let go, once it has been (a press not
+; yet looked at means it was), else where it is now. Read in one piece: the interrupt moves all of them.
+heldat: di
+        ld a,(CLICK)
+        or a
+        jr nz,.up
+        ld a,(BTN)
+        or a
+        jr nz,curat.now
+.up:    xor a
+        ld (DBTN),a
+        ld hl,(UX)
+        ld (ATX),hl
+        ld hl,(UY)
+        ld (ATY),hl
+        ei
+        ret
+; the same, but where the pointer is now whether the button is down or not
+curat:  di
+        ld a,(BTN)
+.now:   ld (DBTN),a
+        ld hl,(PX)
+        ld (ATX),hl
+        ld hl,(PY)
+        ld (ATY),hl
+        ei
         ret
 
 ; IX = the front window, HL = x, C = y (units): carry = inside its close box

@@ -514,8 +514,8 @@ menuclose:
         ld hl,(MX0)
         jp damage
 
-; A = the row under the pointer that does something, 255 none
-rowat:  ld hl,(PY)
+; A = the row at ATX, ATY that does something, 255 none
+rowat:  ld hl,(ATY)
         srl h
         rr l
         ld a,l
@@ -530,7 +530,7 @@ rowat:  ld hl,(PY)
         cp c
         jr c,.no
         jr z,.no
-        ld hl,(PX)
+        ld hl,(ATX)
         ld de,(MX0)
         or a
         sbc hl,de
@@ -582,19 +582,30 @@ menustep:
         ld (MHELD),a
         ld a,b
         jp menuopen
-.row0:  call rowat
+.row0:  ld hl,(CX)              ; where it was pressed
+        ld (ATX),hl
+        ld hl,(CY)
+        ld (ATY),hl
+        call rowat
         cp 255
-        jr nz,.move
-        jp menuclose            ; a press anywhere else
-.move:  ld hl,(PY)              ; over another title with the button down: that menu
+        jp z,menuclose          ; a press anywhere else
+        ld a,1                  ; it went down, even if it is up again already
+        ld (MHELD),a
+.move:  ld a,(MHELD)            ; held, or only just let go: where; else the pointer just hovers
+        or a
+        push af
+        call z,curat
+        pop af
+        call nz,heldat
+        ld hl,(ATY)              ; over another title with the button down: that menu
         srl h
         rr l
         ld c,l
-        ld hl,(PX)
+        ld hl,(ATX)
         call titleat
         jr c,.row
         ld b,a
-        ld a,(BTN)
+        ld a,(DBTN)
         or a
         jr z,.row
         ld a,(MENU)
@@ -619,7 +630,7 @@ menustep:
         pop af
         cp 255
         call nz,drawrow
-.same:  ld a,(BTN)
+.same:  ld a,(DBTN)
         ld hl,MHELD
         ld b,(hl)
         ld (hl),a
@@ -636,10 +647,10 @@ menustep:
         jp z,menuclose
         xor a                   ; the opening press let go on no row: it stays open
         ld (MFIRST),a
-        ld a,(PY+1)
+        ld a,(ATY+1)
         or a
         jp nz,menuclose
-        ld a,(PY)
+        ld a,(ATY)
         cp 16
         ret c
         jp menuclose

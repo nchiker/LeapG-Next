@@ -246,6 +246,7 @@ start:  di
         add ix,de
         djnz .pt
         call G_INIT
+        call settheme           ; the first colour's own blue, with or without a settings file
         REG $62,1               ; sprites' see-through colour
         call ptrinit
         call sprites_off

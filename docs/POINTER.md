@@ -14,6 +14,8 @@
 - A click inside the front window goes to the program as key code 2, the place from `K_MOUSE` (API 5). Only to programs
   whose header says API 5 or later.
 - "Open a program": click a row to choose it, click it again to open it.
+- A drag, the close box and a menu row act where the button was let go, even if the desktop only looks later (the
+  interrupt notes the place).
 - **Sprites:** the interrupt is the only writer of the sprite registers. `K_SPRITE` and the kernel write a shadow
   (`$E750`) that it sends. The pointer is sprites 0 and 1 (on top), shapes 32 and 33; a program's sprites 0-15 are 2-17.
 - Not yet: menus, the toolkit.

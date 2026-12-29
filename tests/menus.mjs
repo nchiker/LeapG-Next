@@ -1,6 +1,6 @@
 // Menus: the 'To test' section of docs/MENUS.md, written from the contract.
 //   node tools/build-desk.mjs && node tests/menus.mjs
-// Environment: ONLY=titles,rows,edges,highlight,dismiss,switch,modal,widest,random; SEED (one seed; default 1-4); OPS (menu
+// Environment: ONLY=looks,titles,rows,edges,highlight,dismiss,switch,modal,widest,random; SEED (one seed; default 1-4); OPS (menu
 // visits a seed, default 60); ALL=1 prints every failure. PLANT=1: a fault is put into what each section looks at; every
 // section must fail.
 // The pointer is put where a check wants it by writing its position (the arrows are tests/pointer.mjs's).
@@ -40,6 +40,22 @@ function machine(disk, opts) {
   return Object.assign(d, { menu, box, rowAt, labels, openDrag, openClick, hover, chooseDrag, chooseClick, pick, state, away, front, raise, moveFront });
 }
 const WAYS = ['drag', 'click'];
+
+// ---- the colours and the last lines ----------------------------------------------------------------------------------
+const DESKS = [[[87, 131, 183], [34, 72, 130], [104, 150, 200]], [[93, 153, 125], [40, 100, 80], [110, 170, 140]],
+  [[143, 143, 153], [90, 90, 100], [160, 160, 170]], [[143, 103, 163], [90, 50, 110], [160, 120, 180]]];   // border, pattern
+sections.looks = () => {
+  const d = machine();
+  eq(d.video.read(0x64, d.m.bus.ticks) & 9, PLANT ? 1 : 9, 'sprites shown, on all 384 lines ($64 bits 0 and 3)');
+  const palette = (t, what) => eq([1, 2, 3].map((n) => d.video.colour(n)), DESKS[t], `palette entries 1-3, ${what}`);
+  eq(d.peek(THEME), 0, 'no settings file: the first colour');
+  palette(0, 'at start');
+  for (let i = 1; i <= NTHEME; i++) { d.pick(VIEW, 0, 'click'); palette(i % NTHEME, 'after Desk colour ' + i); }
+  eq(d.peek16(0xE716), 0, 'no message');
+  const seen = new Set();
+  for (let line = 368; line < 384; line++) for (let x = 0; x < 512; x++) seen.add(d.pixel(x, line));
+  eq([...seen].sort(), [2, 3], 'lines 368-383 are the desk and nothing else');
+};
 
 // ---- the bar ------------------------------------------------------------------------------------------------------
 sections.titles = () => {

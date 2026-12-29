@@ -1,9 +1,9 @@
 // The pointer: the 'To test' section of docs/POINTER.md, written from the contract.
 //   node tools/build-desk.mjs && node tests/pointer.mjs
-// Environment: ONLY=speed,mouse,button,targets,limits,clicks,list,sprites,random; SEED (one seed of the random part; default 1-4);
+// Environment: ONLY=speed,mouse,busy,button,targets,limits,clicks,list,sprites,random; SEED (one seed of the random part; default 1-4);
 // OPS (random strokes a seed, default 120). PLANT=1: a fault is put into what each section looks at; every section must fail.
 // ALL=1 prints every failure. The pointer is put where a check wants it by writing its position; the arrows themselves are checked in 'speed'.
-import { boot, diskOf, assemble, read, ok, eq, sections, runSections, rng, current, PLANT, ARROW, PX, PY, DRAG, MENU, PROGS } from './harness.mjs';
+import { boot, diskOf, assemble, read, ok, eq, sections, runSections, rng, current, PLANT, ARROW, PX, PY, DRAG, MENU, MX0, THEME, PROGS } from './harness.mjs';
 
 const STATIC = assemble('STATIC', 'tests/fixtures/static.asm');
 const CLICKS = assemble('CLICKS', 'tests/fixtures/clicks.asm');
@@ -163,11 +163,66 @@ sections.mouse = () => {
   eq(d.peek(DRAG), 0, 'let go');
   d.paintOk('dragged with the mouse');
   // unplugged with the button down: it is let go; plugged in again elsewhere in its counting: no jump
-  mouse.buttons(true, false); d.turn(); mouse.unplug(); d.turn(); d.settle();
+  d.warp(d.geom(n).x + 60, 2 * d.geom(n).y + 4); mouse.buttons(true, false); d.turn();
+  ok(d.peek(DRAG) !== 0, 'held before it is unplugged');
+  mouse.unplug(); d.turn(); d.settle();
   eq(d.peek(DRAG), 0, 'unplugged: the button is let go');
   const was = d.ptr();
   mouse.plug(); d.run(3);
   eq(d.ptr(), was, 'plugged in again: no jump');
+};
+
+// ---- the button let go while the loop is busy: what counts is where it was let go ---------------------------------
+sections.busy = () => {
+  const d = boot(), mouse = d.m.added.mouse;
+  mouse.plug(); d.run(3);
+  const to = (x, line) => {                                        // by the mouse, so that the interrupt moves it
+    for (let [px, py] = d.ptr(); px !== x || py !== line; [px, py] = d.ptr()) {
+      mouse.move(clamp((x - px) / 2, -99, 99), clamp((line - py) / 2, -99, 99)); d.run(3);
+    }
+  };
+  const hold = () => { mouse.buttons(true, false); d.run(2); }, letGo = () => { mouse.buttons(false, false); d.run(2); };
+  const front = () => d.order()[0];
+  const title = () => { const r = d.geom(front()); return [r.x + 60, 2 * r.y + 4]; };
+  const place = (x, y) => [x + (PLANT ? 2 : 0), y];
+  // a drag: moved on after letting go
+  let r = d.geom(front()), at = title();
+  d.warp(...at); d.run(2); hold(); d.turn();
+  d.whileBusy(() => { to(at[0] + 20, at[1] + 16); letGo(); to(at[0] + 80, at[1] + 60); });
+  eq([d.geom(front()).x, d.geom(front()).y], place(r.x + 20, r.y + 8), 'dragged to where it was let go');
+  eq(d.peek(DRAG), 0, 'and let go');
+  d.paintOk('dragged while busy');
+  // pressed again before the loop looked
+  r = d.geom(front()); at = title();
+  d.warp(...at); d.run(2); hold(); d.turn();
+  d.whileBusy(() => { to(at[0] + 20, at[1] + 16); letGo(); to(2, 366); hold(); });
+  eq([d.geom(front()).x, d.geom(front()).y], place(r.x + 20, r.y + 8), 'pressed again meanwhile: the drag ends where it was let go');
+  letGo(); d.settle();
+  // a menu row, the button held from the title
+  const row = () => [d.peek16(MX0) + 20, 28];
+  let theme = d.peek(THEME);
+  d.warp(170, 8); d.run(2); hold(); d.turn(); d.turn();
+  eq(d.peek(MENU), 4, 'View open');
+  let p = row(); p = [p[0] & ~1, p[1]];
+  d.whileBusy(() => { to(...p); letGo(); to(2, 366); });
+  eq([d.peek(MENU), d.peek(THEME)], [0, (theme + (PLANT ? 2 : 1)) % 4], 'the row it was let go over is chosen');
+  // and a row clicked, press and release both unseen
+  theme = d.peek(THEME);
+  d.warp(170, 8); d.run(2); hold(); d.turn(); d.turn(); letGo(); d.turn(); d.turn();
+  eq(d.peek(MENU), 4, 'View stays open');
+  to(...p); d.turn(); d.turn();
+  d.whileBusy(() => { hold(); letGo(); to(2, 366); });
+  eq([d.peek(MENU), d.peek(THEME)], [0, (theme + 1) % 4], 'a row clicked while busy is chosen');
+  // the close box: let go outside and moved in; let go inside and moved out
+  const box = () => { const g = d.geom(front()); return [g.x + 20, 2 * (g.y + 5)]; };
+  const n = d.order().length, who = front();
+  at = box(); d.warp(...at); d.run(2); hold(); d.turn();
+  d.whileBusy(() => { to(at[0] + 40, at[1]); letGo(); to(...at); });
+  eq([d.order().length, front()], [n, who], 'let go outside the close box: not closed');
+  d.warp(...at); d.run(2); hold(); d.turn();
+  d.whileBusy(() => { letGo(); to(at[0] + 40, at[1] + 40); });
+  ok(!d.order().includes(who), 'let go inside the close box: closed');
+  d.paintOk('closed while busy');
 };
 
 // ---- the button: Alt, either side, or F1 --------------------------------------------------------------------------
