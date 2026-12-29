@@ -16,6 +16,8 @@ Built this night, **tested in the lab; on the board only the mouse is reported (
 **Mouse (2026-12-29):** the desktop reads it (`docs/POINTER.md`); all suites passed in the lab, and on the board the owner can
 use the mouse in LeapG-Next. Not reported one by one: the pointer's speed, drag, resize, close.
 
+**What is still open: `docs/RUNBOOK.md`.**
+
 ## Board check (the owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
     cd ~/Projects/2068-Hardware-IDE
@@ -51,7 +53,7 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 - Arrow keys no longer move windows by themselves (CAPS SHIFT + 5-8 still do).
 - Menus are modal: programs pause while one is open. The Edit menu has nothing yet.
 - Notepad has Save / Open buttons and a name box (programs have no menus of their own yet).
-- The border is still black.
+- The border is the desk blue (2026-12-29).
 
 ## Traps
 - Drawing calls change IX and IY. Slot 4 is both program code and the window onto video memory.

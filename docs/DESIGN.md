@@ -18,8 +18,8 @@ clock is known on the machine).
 
 ## 2. Screen
 - SCLD 2 mode 5: 512x384, 16 colours, two pixels a byte. Seen on the board (the trial screen).
-- Layout: menu bar lines 0-15; desktop 16-367; lines 368-383 a plain strip (sprites are not shown there, so the pointer
-  stops at 367).
+- Layout: menu bar lines 0-15; desktop 16-367; lines 368-383 a plain strip (the pointer goes over it
+  too: `$64` bit 3, 2026-12-29).
 - **The kernel, toolkit, events and programs keep LeapG's coordinates** (x 0-511, y 0-191, one byte: a y unit is two lines).
   Only the drawing layer doubles y. It adds calls that take real lines for one-line rules, stripes and shadows. The pointer
   sprite alone moves in real lines. Windows move in steps of 2 pixels and 2 lines (x stays even: odd positions take the chip's slow path).
@@ -119,7 +119,7 @@ before a command is sent.
 - Keyboard: the stock key ports, plus the machine's new-keys registers `$20-$24` (arrows, Page Up/Down, Delete, Alt, F1-F5),
   so arrows are not CAPS SHIFT combinations. `NEEDS.TXT` then also asks for `KEYS2`.
 - Pointer: arrow keys. A Kempston mouse when Hardware-IDE adds one (`HARDWARE_REQUEST.md`). The pointer's y is kept in real
-  lines (two bytes, 0-367) for the sprite and halved for events.
+  lines (two bytes, 0-383) for the sprite and halved for events.
 - The pointer uses palette entries of its own colours; the see-through colour register is set at start (its reset value is
   black).
 
@@ -178,9 +178,8 @@ kernel on any window change.**
 | Files | new |
 
 ## 9. Border
-The board draws the border from a fixed table of the stock colours (`ts_doubler.v`), not from the picture's palette. The
-desktop writes **0 (black)** to the border port. After the FPGA change in `HARDWARE_REQUEST.md` 2, palette entry 1 is the
-desk blue and writing 1 instead is a one-byte change.
+In mode 5 the board draws the border through the picture's palette (Hardware-IDE `45d2424`). The desktop writes **1** to
+the border port: the desk blue. A bitstream older than that shows the stock blue.
 
 ## 10. Testing
 - Headless on the pinned lab core, fitted from the card folder as the board does (`tools/shot.mjs` already does this);
