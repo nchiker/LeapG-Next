@@ -19,16 +19,51 @@ c_prev: call prep
 c_chg:  call prep
         jr c,c_find
 ; the Change box, over what is to be changed
-chgopen:ld hl,s_chg1
+chgopen:ld a,(FPL)
+        ld (SHOWN),a
+.try:   ld hl,s_chg1
         ld de,QBUF
         call ui_cat
         ld hl,FPAT
-        call ui_cat
+        ld a,(SHOWN)
+        ld c,a
+        ld b,0
+        ldir
+        ld hl,FPL
+        cp (hl)
         ld hl,s_chg2
-        call ui_cat
+        jr z,.whole
+        ld hl,s_chg3
+.whole: call ui_cat
+        ld hl,QBUF
+        ld (GA+4),hl
+        call strlen
+        ld (GA+6),a
+        call G_TEXTW
+        ld de,CHGW+1
+        or a
+        sbc hl,de
+        jr c,.fits
+        ld hl,SHOWN             ; (a letter is far narrower than the box: never down to none)
+        dec (hl)
+        jr .try
+.fits:
         ld a,11
         ld hl,chgbox
 fbox:   ld (MODE),a
+        push af
+        push hl
+        ld hl,FPAT              ; the box edits these in place: Cancel puts them back
+        ld de,KEPT
+        ld bc,64
+        ldir
+        ld a,(FCASE)
+        ld (de),a
+        inc de
+        ld a,(FWORD)
+        ld (de),a
+        pop hl
+        pop af
         xor a
         ld (DRAGON),a
         ld (RKEY),a
@@ -42,7 +77,7 @@ fbox:   ld (MODE),a
 findans:ld b,a
         ld a,c
         or a
-        ret z                   ; Cancel
+        jr z,.cancel
         push bc
         call prep
         pop bc
@@ -54,6 +89,16 @@ findans:ld b,a
         jp z,chgopen
         call findnext
         jp update
+.cancel:ld hl,KEPT
+        ld de,FPAT
+        ld bc,64
+        ldir
+        ld a,(hl)
+        ld (FCASE),a
+        inc hl
+        ld a,(hl)
+        ld (FWORD),a
+        ret
 .chg:   dec c
         jr z,.all
         ; Change: the match that is selected, and on to the next; with none selected, only the next is found
@@ -208,7 +253,8 @@ findfwd:call K_BUSY
         call umin
         ld (FLIM),hl
         pop de
-.blk:   ld hl,(FLIM)
+.blk:   call K_BUSY            ; (every candidate comes back here: a run of the first letter is long work)
+        ld hl,(FLIM)
         or a
         sbc hl,de
         jr c,.none
@@ -747,4 +793,8 @@ RB:     db 0
 BACK:   db 0
 s_chg1: db "Change ",34,0
 s_chg2: db 34," to:",0
+s_chg3: db "...",34," to:",0
+CHGW    equ 312                 ; the Change box's line
+SHOWN:  db 0                    ; letters of the pattern it shows
+KEPT:   ds 66                   ; the patterns and marks as they were when the box opened
 s_changedn: db "Changed ",0

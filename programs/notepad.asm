@@ -1410,6 +1410,12 @@ findbox_:
         ld (MODE),a
         xor a
         ld (DRAGON),a
+        ld hl,FPAT              ; the box edits these in place: Cancel puts them back
+        ld de,KEPT
+        ld bc,32
+        ldir
+        ld a,(FCASE)
+        ld (de),a
         ld hl,findbox
         call K_DIALOG
         ret nc
@@ -1422,8 +1428,15 @@ found_: xor a
         pop bc
         ld a,c
         or a
-        jp z,flags              ; Cancel
-        call findnext
+        jr nz,.go
+        ld hl,KEPT              ; Cancel
+        ld de,FPAT
+        ld bc,32
+        ldir
+        ld a,(hl)
+        ld (FCASE),a
+        jp flags
+.go:    call findnext
         call update
         jp flags
 ; the next FPAT from the caret (from the second letter of a selection), round to the top; said if it is not there
@@ -1456,7 +1469,8 @@ findnext:
         ld b,h
         ld c,l                  ; BC = how many of them there are, all looked at once
         ld de,(FFROM)
-.l:     ld hl,(LEN)
+.l:     call K_BUSY             ; (a long look, not a stuck program)
+        ld hl,(LEN)
         ld a,(FLEN)
         push bc
         ld c,a
@@ -1535,6 +1549,7 @@ FCASE:      db 0 : dw s_mcase
 FPAT:       ds 32
 FLEN:       db 0
 FFROM:      dw 0
+KEPT:       ds 33
 s_findw:    db "Find:",0
 s_bfind:    db "Find next",0
 s_mcase:    db "Match case",0
