@@ -1,7 +1,12 @@
 ; K_PRINT (API 9, docs/API7.md): a text with a style byte to each character, written as PostScript to a file on the card.
 ; HL = a block in the program's memory: dw name, text, styles (0 = all plain), length; db paper (0 Letter, 1 A4). Carry =
 ; failed. A style byte is G_FTEXT's font (size 0-3 = 9, 12, 18, 24 points; bold, underline, italic); on a return, and at
-; styles+length, bits 5-6 are the paragraph's alignment (0 left, $20 centred, $40 right). Returns are 13. The printer
+; styles+length, bits 5-6 are the paragraph's alignment (0 left, $20 centred, $40 right). Returns are 13.
+; API 14: paper bit 7 = the text is in the program's pages (K_BANK), a (character, attribute) pair each, 4096 to a page,
+; from page "text" on; "styles" = 768 bytes of its memory: a font byte for each style index, then for each ruler index
+; its return's style and its alignment (0-2). A return (and the end) has a ruler index, other characters a style index.
+; Slot 5 shows the program's own code when this returns (so call it from there or from below $A000).
+; The printer
 ; lays the paragraphs out itself (Helvetica's own widths): words wrap, a word wider than the page is broken, pages turn.
 PRBUF   equ $6800               ; 128 bytes, below the menus' labels
 PRV     equ $6880
@@ -16,7 +21,8 @@ POPTR   equ PRV+13              ; word: bytes waiting in PRBUF
 PERR    equ PRV+15
 PSTY    equ PRV+16              ; the run's style
 PCOL    equ PRV+17
-        ASSERT PCOL < MBUF
+PPAGED  equ PRV+18
+        ASSERT PPAGED < MBUF
 
         MODULE prt
 K_PRINT:ld e,(hl)
@@ -27,6 +33,13 @@ K_PRINT:ld e,(hl)
         ld de,PTEXT
         ld bc,7
         ldir
+        ld a,(PPAPER)
+        ld c,a
+        and $80
+        ld (PPAGED),a
+        ld a,c
+        and 1
+        ld (PPAPER),a
         ld hl,0
         ld (POPTR),hl
         xor a
@@ -34,7 +47,15 @@ K_PRINT:ld e,(hl)
         ld hl,(PNAMEP)
         call K_WOPEN
         ret c
-        ld hl,ps_1
+        call .body
+        push af                 ; paged: slot 5 back to the program's own code
+        ld a,(PPAGED)
+        or a
+        ld a,255
+        call nz,K_BANK
+        pop af
+        ret
+.body:  ld hl,ps_1
         call ostr
         ld a,(PPAPER)
         or a
@@ -93,9 +114,7 @@ K_PRINT:ld e,(hl)
         cp (hl)
         jr nz,.close
         ld hl,(PPOS)
-        ld de,(PTEXT)
-        add hl,de
-        ld a,(hl)
+        call pchar
         cp 32
         jr c,.sp
         cp 127
@@ -159,17 +178,16 @@ pterm:  ld de,(PLEN)
         sbc hl,de
         add hl,de
         ret z
-        push hl
-        ld bc,(PTEXT)
-        add hl,bc
-        ld a,(hl)
-        pop hl
+        call pchar
         cp 13
         ret z
         inc hl
         jr .l
 ; HL = a position: A = its style (without styles: 12 points). Keeps DE.
-pattr_: push de
+pattr_: ld a,(PPAGED)
+        or a
+        jr nz,.paged
+        push de
         ld de,(PATTR)
         ld a,d
         or e
@@ -178,6 +196,89 @@ pattr_: push de
         add hl,de
         ld a,(hl)
 .x:     pop de
+        ret
+.paged: push hl
+        push de
+        push bc
+        ld de,(PLEN)
+        or a
+        sbc hl,de
+        add hl,de
+        push af                 ; Z = the end
+        call ppair              ; A = character, C = its attribute
+        ld b,a
+        pop af
+        ld a,b
+        jr z,.ret
+        cp 13
+        jr z,.ret
+        ld b,0
+        ld hl,(PATTR)
+        add hl,bc
+        ld a,(hl)
+        jr .px
+.ret:   ld b,0
+        ld hl,(PATTR)
+        inc h
+        inc h                   ; alignment
+        add hl,bc
+        ld a,(hl)
+        rrca
+        rrca
+        rrca
+        and $60
+        ld e,a
+        dec h                   ; the mark's style
+        ld c,(hl)
+        ld hl,(PATTR)
+        add hl,bc
+        ld a,(hl)
+        or e
+.px:    pop bc
+        pop de
+        pop hl
+        ret
+; HL = a position: A = its character. Keeps BC, DE, HL.
+pchar:  ld a,(PPAGED)
+        or a
+        jr nz,.paged
+        push hl
+        push bc
+        ld bc,(PTEXT)
+        add hl,bc
+        ld a,(hl)
+        pop bc
+        pop hl
+        ret
+.paged: push bc
+        push de
+        push hl
+        call ppair
+        pop hl
+        pop de
+        pop bc
+        ret
+; HL = a position, paged: A = its character, C = its attribute. Clobbers B, DE, HL.
+ppair:  push hl
+        ld a,h
+        rrca
+        rrca
+        rrca
+        rrca
+        and $0F
+        ld hl,PTEXT
+        add a,(hl)
+        call K_BANK             ; (kernel registers are clobbered)
+        pop hl
+        ld a,h
+        and $0F
+        ld h,a
+        add hl,hl
+        ld de,$A000
+        add hl,de
+        ld a,(hl)
+        inc hl
+        ld c,(hl)
         ret
 
 ; A = a byte. Keeps BC, DE, HL.

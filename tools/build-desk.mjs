@@ -32,11 +32,23 @@ asm(['-Isrc', '-DOUT="build/desk/files.bin"', 'programs/files.asm']);
 // programs for the card's c: (docs/LOADING.md): build/lgp/*.LGP, cut after their last byte used
 mkdirSync(at('build/lgp'), { recursive: true });
 for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'counter', ['-DSECOND']], ['CALC', 'calc', []], ['PUZZLE', 'puzzle', []], ['NOTEPAD', 'notepad', []], ['WRITE', 'write', []]]) {
-  asm(['-Isrc', '-Iprograms', ...flags, `-DOUT="build/lgp/${name}.LGP"`, `programs/${file}.asm`]);
+  // a program with pages ("LX", docs/LOADING.md) saves its base image and each code page apart: here put together
+  const pages = [1, 2, 3, 4].map((n) => `build/lgp/${name}.p${n}`);
+  asm(['-Isrc', '-Iprograms', ...flags, `-DOUT="build/lgp/${name}.LGP"`, ...pages.map((p, i) => `-DOUT${i + 1}="${p}"`), `programs/${file}.asm`]);
   const image = readFileSync(at(`build/lgp/${name}.LGP`));
-  let end = image.length;
-  while (end > 22 && !image[end - 1]) end--;
-  writeFileSync(at(`build/lgp/${name}.LGP`), image.subarray(0, end));
+  let out;
+  if (String.fromCharCode(image[12], image[13]) === 'LX') {
+    const code = image[53], base = image[55] | (image[56] << 8);
+    if (image.length !== base) throw new Error(`${name}: base image ${image.length}, header says ${base}`);
+    out = Buffer.concat([image, ...pages.slice(0, code).map((p) => readFileSync(at(p)))]);
+    if (out.length !== base + code * 8192) throw new Error(`${name}: ${out.length} bytes`);
+  } else {
+    let end = image.length;
+    while (end > 22 && !image[end - 1]) end--;
+    out = image.subarray(0, end);
+  }
+  for (const p of pages) rmSync(at(p), { force: true });
+  writeFileSync(at(`build/lgp/${name}.LGP`), out);
 }
 // after them, from command bank 14 (tools/ffonts.mjs, FBANK0), the fonts of G_FTEXT: the loader does not copy those
 const fonts = readFileSync(at('build/ffont.bin'));

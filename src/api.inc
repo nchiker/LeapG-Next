@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 13
+API_VER equ 14
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -94,6 +94,7 @@ K_WCLOSE   equ $0169            ; the new file takes the old one's place. Carry 
                                 ; no other card call between them. A file left open when it returns is given up.
 K_PRINT    equ $016C            ; a text and its styles to PostScript on the card. HL = dw name, text, styles (0 = all
                                 ; plain), length; db paper 0 Letter, 1 A4. Carry = failed. (docs/PROGRAMS.md)
+                                ; API 14: paper bit 7: the text is in my pages (dw first page, dw 768 bytes of tables)
 K_PAINTING equ $016F            ; from draw: B = the first y unit of the SCREEN being painted, C = the one after the
                                 ; last. What lies outside need not be drawn (it would be clipped).
 KEY_CLOSE  equ 4                ; the key K_ASKCLOSE gives
