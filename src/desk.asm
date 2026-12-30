@@ -162,9 +162,9 @@ isr:    push af
         MODULE api
         INCLUDE "api.inc"
         ENDMODULE
-        MACRO ENTRY at, to
-        ASSERT $ == at
-        jp to
+        MACRO ENTRY e_at, e_to
+        ASSERT $ == e_at
+        jp e_to
         ENDM
         ds $0100-$,0            ; the call table: see api.inc; add only at the end
         ENTRY api.G_SETCOL, G_SETCOL
@@ -205,6 +205,22 @@ isr:    push af
         ENTRY api.K_WCLOSE, K_WCLOSE
         ENTRY api.K_PRINT, K_PRINT
         ENTRY api.K_PAINTING, K_PAINTING
+        ENTRY api.K_UIAT, ui_at
+        ENTRY api.K_UIFILL, ui_fill
+        ENTRY api.K_UIFRAME, ui_frame
+        ENTRY api.K_UITEXT, ui_text
+        ENTRY api.K_UITEXTN, ui_textn
+        ENTRY api.K_UIBAND, ui_band
+        ENTRY api.K_UIMULDIV, ui_muldiv
+        ENTRY api.K_UIBAR, ui_bar
+        ENTRY api.K_UIDEC, ui_dec
+        ENTRY api.K_UICAT, ui_cat
+        ENTRY api.K_FDOPEN, fd_open
+        ENTRY api.K_FDDRAW, fd_draw
+        ENTRY api.K_FDKEY, fd_key
+        ENTRY api.K_FDFIND, fd_find
+        ENTRY api.K_ENDINGS, K_ENDINGS
+        ENTRY api.K_ROOM, K_ROOM
 
 K_VERSION:
         ld a,api.API_VER
@@ -2384,6 +2400,7 @@ ticks:  ld a,(FRAMES)
         INCLUDE "sprites.asm"
         INCLUDE "api7.asm"
         INCLUDE "print.asm"
+        INCLUDE "filedlg.asm"
 
 ; HL = a number: five digits at DE
 K_NUM:  ld bc,-10000

@@ -379,7 +379,7 @@ sections.puzzle_rule_count = () => {
 // Notepad (the head of programs/notepad.asm, programs/filedlg.inc): a model of its text, caret, selection and Undo.
 const N = { LEN: 0xC000, CUR: 0xC002, ANCH: 0xC004, SELON: 0xC006, TOP: 0xC008, NL: 0xC00A, DIRTY: 0xC013, MODE: 0xC014, EOL: 0xC016,
   MSG: 0xC018, UKIND: 0xC01A, CLICKT: 0xC026, WORDS: 0xC029, WIDTH: 0xC100, LINES: 0xC200 };
-const F = { ON: 0xD100, MODE: 0xD101, COUNT: 0xD102, SEL: 0xD103, TOP: 0xD104, ALL: 0xD105, LEN: 0xD107, NAME: 0xD108, MSG: 0xD126, COLS: 0xD12E, ROWS: 0xD12F, COLW: 0xD130, LIST: 0xCA00 };
+const F = { ON: 0xDF00, MODE: 0xDF01, COUNT: 0xDF02, SEL: 0xDF03, TOP: 0xDF04, ALL: 0xDF05, LEN: 0xDF07, NAME: 0xDF08, MSG: 0xDF26, COLS: 0xDF2E, ROWS: 0xDF2F, COLW: 0xDF30, LIST: 0xD800 };
 const BUF = 0xA200, MAX = 7600, ROOM = 7680, MAXL = 1024, TX = 8, TY = 14, UMAX = 3072;
 const SIGNS = { '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '&': '6', "'": '7', '(': '8', ')': '9', '_': '0', '<': 'r', '>': 't', ';': 'o', '"': 'p', '^': 'h', '-': 'j', '+': 'k', '=': 'l', ':': 'z', '?': 'c', '/': 'v', '*': 'b', ',': 'n', '.': 'm' };
 const typed = (ch) => (ch === '\r' ? ['\n'] : ch === 'del' ? ['^', '0'] : SIGNS[ch] ? ['$', SIGNS[ch]] : ch >= 'A' && ch <= 'Z' ? ['^', ch.toLowerCase()] : [ch]);
@@ -411,7 +411,7 @@ function notepad({ mouse = true, ...opts } = {}) {
   if (mouse) { d.m.added.mouse.plug(); d.run(3); }
   const bank = (slot) => d.peek(PROGS + 16 * d.w + slot) * BANK;
   const at = (a) => d.memory.ram[a >= 0xC000 ? bank(2) + a - 0xC000 : a >= 0xA000 ? bank(1) + a - 0xA000 : bank(0) + a - 0x8000];
-  const zstr = (a) => { let r = ''; for (let i = 0; i < 60 && at(a + i); i++) r += String.fromCharCode(at(a + i)); return r; };
+  const zstr = (a) => { let r = ''; const c = (b) => (b < 0x8000 ? d.peek(b) : at(b)); for (let i = 0; i < 60 && c(a + i); i++) r += String.fromCharCode(c(a + i)); return r; };     // (the list's messages are the kernel's)
   const msg = () => (d.wd(N.MSG) ? zstr(d.wd(N.MSG)) : '');
   const fmsg = () => (d.wd(F.MSG) ? zstr(d.wd(F.MSG)) : '');
   const bytes = (a, n) => Array.from({ length: n }, (_, i) => at(a + i));
@@ -768,12 +768,12 @@ sections.note_confirm = () => {
   n.ctrlKey('n'); must(d.b(N.MODE), 0, 'New with nothing changed: at once');
   n.type('abc'); n.ctrlKey('n'); must(d.b(N.MODE), 2, 'asked'); d.paintOk('the question');
   d.press([' ', '^']); n.check('Esc keeps the text');
-  n.ctrlKey('n'); d.clickIn(200, 45); n.check('the Cancel button');
-  n.ctrlKey('n'); d.clickIn(100, 45); n.loaded('', ''); n.check('Don\'t save');
+  n.ctrlKey('n'); d.run(40); d.clickIn(200, 45); n.check('the Cancel button');
+  n.ctrlKey('n'); d.run(40); d.clickIn(100, 45); n.loaded('', ''); n.check('Don\'t save');
   n.type('one'); n.ctrlKey('n'); d.press(['\n']); must(d.b(N.MODE), 1, 'Save of an unnamed text: Save As'); d.press(['\n']); n.loaded('', ''); n.check('saved, then new'); must(n.file('NOTE.TXT'), 'one', 'what was saved');
   n.type('two'); n.menu(0, 0); d.press(['\n']); d.press([' ', '^']); n.check('Save As cancelled: nothing thrown away');
   n.menu(0, 1); d.press(['s']); n.typeName('b'); d.press(['\n']); must(d.b(N.MODE), 1, 'saved, then the Open list'); must(n.file('B.TXT'), 'two', 'B.TXT'); n.typeName('note'); d.press(['\n']); n.loaded('NOTE.TXT', 'one'); n.check('opened');
-  n.type('1'); n.openDialog(); d.clickIn(30, 45); n.typeName('b'); d.press(['\n']); n.loaded('B.TXT', 'two'); n.check('Save button, then open'); must(n.file('NOTE.TXT'), '1one', 'saved on the way');
+  n.type('1'); n.openDialog(); d.run(40); d.clickIn(30, 45); n.typeName('b'); d.press(['\n']); n.loaded('B.TXT', 'two'); n.check('Save button, then open'); must(n.file('NOTE.TXT'), '1one', 'saved on the way');
 };
 
 sections.note_menus = () => {

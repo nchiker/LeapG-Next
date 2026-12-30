@@ -74,6 +74,7 @@ fclose: REG $C2,4
         ret
 
 ; HL = name, DE = buffer, BC = its size: the whole file into it. BC = length, carry = failed (absent, or too big).
+; A file too big has given its first BC bytes when it fails (Write reads a header so).
 K_LOAD: ld (BUFP),de
         ld (LEFT),bc
         ld de,0
@@ -117,7 +118,7 @@ K_SAVE: ld (BUFP),de
         ret c
         call wloop
         ret c
-        jp fclose
+        jr fcommit
 
 ; a file written in pieces (API 9). HL = name: opened for writing. Carry = could not.
 K_WOPEN:ld de,0
@@ -163,6 +164,10 @@ K_WCLOSE:
         or a
         scf
         ret z
+; The last buffer is written by FLUSH, not by CLOSE: if that fails (a full card) DISCARD still finds the old file.
+fcommit:REG $C2,5
+        call cwait
+        jp c,wloop.fail
         jp fclose
 
 avail:  ld a,$C5

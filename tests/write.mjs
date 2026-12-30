@@ -5,6 +5,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createMemoryDisk } from '../vendor/hw-core/core/storage-part.js';
 import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PROGS, BANK, MENU, MX0, current } from './harness.mjs';
 
 const SEED = Number(process.env.SEED ?? 1);
@@ -19,8 +20,8 @@ const planted = new Set();
 const plant = () => PLANT && !planted.has(current()) && !!planted.add(current());
 const must = (got, want, what) => eq(got, plant() ? [want, 'planted'] : want, what);
 
-const TX = 12, TY = 25, UNITS = [6, 8, 12, 16], MAX = 4000, UMAX = 320, B = 4, U = 8, I = 16;
-const adv = (c, a) => (c === '\r' ? 0 : WIDTHS[((a & 3) * 2 + ((a >> 2) & 1)) * 96 + c.charCodeAt(0) - 32]);
+const TX = 12, TY = 25, UNITS = [6, 8, 12, 16], MAX = 4000, UMAX = 1024, B = 4, U = 8, I = 16;
+const adv = (c, a) => { const n = c.charCodeAt(0); return c === '\r' ? 0 : WIDTHS[((a & 3) * 2 + ((a >> 2) & 1)) * 96 + (n >= 32 && n < 127 ? n - 32 : 0)]; };
 
 // ---- the model ----------------------------------------------------------------------------------------------------
 // s: the text (returns \r); a: an attribute for every character and one for the end
@@ -63,8 +64,9 @@ class Model {
 const SIGNS = { '.': 'm', ',': 'n', '!': '1', "'": '7', '?': 'c', ':': 'z', ';': 'o', '(': '8', ')': '9', '-': 'j', '+': 'k', '=': 'l', '@': '2', '#': '3', '"': 'p', '/': 'v', '*': 'b' };
 const NK = { left: 0, right: 1, up: 2, down: 3, del: 10, pgup: 12, pgdn: 13, ctrl: 17, bslash: 22 };
 
+const OPT = {};                                   // a test's own disk
 function open({ files = {}, programs = ['WRITE'], seed = SEED } = {}) {
-  const disk = diskOf(Object.fromEntries(programs.map((n) => [n, LGP[n]])));
+  const disk = OPT.disk ?? diskOf(Object.fromEntries(programs.map((n) => [n, LGP[n]])));
   for (const [n, b] of Object.entries(files)) disk.put(n, b);
   const d = boot(disk, { seed });
   const w = d.load(programs, { keepList: true });
@@ -454,9 +456,9 @@ sections.files = () => {
   load(w, 'doc.wri'); m.set('Head\rbody text', [2, 2, 2, 2, 2, ...Array(9).fill(1 | I)].map((v, i) => (i === 14 ? v | 0x40 : v)));
   m.a = Array.from(disk.get('DOC.WRI').slice(8 + 14)); m.setCursty(); w.check('opened again');
   // a .TXT: plain, its line ends kept
-  load(w, 'note.txt'); m.set('one two\rthree\r four'); w.check('a text file');
+  load(w, 'note.txt'); m.set('one two\rthree\r\tfour'); w.check('a text file');
   w.str('Z'); d.ctrl('s'); m.dirty = false; m.undo.kind = m.undo.kind; w.check('saved as text');
-  must(String.fromCharCode(...disk.get('NOTE.TXT')), 'Zone two\r\nthree\r\n four', 'NOTE.TXT, CR LF kept');
+  must(String.fromCharCode(...disk.get('NOTE.TXT')), 'Zone two\r\nthree\r\n\tfour', 'NOTE.TXT, CR LF and the tab kept');
   // styled now: Save offers NAME.WRI
   w.all(); w.bold(); d.ctrl('s'); must(d.b(S.MODE), 1, 'a styled .TXT asks for a name');
   must(String.fromCharCode(...d.mem(S.FD_NAME, 8)), 'NOTE.WRI', 'the name offered');
@@ -473,7 +475,7 @@ sections.files = () => {
   load(w, 'full.txt'); m.set(textOf(4000)); w.check('4000 characters open', { paint: false }); d.paintOk('a full document');
   d.chr('y'); w.check('full: a letter is refused', { paint: false }); must(msg(d), 'The text is full (4000)', 'said');
   d.ctrl('a'); d.ctrl('c'); d.press(['^', ' ']); d.ctrl('v'); must(d.wd(S.LEN), 4000, 'a paste into a full text adds nothing'); d.paintOk('after it');
-  d.ctrl('a'); d.ctrl('b'); must(msg(d), 'Too big to undo', 'bold over everything'); d.paintOk('all bold');
+  d.ctrl('a'); d.ctrl('b'); must(msg(d), 'Too long to Undo', 'bold over everything'); d.paintOk('all bold');
   d.ctrl('n'); d.press(['d']); d.settle(); m.reset();
   load(w, 'lines.txt'); must(d.wd(S.NL), 512, 'more lines than it holds'); d.paintOk('the first of them');
   d.ctrl('n'); m.reset(); w.check('New after that');
@@ -555,7 +557,7 @@ sections.close = () => {
   d.closeBox(); ok(d.isOpen(), 'changed: it stays'); must(d.b(S.MODE), 2, 'and asks'); d.paintOk('the question');
   d.press([' ', '^']); d.settle(); ok(d.isOpen() && !d.b(S.MODE), 'Esc: still there'); w.check('text kept');
   d.pick(1, 9); ok(d.isOpen(), 'File > Close window asks too'); must(d.b(S.MODE), 2, 'asking');
-  d.clickIn(200, 45); ok(d.isOpen() && !d.b(S.MODE), 'Cancel'); w.check('still there');
+  d.run(40); d.clickIn(200, 45); ok(d.isOpen() && !d.b(S.MODE), 'Cancel'); w.check('still there');
   d.closeBox(); d.press(['\n']); must(d.b(S.MODE), 1, 'Save of an unnamed text: Save As'); d.paintOk('the list');
   d.esc(); d.settle(); ok(d.isOpen() && !d.b(S.MODE), 'cancelled: the window stays'); w.check('kept', { paint: false });
   d.closeBox(); d.press(['\n']); d.press(['\n']); d.settle(); ok(!d.isOpen(), 'saved, then closed');
@@ -583,6 +585,145 @@ sections.close_notepad = () => {
   // saved text closes at once
   d.load(['NOTEPAD'], { keepList: true }); d.settle();
   d.str('a'); d.ctrl('s'); d.press(['\n']); d.settle(); d.clickIn(100, d.g().h - 7); d.settle(); d.closeBox(); ok(!d.isOpen(), 'saved: closes at once');
+};
+
+// ---- faults found in review: each fails without its fix ------------------------------------------------------------
+const chars = (a) => Buffer.from(a ?? []).toString('latin1');
+const textNow = (d) => String.fromCharCode(...d.mem(S.TEXT, d.wd(S.LEN)));
+
+sections.fix_drag = () => {                        // editing with the button held
+  const w = writer(), { d } = w;
+  d.str('hello world'); d.settle();
+  const g = d.g(), at = (x) => d.warp(g.x + TX + x, 2 * (g.y + TY + 3));
+  at(150); d.buttonDown(); d.turn(); d.turn();
+  for (let i = 0; i < 4; i++) d.nkPress(NK.del);
+  at(20); d.turn(); d.turn();
+  must([d.wd(S.LEN), d.wd(S.CUR), d.b(S.SELON)], [7, 7, 0], 'the held pointer lets go of the old places');
+  d.buttonUp(); d.turn();
+  d.nkPress(NK.del); d.chr('a'); d.settle();
+  must(textNow(d), 'hello a', 'and it still edits'); d.paintOk('after the held drag');
+  // New with the button held
+  d.ctrl('s'); d.press(['\n']); d.settle();
+  at(150); d.buttonDown(); d.turn(); d.turn();
+  d.ctrl('n'); d.str('abc'); at(1); d.turn(); d.turn(); d.buttonUp(); d.turn();
+  must([d.wd(S.LEN), d.wd(S.CUR), d.b(S.SELON)], [3, 3, 0], 'a drag does not reach into a new text');
+};
+
+sections.fix_md = () => {                          // only NAME.WRI is written as Write's own
+  const md = '# Title\nsome notes\n';
+  const w = writer({ files: { 'README.MD': Buffer.from(md), 'X.DOC': wri('hi there', Array(9).fill(1)) } }), { d } = w;
+  load(w, 'readme.md'); d.chr('z'); d.ctrl('s'); d.settle();
+  must(chars(d.disk.get('README.MD')), 'z' + md, 'a .MD stays text');
+  d.ctrl('a'); d.ctrl('b'); d.ctrl('s'); d.settle();
+  must(d.b(S.MODE), 1, 'styled: a name is asked');
+  must(String.fromCharCode(...d.mem(S.FD_NAME, 10)), 'README.WRI', 'NAME.WRI offered');
+  d.press(['\n']); d.settle();
+  must(chars(d.disk.get('README.WRI')).slice(0, 4), 'WRI1', 'written'); must(chars(d.disk.get('README.MD')), 'z' + md, 'the .MD untouched');
+  load(w, 'x.doc'); must([textNow(d), msg(d)], ['hi there', 'Opened'], 'WRI1 known by its content');
+};
+
+const fullDisk = (program, name, old) => {
+  const disk = createMemoryDisk({ [program + '.LGP']: LGP[program], [name]: old }, { capacity: LGP[program].length + old.length + 5 });
+  OPT.disk = disk;
+  const d = open({ programs: [program] });
+  OPT.disk = null;
+  return d;
+};
+sections.fix_commit = () => {                      // a full card at the last buffer leaves the old file
+  const old = wri('old text', Array(9).fill(1));
+  let d = fullDisk('WRITE', 'O.WRI', old);
+  load({ d }, 'o.wri'); d.str('new new '); d.ctrl('s'); d.settle(); d.settle();
+  must(msg(d), 'Not saved: card full or locked', 'said');
+  must(Array.from(d.disk.get('O.WRI') ?? []), Array.from(old), 'O.WRI as it was (K_WCLOSE)');
+  must(!!d.b(S.DIRTY), true, 'still changed');
+  d = fullDisk('NOTEPAD', 'O.TXT', Buffer.from('old text'));
+  d.ctrl('o'); for (const c of 'o.txt') d.chr(c); d.press(['\n']); d.settle(); d.settle();
+  d.str('new new '); d.ctrl('s'); d.settle(); d.settle();
+  must(chars(d.disk.get('O.TXT')), 'old text', 'O.TXT as it was (K_SAVE)');
+};
+
+sections.fix_double = () => {                      // the second of a double click does not answer the question
+  for (const program of ['WRITE', 'NOTEPAD']) {
+    const d = open({ programs: [program] });
+    d.str('precious'); d.closeBox();
+    const g = d.g(), dont = () => d.click(g.x + 120, 2 * (g.y + 45));
+    dont(); d.turn(); dont(); d.run(10); dont();
+    ok(d.isOpen(), `${program}: clicked at once: still asking`);
+    d.run(40); d.settle();
+    if (d.isOpen()) { dont(); d.settle(); }
+    ok(!d.isOpen(), `${program}: a moment later: Don't save`);
+  }
+};
+
+sections.fix_bytes = () => {                       // a .TXT keeps its bytes; the commonest line end
+  const src = 'a\tb caf\xc3\xa9 \xa35 \x01\x7f\nnext\nmore\r\nlast';
+  const w = writer({ files: { 'T.TXT': Buffer.from(src, 'latin1') } }), { d, m } = w;
+  load(w, 't.txt'); m.set(src.replace(/\r\n|\n/g, '\r'));
+  w.check('bytes that are no characters, drawn as spaces');
+  w.type('z'); d.ctrl('s'); d.settle();
+  must(chars(d.disk.get('T.TXT')), 'z' + src.replace('\r\n', '\n'), 'T.TXT byte for byte, LF the commonest');
+};
+
+sections.fix_print = () => {                       // printing never replaces unasked, never the text itself
+  const w = writer({ files: { 'DOC.PS': Buffer.from('mine') } }), { d } = w;
+  d.str('my letter'); d.ctrl('s'); for (const c of 'my.ps') d.chr(c); d.press(['\n']); d.settle();
+  d.ctrl('p'); d.settle();
+  must([msg(d), chars(d.disk.get('MY.PS'))], ['Not printed: this file is the .PS', 'my letter'], 'MY.PS is the text');
+  d.ctrl('n'); d.str('other'); d.ctrl('s'); d.press(['\n']); d.settle();
+  d.ctrl('p'); d.settle(); must([d.b(S.MODE), chars(d.disk.get('DOC.PS'))], [3, 'mine'], 'asked first'); d.paintOk('the question');
+  d.esc(); d.settle(); must([d.b(S.MODE), chars(d.disk.get('DOC.PS'))], [0, 'mine'], 'Esc: kept');
+  d.ctrl('p'); d.settle(); d.run(40); d.clickIn(200, 45); d.settle(); must([d.b(S.MODE), chars(d.disk.get('DOC.PS'))], [0, 'mine'], 'Cancel: kept');
+  d.ctrl('p'); d.settle(); d.run(40); d.clickIn(30, 45); d.settle(); must(chars(d.disk.get('DOC.PS')).slice(0, 4), '%!PS', 'Replace');
+  d.ctrl('p'); d.settle(); d.press(['\n']); d.settle(); must([d.b(S.MODE), msg(d)], [0, 'Printed to DOC.PS'], 'Enter replaces');
+};
+
+sections.fix_crlf = () => {                        // a CR LF text grown past what opens is saved with LF
+  const src = 'abcdefghijklmnopqr\r\n'.repeat(200).slice(0, 4000);
+  const w = writer({ files: { 'C.TXT': Buffer.from(src) } }), { d } = w;
+  load(w, 'c.txt'); const len = d.wd(S.LEN);
+  for (let i = 0; i < 120; i++) d.chr('z');
+  d.ctrl('s'); d.settle(); d.settle();
+  must(msg(d), 'Saved with LF: CR LF too big', 'said');
+  must(d.disk.get('C.TXT').length, len + 120, 'LF');
+  d.ctrl('n'); load(w, 'c.txt'); must([msg(d), d.wd(S.LEN)], ['Opened', len + 120], 'and it opens again');
+};
+
+sections.fix_open = () => {                        // a failed Open leaves the text
+  const s = textOf(3000), attrs = Array.from({ length: 3001 }, (_, i) => (i % 97 < 40 ? 1 | B : 1));
+  const liar = wri('abc', [1, 1, 1, 1]); liar[6] = 9;
+  const w = writer({ files: { 'L.WRI': wri(s, attrs), 'BAD.WRI': Buffer.from('nonsense here'), 'LIAR.WRI': liar, 'BIG.TXT': Buffer.from('q'.repeat(4050)), 'HUGE.TXT': Buffer.from('q'.repeat(9000)), 'S.TXT': Buffer.from('short') } }), { d, m } = w;
+  load(w, 'l.wri'); m.set(s, attrs);
+  for (const [name, said] of [['bad.wri', 'Not a Write file'], ['liar.wri', 'Not a Write file'], ['big.txt', 'Too big to open'], ['huge.txt', 'Too big to open']]) {
+    load(w, name); m.undo = null; must(msg(d), said, name); w.check(`${name}: the text stays`);
+  }
+  const read = d.disk.read;
+  d.disk.read = () => ({ error: 6 });
+  load(w, 's.txt'); must(msg(d), 'Cannot read the card', 'a card that stops'); w.check('the text stays then too');
+  d.disk.read = read;
+  load(w, 's.txt'); must(textNow(d), 'short', 'and then it opens');
+};
+
+sections.fix_small = () => {                       // the question in the smallest window
+  for (const program of ['WRITE', 'NOTEPAD']) {
+    const d = open({ programs: [program] });
+    d.str('precious');
+    let g = d.g(); d.drag(g.x + g.w - 5, 2 * (g.y + g.h) - 4, 40, 40); d.settle();
+    d.closeBox(); d.settle(); g = d.g();
+    ok(g.w >= 264 && g.h >= 56 && g.x + g.w <= 512 && g.y + g.h <= 192, `${program}: room for the question: ${g.w} x ${g.h}`);
+    d.paintOk(`${program}: asked`);
+    d.run(40); d.clickIn(200, 45); d.settle(); ok(d.isOpen(), `${program}: Cancel is there to click`);
+    d.closeBox(); d.settle(); d.run(40); d.clickIn(120, 45); d.settle(); ok(!d.isOpen(), `${program}: and Don't save`);
+  }
+};
+
+sections.fix_undo = () => {                        // an Undo given up is said; a long one works
+  const w = writer({ files: { 'S.TXT': Buffer.from(textOf(1500)), 'M.TXT': Buffer.from(textOf(1000)) } }), { d } = w;
+  load(w, 'm.txt'); d.ctrl('a'); d.chr('x'); d.ctrl('z'); d.settle();
+  must(textNow(d), textOf(1000), '1000 characters come back');
+  const fresh = () => { d.ctrl('n'); d.press(['d']); d.settle(); load(w, 's.txt'); };
+  fresh(); d.ctrl('a'); d.chr('x'); d.settle(); must(msg(d), 'Too long to Undo', 'typed over');
+  fresh(); d.ctrl('a'); d.nkPress(NK.del); must(msg(d), 'Too long to Undo', 'deleted');
+  fresh(); d.ctrl('a'); d.ctrl('c'); d.ctrl('v'); must(msg(d), 'Too long to Undo', 'pasted over');
 };
 
 runSections();

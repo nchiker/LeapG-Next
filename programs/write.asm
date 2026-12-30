@@ -3,10 +3,12 @@
 ; - Menus File, Edit, Style, Size, ticks showing where the caret (or the selection) stands; a toolbar with the same.
 ; - With right Ctrl: N new, O open, S save, P print, Z undo, X cut, C copy, V paste, A select all, B bold, I italic,
 ;   U underline, L left, E centred, R right, G bigger, K smaller. Selecting, arrows and pages as in Notepad.
+; - Any byte of a .TXT is kept; what is no character shows as a space.
 ; - A character is a byte of TEXT and a byte of ATTR: the font byte of G_FTEXT (size 0-3, F_BOLD, F_ULINE, F_ITALIC),
 ;   and, on a return (and the end's place, ATTR+LEN), the paragraph's alignment in bits 5-6.
 ; - Files NAME.WRI: "WRI1", page (0 Letter, 1 A4), 0, dw length, the text (returns 13), its length + 1 attributes.
-;   A .TXT opens as plain text and is saved as one while it has no styles.
+;   A file that begins "WRI1" opens as one, whatever its name; any other opens as plain text. Only NAME.WRI is saved
+;   in Write's form; any other name is saved as text (with styles, Save offers NAME.WRI).
 ; - Print writes NAME.PS: PostScript in Helvetica that lays the paragraphs out itself on Letter or A4.
         DEVICE NOSLOT64K
         INCLUDE "api.inc"
@@ -26,14 +28,14 @@ SIGLEN  equ 14
 DEFATT  equ 1                   ; size 1, nothing else
 STYMASK equ $1F
 ALMASK  equ $60
+ASKWAIT equ 30                  ; turns a question waits before a click counts
 CR      equ 13
 LF      equ 10
 NCMD    equ 24
 
-FD_RAM  equ $D000               ; filedlg.inc: 2K
 LINES   equ FD_RAM              ; MAXL words over the file list's entries (laid out again when the list has gone)
         ; a line: bits 0-11 where it starts, 12-13 its size, 14-15 its alignment
-V       equ $D800
+V       equ $D000
 LEN     equ V+0
 CUR     equ V+2
 ANCH    equ V+4
@@ -120,16 +122,19 @@ TMP     equ V+222
 PY0     equ V+250               ; the window's units being painted
 PY1     equ V+251
 WWAIT   equ V+252               ; turns until the words are counted
+ASKT    equ V+253               ; turns a question has been up with the button free
+LOSTU   equ V+254               ; an Undo had to be given up: say so
+SEOL    equ V+255               ; the line ends of the file being written
 STMSG   equ V+226               ; 30
-PBLOCK  equ $DA50               ; K_PRINT's: name, text, attributes, length, paper
-        ASSERT STMSG+24 <= $D900
-SIGS    equ $D900               ; MAXR x SIGLEN
-STBUF   equ $DA60               ; 96
-CRLE    equ $DAC0               ; CRMAX x (count, attribute)
+PBLOCK  equ $D250               ; K_PRINT's: name, text, attributes, length, paper
+        ASSERT STMSG+24 <= $D100
+SIGS    equ $D100               ; MAXR x SIGLEN
+STBUF   equ $D260               ; 96
+CRLE    equ $D2C0               ; CRMAX x (count, attribute)
 CRMAX   equ 96
-PSB     equ $DB80               ; 128
+PSB     equ $D380               ; 128
 PSBN    equ 128
-FONTW   equ $DC00               ; 4 x 256: by size, a letter's advance at c (bold at c + 128)
+FONTW   equ $D400               ; 4 x 256: by size, a letter's advance at c (bold at c + 128)
         ASSERT SIGS+MAXR*SIGLEN <= PBLOCK && PBLOCK+9 <= STBUF && CRLE+CRMAX*2 <= PSB && PSB+PSBN <= FONTW
 
         org $8000
@@ -220,9 +225,13 @@ charw:  push hl
         and 3
         add a,FONTW/256
         ld h,a
-        ld a,(de)
-        and $7F
-        bit 2,c
+        ld a,(de)               ; what is no character is as wide as a space
+        cp 127
+        jr nc,.sp
+        cp 32
+        jr nc,.ch
+.sp:    ld a," "
+.ch:    bit 2,c
         jr z,.r
         or $80
 .r:     ld l,a
@@ -713,7 +722,15 @@ posat:  push bc
 
 ; ---- the selection and the style shown ------------------------------------------------------------------------------
 ; SELA, SELB = it, sorted; Z = there is none
-range:  ld a,(SELON)
+range:  ld hl,(ANCH)            ; the caret and the other end are kept inside the text
+        ld de,(LEN)
+        call umin
+        ld (ANCH),hl
+        ld hl,(CUR)
+        ld de,(LEN)
+        call umin
+        ld (CUR),hl
+        ld a,(SELON)
         or a
         jr z,.none
         ld hl,(ANCH)
@@ -1292,7 +1309,15 @@ hascr:  ld a,b
         ret                     ; (carry clear)
 
 ; E_POS, E_DEL, E_SRC, E_SRCA, E_INS, E_KIND: the edit, with everything that follows. Carry = no room.
-edit:   ld hl,(LEN)
+edit:   ld hl,(E_POS)
+        ld de,(E_DEL)
+        add hl,de
+        ex de,hl
+        ld hl,(LEN)
+        or a
+        sbc hl,de
+        ret c                   ; (more than there is)
+        ld hl,(LEN)
         ld de,(E_DEL)
         or a
         sbc hl,de
@@ -1306,10 +1331,17 @@ edit:   ld hl,(LEN)
         ld (MSG),hl
         scf
         ret
-.room:  call record
+.room:  xor a
+        ld (LOSTU),a
+        call record
         call relfrom
         call replace
         call relay
+        ld a,(LOSTU)
+        or a
+        ret z
+        ld hl,m_noundo
+        ld (MSG),hl
         or a
         ret
 
@@ -1407,6 +1439,8 @@ relay:  ld hl,(E_FROM)
         ld (MSG),hl
         inc a
         ld (WDIRTY),a
+        xor a
+        ld (DRAGON),a           ; the positions a drag held are no longer the text's
         call setdirty
         jp visible
 
@@ -1477,6 +1511,8 @@ record: ld a,(E_KIND)
         jr c,.fits
         xor a                   ; too much to keep
         ld (UKIND),a
+        inc a
+        ld (LOSTU),a
         ret
 .fits:  ld a,(E_KIND)
         ld (UKIND),a
@@ -1921,7 +1957,7 @@ paste:  ld hl,ONE               ; anything there?
         call hashof             ; (before anything is changed)
         pop bc
         pop hl
-        call endings            ; BC = its length with CR only
+        call K_ENDINGS            ; BC = its length with CR only
 .none:  ld (E_INS),bc
         ld hl,(TMP+2)
         or a
@@ -1971,6 +2007,14 @@ paste:  ld hl,ONE               ; anything there?
         call relay
         call cursty
         pop hl
+        ld (MSG),hl
+        ld a,(UKIND)
+        or a
+        ret nz
+        ld a,h
+        or l
+        ret nz
+        ld hl,m_noundo
         ld (MSG),hl
         ret
 
@@ -2051,73 +2095,6 @@ pstyles:ld a,(CSTY)
         dec de
         jr .p
 
-; HL = text, BC = length: CR LF and LF to CR, other controls to spaces, in place. BC = the new length; A = the line ends
-; found: 0 LF (or none), 1 CR, 2 CR LF
-endings:xor a
-        ld (ONE),a              ; bit 0 a CR alone, 1 CR LF
-        ld a,b
-        or c
-        ret z
-        push hl
-        ld d,h
-        ld e,l
-.l:     ld a,(hl)
-        cp LF
-        jr z,.lf
-        cp CR
-        jr z,.cr
-        cp 32
-        jr c,.sp
-        cp 127
-        jr c,.put
-        ld a,"?"
-        jr .put
-.sp:    ld a," "
-        jr .put
-.lf:    ld a,CR
-        jr .put
-.cr:    ld a,b
-        or a
-        jr nz,.more
-        ld a,c
-        dec a
-        jr z,.lone
-.more:  inc hl
-        ld a,(hl)
-        cp LF
-        jr z,.pair
-        dec hl
-.lone:  ld a,(ONE)
-        or 1
-        ld (ONE),a
-        ld a,CR
-        jr .put
-.pair:  dec bc
-        ld a,(ONE)
-        or 2
-        ld (ONE),a
-        ld a,CR
-.put:   ld (de),a
-        inc de
-        inc hl
-        dec bc
-        ld a,b
-        or c
-        jr nz,.l
-        ex de,hl
-        pop de
-        or a
-        sbc hl,de
-        ld b,h
-        ld c,l
-        ld a,(ONE)
-        bit 1,a
-        ld a,2
-        ret nz
-        ld a,(ONE)
-        and 1
-        ret
-
 ; ---- words ----------------------------------------------------------------------------------------------------------
 count:  ld hl,TEXT
         ld bc,(LEN)
@@ -2184,6 +2161,7 @@ fresh:  ld hl,0
         ld (WORDS),hl
         xor a
         ld (SELON),a
+        ld (DRAGON),a
         ld (DIRTY),a
         ld (UKIND),a
         ld (GOALON),a
@@ -2219,7 +2197,8 @@ isext:  ld a,(hl)
 .no:    or 1
         ret
 
-; FD_NAME read; a failure says why
+; FD_NAME read; a failure says why and leaves the text, but for a card that stops while a Write file is being read.
+; What the file is, its first bytes say: "WRI1", whatever its name.
 load:   ld hl,FD_NAME
         call fd_find
         dec a
@@ -2235,61 +2214,36 @@ load:   ld hl,FD_NAME
         jp nz,.no
         ld hl,(FD_SIZE)
         ld (SIZEB),hl
-        ld hl,FD_NAME
-        ld de,s_wri
-        call isext
-        jp z,.wri
-        ld hl,ROOM
-        ld de,(SIZEB)
-        or a
-        sbc hl,de
-        ld hl,m_big
-        jp c,.no
-        ld hl,FD_NAME
-        ld de,TEXT
-        ld bc,ROOM
-        call K_LOAD
-        jp c,.bad
-        ld hl,TEXT
-        call endings
-        ld (EOL),a
-        ld hl,MAX
-        or a
-        sbc hl,bc
-        jp c,.toobig
-        ld (LEN),bc
-        ld hl,ATTR              ; all in the usual style
-        ld de,ATTR+1
-        ld (hl),DEFATT
-        ld bc,MAX
+        ld hl,FD_NAME           ; the name, put by: the text is stashed over the list's
+        ld de,PSNAME
+        ld bc,13
         ldir
-        jp .ok
-.wri:   ld hl,8+2*MAX+1
-        ld de,(SIZEB)
-        or a
-        sbc hl,de
-        ld hl,m_big
-        jp c,.no
-        ld hl,FD_NAME
-        ld de,HDR
-        ld bc,8+2*MAX+1
-        call K_LOAD
-        jp c,.bad
-        ld (SIZEB),bc
-        ld hl,HDR               ; the magic
+        ld hl,HEAD
+        ld de,HEAD+1
+        ld bc,7
+        ld (hl),0
+        ldir
+        ld hl,PSNAME
+        ld de,HEAD
+        ld bc,8
+        call K_LOAD             ; (a longer file gives its first 8 bytes and fails)
+        sbc a,a
+        ld (TMP),a
+        ld hl,HEAD
         ld de,s_magic
         ld b,4
 .m:     ld a,(de)
         cp (hl)
-        jp nz,.notwri
+        jr nz,.plain
         inc hl
         inc de
         djnz .m
-        ld bc,(HDR+6)
+        ld bc,(HEAD+6)
         ld hl,MAX
         or a
         sbc hl,bc
-        jp c,.notwri
+        ld hl,m_notwri
+        jp c,.no
         ld h,b
         ld l,c
         add hl,hl
@@ -2298,7 +2252,14 @@ load:   ld hl,FD_NAME
         ld de,(SIZEB)
         or a
         sbc hl,de
-        jp nz,.notwri
+        ld hl,m_notwri
+        jp nz,.no
+        ld hl,PSNAME
+        ld de,HDR
+        ld bc,(SIZEB)
+        call K_LOAD             ; over the text and the attributes: no room to keep them
+        jp c,.lost
+        ld bc,(HDR+6)
         ld (LEN),bc
         ld a,(HDR+4)
         and 1
@@ -2309,22 +2270,6 @@ load:   ld hl,FD_NAME
         inc bc
         call move_
         ld bc,(LEN)
-        ld hl,TEXT
-.t:     ld a,b
-        or c
-        jr z,.at
-        ld a,(hl)
-        cp CR
-        jr z,.tn
-        cp 32
-        jr c,.tb
-        cp 127
-        jr c,.tn
-.tb:    ld (hl)," "
-.tn:    inc hl
-        dec bc
-        jr .t
-.at:    ld bc,(LEN)
         inc bc
         ld hl,ATTR
 .a:     ld a,(hl)
@@ -2341,20 +2286,104 @@ load:   ld hl,FD_NAME
         ld a,b
         or c
         jr nz,.a
-.ok:    ld hl,FD_NAME
+        xor a
+        ld (EOL),a
+        jr .ok
+.plain: ld hl,PSNAME
+        ld de,s_wri
+        call isext
+        jr nz,.txt
+        ld a,(HEAD)             ; a .WRI that is not one, or could not be read at all
+        or a
+        jr nz,.nw
+        ld a,(TMP)
+        or a
+        ld hl,m_read
+        jp nz,.no
+.nw:    ld hl,m_notwri
+        jp .no
+.txt:   ld hl,ROOM
+        ld de,(SIZEB)
+        or a
+        sbc hl,de
+        ld hl,m_big
+        jp c,.no
+        call stash
+        ld hl,PSNAME
+        ld de,TEXT
+        ld bc,ROOM
+        call K_LOAD
+        ld hl,m_read
+        jr c,.back
+        ld hl,TEXT
+        call K_ENDINGS
+        ld e,a
+        ld hl,MAX
+        or a
+        sbc hl,bc
+        ld hl,m_big
+        jr c,.back
+        ld a,e
+        ld (EOL),a
+        ld (LEN),bc
+        ld hl,ATTR              ; all in the usual style
+        ld de,ATTR+1
+        ld (hl),DEFATT
+        ld bc,MAX
+        ldir
+.ok:    ld ix,(WINP)
+        ld (UI_WIN),ix
+        xor a
+        ld (FD_ON),a
+        ld hl,PSNAME
         call setname
         call fresh
         ld hl,m_opened
         jr .no
-.toobig:ld hl,m_big             ; (the buffer was used: an empty text)
-        jr .lost
-.notwri:ld hl,m_notwri
-        jr .lost
-.bad:   ld hl,m_read
-.lost:  push hl
-        call newdoc
+.back:  push hl                 ; the text as it was
+        call unstash
+        ld ix,(WINP)
+        ld (UI_WIN),ix
+        xor a
+        ld (FD_ON),a
         pop hl
+        jr .no
+.lost:  call newdoc
+        ld hl,m_lost_read
 .no:    ld (MSG),hl
+        ret
+
+; While a text file is read over TEXT, the old text waits in the list's 2K and in Undo's room (its Undo goes).
+stash:  xor a
+        ld (UKIND),a
+        call stashed            ; BC = the first part, DE = the rest
+        push de
+        ld hl,TEXT
+        ld de,FD_RAM
+        call move_
+        pop bc
+        ld hl,TEXT+2048
+        ld de,UNDOT
+        jp move_
+unstash:call stashed
+        push de
+        ld hl,FD_RAM
+        ld de,TEXT
+        call move_
+        pop bc
+        ld hl,UNDOT
+        ld de,TEXT+2048
+        jp move_
+stashed:ld hl,(LEN)
+        ld de,2048
+        or a
+        sbc hl,de
+        jr c,.one
+        ex de,hl                ; DE = the rest
+        ld bc,2048
+        ret
+.one:   ld bc,(LEN)
+        ld de,0
         ret
 
 ; Z = no character has anything but the usual style
@@ -2438,10 +2467,12 @@ save:   ld hl,NAME
         cp 1
         ld hl,m_nocard
         jp z,.say
+        ld a,(EOL)
+        ld (SEOL),a
         ld hl,NAME
-        ld de,s_txt
+        ld de,s_wri
         call isext
-        jr z,.txt
+        jp nz,.txt
         ld hl,s_magic
         ld de,HEAD
         ld bc,4
@@ -2458,20 +2489,43 @@ save:   ld hl,NAME
         ld de,HEAD
         ld bc,8
         call K_WRITE
-        jr c,.fail
+        jp c,.fail
         ld de,TEXT
         ld bc,(LEN)
         call K_WRITE
-        jr c,.fail
+        jp c,.fail
         ld de,ATTR
         ld bc,(LEN)
         inc bc
         call K_WRITE
-        jr c,.fail
+        jp c,.fail
         call K_WCLOSE
-        jr c,.fail
+        jp c,.fail
         jr .saved
-.txt:   ld hl,NAME
+.txt:   ld a,(EOL)              ; CR LF that would not open again: LF
+        cp 2
+        jr nz,.open
+        ld hl,TEXT
+        ld bc,(LEN)
+        ld de,(LEN)
+.n:     ld a,b
+        or c
+        jr z,.counted
+        ld a,(hl)
+        cp CR
+        jr nz,.n1
+        inc de
+.n1:    inc hl
+        dec bc
+        jr .n
+.counted:
+        ld hl,ROOM
+        or a
+        sbc hl,de
+        jr nc,.open
+        xor a
+        ld (SEOL),a
+.open:  ld hl,NAME
         call oopen
         jr c,.fail
         ld hl,TEXT
@@ -2482,11 +2536,11 @@ save:   ld hl,NAME
         ld a,(hl)
         cp CR
         jr nz,.put
-        ld a,(EOL)
+        ld a,(SEOL)
         cp 1
         ld a,CR
         jr z,.put
-        ld a,(EOL)
+        ld a,(SEOL)
         cp 2
         ld a,LF
         jr nz,.put
@@ -2507,8 +2561,13 @@ save:   ld hl,NAME
 .saved: xor a
         ld (DIRTY),a
         call retitle
+        ld hl,EOL
+        ld a,(SEOL)
+        cp (hl)
         ld hl,m_saved
-        ld (MSG),hl
+        jr z,.said
+        ld hl,m_lfsave
+.said:  ld (MSG),hl
         xor a
         ret
 .fail:  ld hl,m_nosave
@@ -2538,7 +2597,25 @@ psname: ld hl,NAME
         jp ui_cat
 
 print:  call psname
-        ld hl,(LEN)
+        ld hl,PSNAME            ; never over the text's own file
+        ld de,NAME
+.same:  ld a,(de)
+        cp (hl)
+        jr nz,.other
+        inc hl
+        inc de
+        or a
+        jr nz,.same
+        ld hl,m_psself
+        ld (MSG),hl
+        ret
+.other: ld hl,PSNAME
+        call fd_find
+        or a
+        jr nz,.go
+        ld a,3                  ; there already: ask
+        jp askin
+.go:    ld hl,(LEN)
         ld (PBLOCK+6),hl
         ld a,(PAGE)
         ld (PBLOCK+8),a
@@ -2577,12 +2654,20 @@ do_open:ld a,(DIRTY)
         ld a,2
 ask:    ld (PEND),a
         ld a,2
-        ld (MODE),a
+; A = the question's MODE: shown, in a window it fits
+askin:  ld (MODE),a
+        xor a
+        ld (ASKT),a
+        ld (DRAGON),a
+        ld hl,264
+        ld c,80
+        call K_ROOM
         jp repaint
 openlist:
         ld a,1
         ld (MODE),a
         xor a
+        ld (DRAGON),a
         ld (PEND),a
         ld (UKIND),a
         ld ix,(WINP)
@@ -2592,10 +2677,10 @@ openlist:
 do_save:ld a,(NAME)
         or a
         jr z,do_saveas
-        ld hl,NAME              ; a .TXT that has styles now would lose them: ask for a name
-        ld de,s_txt
+        ld hl,NAME              ; styles in a file that is not .WRI would be lost: ask for a name
+        ld de,s_wri
         call isext
-        jr nz,.go
+        jr z,.go
         call plaindoc
         jr nz,do_saveas
 .go:    call save
@@ -2616,15 +2701,20 @@ do_saveas:
         call plaindoc
         jr z,.asis
         ld hl,STBUF
-        ld de,s_txt
+        ld de,s_wri
         call isext
-        jr nz,.asis
+        jr z,.asis
         ld hl,STBUF             ; styled: NAME.WRI
 .dot:   ld a,(hl)
+        or a
+        jr z,.add
         inc hl
         cp "."
         jr nz,.dot
-        ex de,hl
+        jr .ext
+.add:   ld (hl),"."
+        inc hl
+.ext:   ex de,hl
         ld hl,s_wri
         ld bc,4
         ldir
@@ -2649,9 +2739,9 @@ answer: cp 1
         or a
         jr z,.as
         ld hl,NAME
-        ld de,s_txt
+        ld de,s_wri
         call isext
-        jr nz,.sv
+        jr z,.sv
         call plaindoc
         jr nz,.as
 .sv:    call save
@@ -2978,6 +3068,8 @@ key:    ld (WINP),ix
         jp z,dlgkey
         cp 2
         jp z,askkey
+        cp 3
+        jp z,repkey
         ld a,c
         cp 2
         jp z,click
@@ -3794,7 +3886,13 @@ askkey: ld a,c
         ret nz
 .a:     call answer
         jp flags
-.click: call K_MOUSE
+.click: ld a,(ASKT)
+        cp ASKWAIT
+        jr nc,.old
+        xor a                   ; too soon: the wait starts again
+        ld (ASKT),a
+        ret
+.old:   call K_MOUSE
         ld a,b
         sub 40
         ret c
@@ -3823,6 +3921,54 @@ askkey: ld a,c
         ld a,2
         jr .a
 
+; "Replace NAME.PS?"
+repkey: ld a,c
+        cp 2
+        jr z,.click
+        cp CR
+        jr z,.yes
+        cp "y"
+        jr z,.yes
+        cp 160
+        jr z,.no
+        cp "c"
+        jr z,.no
+        cp "n"
+        ret nz
+.no:    xor a
+        ld (MODE),a
+        jr .done
+.yes:   xor a
+        ld (MODE),a
+        call print.go
+.done:  call repaint
+        jp flags
+.click: ld a,(ASKT)
+        cp ASKWAIT
+        jr nc,.old
+        xor a                   ; too soon: the wait starts again
+        ld (ASKT),a
+        ret
+.old:   call K_MOUSE
+        ld a,b
+        sub 40
+        ret c
+        cp 12
+        ret nc
+        ld a,h
+        or a
+        ret nz
+        ld a,l
+        cp 8
+        ret c
+        cp 72
+        jr c,.yes
+        cp 184
+        ret c
+        cp 248
+        jr c,.no
+        ret
+
 ; ---- every turn -----------------------------------------------------------------------------------------------------
 tick:   ld (WINP),ix
         ld (UI_WIN),ix
@@ -3848,7 +3994,21 @@ tick:   ld (WINP),ix
         inc a
         jr z,.ct
         ld (CLICKT),a
-.ct:    ld a,(MODE)
+.ct:
+        ld a,(MODE)             ; a question takes no click until the button has been up a while: the second of a
+        cp 2                    ; double click must not answer it
+        jr c,.na
+        call K_POINTER
+        rra
+        ld a,0
+        jr c,.as
+        ld a,(ASKT)
+        cp ASKWAIT
+        jr nc,.na
+        inc a
+.as:    ld (ASKT),a
+.na:
+        ld a,(MODE)
         or a
         jp nz,flags
         ld a,(DRAGON)
@@ -3880,6 +4040,8 @@ draw:   ld (WINP),ix
         jp z,fd_draw
         cp 2
         jp z,askdraw
+        cp 3
+        jp z,repdraw
         call findcl
         call rows
         call K_PAINTING         ; B to C of the screen: from the window's top
@@ -4309,14 +4471,49 @@ askdraw:xor a
         ld de,s_bcancel
         jp ui_text
 
+repdraw:xor a
+        call G_SETPAIR
+        ld de,STBUF
+        ld hl,s_replace
+        call ui_cat
+        ld hl,PSNAME
+        call ui_cat
+        ld hl,s_q
+        call ui_cat
+        ld hl,8
+        ld c,22
+        ld de,STBUF
+        call ui_text
+        ld hl,8
+        ld de,64
+        ld c,40
+        ld b,12
+        ld a,5
+        call ui_frame
+        ld hl,184
+        ld de,64
+        ld c,40
+        ld b,12
+        ld a,5
+        call ui_frame
+        ld hl,16
+        ld c,42
+        ld de,s_breplace
+        call ui_text
+        ld hl,194
+        ld c,42
+        ld de,s_bcancel
+        jp ui_text
+
 s_untitled: db "Untitled",0
 s_untitled8:db "UNTITLED",0
 s_star:     db " *",0
 s_wri:      db "WRI",0
-s_txt:      db "TXT",0
 s_ps:       db ".PS",0
 s_magic:    db "WRI1",0
 s_newname:  db "DOC.WRI",0
+s_replace:  db "Replace ",0
+s_breplace: db "Replace",0
 s_ln:       db "Ln ",0
 s_col:      db ", Col ",0
 s_gap:      db "    ",0
@@ -4338,21 +4535,25 @@ m_opened:   db "Opened",0
 m_copied:   db "Copied",0
 m_full:     db "The text is full (4000)",0
 m_lines:    db "Too many lines",0
-m_noundo:   db "Too big to undo",0
+m_noundo:   db "Too long to Undo",0
 m_nocard:   db "No card",0
+m_lost_read:db "Read failed: text lost",0
 m_notfound: db "Not found",0
 m_big:      db "Too big to open",0
 m_notwri:   db "Not a Write file",0
 m_read:     db "Cannot read the card",0
 m_nosave:   db "Not saved: card full or locked",0
+m_lfsave:   db "Saved with LF: CR LF too big",0
+m_psself:   db "Not printed: this file is the .PS",0
 m_noprint:  db "Not printed: card full or locked",0
 m_lost:     db "Saved as text: styles not kept",0
 
 codeend:
-UMAX    equ 320                 ; the most an Undo can put back (characters, or styles)
+UMAX    equ 1024                ; the most an Undo can put back (characters, or styles)
 UNDOT   equ codeend             ; their text, after the code
-UNDOA   equ FD_RAM+MAXL*2       ; and styles: the rest of the file list's room (opening the list forgets them)
-        ASSERT UNDOT+UMAX <= HDR && UNDOA+UMAX <= FD_RAM+1536
+UNDOA   equ UNDOT+UMAX          ; and styles
+        ASSERT UNDOA+UMAX <= HDR
+        ASSERT 2048+2*UMAX >= MAX       ; (stash)
         DISPLAY "write: code to ",/H,codeend
 
         ds $C000-$,0

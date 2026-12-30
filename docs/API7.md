@@ -61,10 +61,15 @@ Right Ctrl + N O S P Z X C V A B I U L E R G K. Selection, arrows, pages and scr
 name, ` *` when changed; New, Open and closing ask. The clipboard gets plain text; styles are kept within one Write.
 **Files:** `NAME.WRI` = `WRI1`, paper (0 Letter, 1 A4), 0, length (word), the text (returns are 13), length + 1 attribute
 bytes (the `G_FTEXT` font: size, bold, underline, italic; on a return and on the last byte, alignment in bits 5-6).
-`.TXT` opens too, and is saved as text while it has no styles.
+A file that begins `WRI1` opens as one whatever its name; any other opens as text, every byte kept (what is no character
+shows as a space), lines ending as the commonest kind. Only `NAME.WRI` is written in Write's form: any other name is saved
+as text, and with styles Save offers `NAME.WRI`. CR LF text too big to open again is saved with LF, and says so.
+A failed Open leaves the text, unless the card stops while a Write file is being read ("Read failed: text lost").
 **Print:** the machine has no printer port. Print writes `NAME.PS` to the card (`K_PRINT`): PostScript, Helvetica, 9, 12,
 18 and 24 point, 72 point margins, on Letter or A4, as many pages as needed. A computer or PostScript printer prints it.
+Print never writes over the text's own file, and asks before replacing a `.PS`.
 The printer wraps the lines with its own font, so line breaks differ from the window's.
 
-**Limits:** 4,000 characters; 512 lines; one level of Undo, for at most 512 characters, lost when the Open / Save As list
-is opened; a paste keeps styles for up to 96 changes of style; with no mouse there are no arrow keys (as in Notepad).
+**Limits:** 4,000 characters; 512 lines; one level of Undo, for at most 1,024 characters or styles (a bigger edit says
+"Too long to Undo"), lost when the Open / Save As list is opened; a paste keeps styles for up to 96 changes of style; with
+no mouse there are no arrow keys (as in Notepad).

@@ -97,11 +97,12 @@ BLINE   equ $C0E2
 WIDTH   equ $C100               ; by character: its advance (a page)
 LINES   equ $C200               ; MAXL words: where each line starts
 STASH   equ LINES               ; while a file is read, the text it may replace: over LINES to STBUF, all made again
-FD_RAM  equ $CA00               ; filedlg.inc: 2K
-UNDO    equ $D200               ; UMAX
-SIGS    equ $DE00               ; 24 ROWs
-STBUF   equ $DF00               ; 96
-        ASSERT UNDO+UMAX <= SIGS && SIGS+24*ROW <= $E000
+UNDO    equ $CA00               ; UMAX
+SIGS    equ $D600               ; 24 ROWs
+STBUF   equ $D700               ; 96
+ASKWAIT equ 30                  ; turns a question waits before a click counts
+ASKT    equ $C0E4               ; turns it has been up with the button free
+        ASSERT UNDO+UMAX <= SIGS && SIGS+24*ROW <= STBUF && STBUF+96 <= FD_RAM
         ASSERT STASH+MAX <= $E000
 
         org $8000
@@ -1175,7 +1176,7 @@ paste:  ld hl,CLIPT             ; anything there?
         push hl
         call K_CLIPGET
         pop hl
-        call endings            ; BC = its length with CR only
+        call K_ENDINGS            ; BC = its length with CR only
         ld (E_INS),bc
         pop hl                  ; the gap
         or a
@@ -1222,87 +1223,6 @@ paste:  ld hl,CLIPT             ; anything there?
         jr nz,.msg
         ld hl,m_noundo
 .msg:   ld (MSG),hl
-        ret
-
-; HL = text, BC = length: CR LF and LF to CR, in place. BC = the new length; A = the commonest kind (EOL); of
-; kinds as common as each other, LF before CR LF before CR.
-endings:ld a,b
-        or c
-        ret z
-        push hl
-        exx
-        ld hl,0                 ; HL' = LF, DE' = CR, BC' = CR LF
-        ld d,h
-        ld e,l
-        ld b,h
-        ld c,l
-        exx
-        ld d,h
-        ld e,l
-.l:     ld a,(hl)
-        cp LF
-        jr nz,.n
-        exx
-        inc hl
-        exx
-        ld a,CR
-        jr .put
-.n:     cp CR
-        jr nz,.put
-        ld a,c
-        dec a
-        or b
-        jr z,.lone              ; the last one
-        inc hl
-        ld a,(hl)
-        dec hl
-        cp LF
-        jr nz,.lone
-        inc hl                  ; CR LF: one CR
-        dec bc
-        exx
-        inc bc
-        exx
-        ld a,CR
-        jr .put
-.lone:  exx
-        inc de
-        exx
-        ld a,CR
-.put:   ld (de),a
-        inc de
-        inc hl
-        dec bc
-        ld a,b
-        or c
-        jr nz,.l
-        ex de,hl
-        pop de
-        or a
-        sbc hl,de
-        push hl                 ; the new length
-        exx
-        push bc
-        push de
-        push hl
-        exx
-        pop de                  ; DE = LF
-        pop bc                  ; BC = CR
-        pop hl                  ; HL = CR LF
-        ld a,2
-        or a
-        sbc hl,bc
-        add hl,bc
-        jr nc,.two              ; CR LF no fewer than CR
-        ld h,b
-        ld l,c
-        ld a,1
-.two:   ex de,hl                ; HL = LF, DE = the other's most
-        or a
-        sbc hl,de
-        jr c,.k
-        xor a
-.k:     pop bc
         ret
 
 ; ---- words ----------------------------------------------------------------------------------------------------------
@@ -1424,7 +1344,7 @@ load:   ld hl,FD_NAME
         call K_LOAD
         jr c,.bad
         ld hl,BUF
-        call endings
+        call K_ENDINGS
         ld d,a
         ld hl,MAX
         or a
@@ -1509,7 +1429,7 @@ save:   ld hl,NAME
         push af
         ld hl,BUF
         ld bc,(CNT)
-        call endings
+        call K_ENDINGS
         pop af
         ret
 .write: ld hl,NAME
@@ -1592,6 +1512,12 @@ do_open:ld a,(DIRTY)
 ask:    ld (PEND),a
         ld a,2
         ld (MODE),a
+        xor a
+        ld (ASKT),a
+        ld (DRAGON),a
+        ld hl,264               ; a window the question fits
+        ld c,80
+        call K_ROOM
         jp repaint
 openlist:
         ld a,1
@@ -2303,6 +2229,8 @@ dlgkey: ld a,c
         or a
         jr nz,.save
         call load
+        xor a
+        ld (FD_ON),a            ; (the stash goes over the list's)
         jr .back
 .save:  ld hl,NAME              ; keep the old name if it does not work
         ld de,STBUF
@@ -2361,7 +2289,13 @@ askkey: ld a,c
         ret nz
 .a:     call answer
         jp flags
-.click: call K_MOUSE
+.click: ld a,(ASKT)
+        cp ASKWAIT
+        jr nc,.old
+        xor a                   ; too soon: the wait starts again
+        ld (ASKT),a
+        ret
+.old:   call K_MOUSE
         ld a,b
         sub 40
         ret c
@@ -2412,7 +2346,21 @@ tick:   ld (WINP),ix
         inc a
         jr z,.ct
         ld (CLICKT),a
-.ct:    ld a,(MODE)
+.ct:
+        ld a,(MODE)             ; a question takes no click until the button has been up a while: the second of a
+        cp 2                    ; double click must not answer it
+        jr c,.na
+        call K_POINTER
+        rra
+        ld a,0
+        jr c,.as
+        ld a,(ASKT)
+        cp ASKWAIT
+        jr nc,.na
+        inc a
+.as:    ld (ASKT),a
+.na:
+        ld a,(MODE)
         or a
         jp nz,flags
         ld a,(DRAGON)

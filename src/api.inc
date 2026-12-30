@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 9
+API_VER equ 10
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -97,3 +97,21 @@ K_PRINT    equ $016C            ; a text and its styles to PostScript on the car
 K_PAINTING equ $016F            ; from draw: B = the first y unit of the SCREEN being painted, C = the one after the
                                 ; last. What lies outside need not be drawn (it would be clipped).
 KEY_CLOSE  equ 4                ; the key K_ASKCLOSE gives
+; version 10: the editors' shared code (programs/filedlg.inc names the first fourteen; its data: src/fdvars.inc).
+K_UIAT    equ $0172
+K_UIFILL  equ $0175
+K_UIFRAME equ $0178
+K_UITEXT  equ $017B
+K_UITEXTN equ $017E
+K_UIBAND  equ $0181
+K_UIMULDIV equ $0184
+K_UIBAR   equ $0187
+K_UIDEC   equ $018A
+K_UICAT   equ $018D
+K_FDOPEN  equ $0190
+K_FDDRAW  equ $0193
+K_FDKEY   equ $0196
+K_FDFIND  equ $0199
+K_ENDINGS equ $019C             ; HL = text, BC = length: CR LF and LF to CR in place. BC = the new length, A = the
+                                ; commonest kind (0 LF, 1 CR, 2 CR LF)
+K_ROOM    equ $019F             ; HL = width, C = height: my window at least this size, moved in if need be

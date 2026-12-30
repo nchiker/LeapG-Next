@@ -99,5 +99,9 @@ the last: skip what lies outside (your window's y is `IX+WIN_Y`).
 
 ## The file list (`programs/filedlg.inc`)
 Open / Save As inside your window, for any editor: `fd_open`, `fd_draw`, `fd_key`, `fd_find`; the head of the file says how.
-It needs 2K of your data (`FD_RAM`). `programs/notepad.asm` is the example.
+Since **API 10** the code is in the kernel (`src/filedlg.asm`), so it costs your program no room. It uses the 2K of your
+data at `$D800-$DFFF` (`FD_RAM`). `programs/notepad.asm` is the example.
+
+**Also API 10:** `K_ENDINGS` (HL = text, BC = length: CR LF and LF to CR, in place; BC = new length, A = the commonest kind)
+and `K_ROOM` (HL = width, C = height: your window at least that size, so a question in it can be seen).
 
