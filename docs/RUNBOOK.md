@@ -13,11 +13,11 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | # | Stage | State |
 |---|---|---|
 | 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | built, lab only; Opus review next |
-| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | after 1 |
+| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | in progress: chip audit and kernel calls, and the Write restructure (32,000 characters, ruler and style tables in `WRI2`), built, lab only |
 | 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | approved |
 | 4 | Find and Change | approved |
 | 5 | Font menu: serif, sans, typewriter; outline and shadow | approved |
-| 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | approved |
+| 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only |
 | 7 | Pictures from Paint in Write documents | approved |
 
 ## Before stage 2: room
@@ -101,6 +101,18 @@ screen (stage 1). The tests below were not reported one by one.
 | 21 | Ctrl + O and Save As | a centred file box; list, scroll bar, names, "Replace?" |
 | 22 | In WRITE, Ctrl + P | the box with two round buttons; the circles look round on the monitor |
 | 23 | Long documents (send the set and the `.LGP` files again): in WRITE open a long `.TXT` (20-30K), type at the start, middle and end, Save As `.WRI`, open it again, print | typing keeps up; the text is all there |
+
+### Write long documents and Paint (API 14; send the set and every `.LGP` together)
+| # | Do | Good if |
+|---|---|---|
+| 24 | In WRITE, type and delete near the start of a 20-30K text; scroll to the end and back | typing keeps up; scrolling speed is acceptable |
+| 25 | Select all of a long text, make it bold, then Undo | it finishes; nothing lost, the program is not stopped |
+| 26 | Print a long `.WRI`; hold CAPS SHIFT + SPACE during a second print | all pages are in the `.PS`; the second print cancels and the old file stays |
+| 27 | Open PAINT; try each tool, patterns, colours, FatBits | drawing keeps up with the pointer; nothing outside the canvas |
+| 28 | Bucket a large open area, then one with many small shapes | fills only inside; the time is acceptable |
+| 29 | Select, drag, CAPS SHIFT + drag, Copy, Paste, Undo | the picture is as expected, no torn lines |
+| 30 | Edit a colour, then switch to another window and back | the colour comes and goes with Paint in front |
+| 31 | Save as `.PNT`, close, open; then Print and open the `.PS` on a computer | the same picture and colours; the time to save is acceptable |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 
