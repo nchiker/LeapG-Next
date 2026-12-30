@@ -50,6 +50,7 @@ SLOT    equ $C01C
 NICONS  equ $C01D               ; icon numbers given out
 NAMEZ   equ $C020               ; 9 bytes
 NAMEBUF equ $C030               ; 24 bytes: a file name, or the name being drawn
+SELNAME equ $C050               ; 8: the chosen file's name, over a reading of the directory
 NLEN    equ $C04A
 NWID    equ $C04B               ; word
 LIST    equ $C100               ; NAMES slots
@@ -270,7 +271,7 @@ key:    ld (WINP),ix
         call layout
         pop af
         cp 13
-        jp z,open
+        jp z,enter
         cp 2
         jp z,click
         cp "j"
@@ -479,6 +480,8 @@ click:  call K_MOUSE            ; HL = x, B = y, from the window's corner
 .moved: call layout             ; (clamps)
         jp redraw
 
+enter:  call ensure             ; (the scroll bar may have moved it out of sight)
+        call c,redraw
 open:   ld a,(COUNT)
         or a
         ret z
@@ -590,8 +593,27 @@ tick:   ld (WINP),ix
 .none:  xor a
         ld (BUSY),a
         ret
-.one:   call load
-        ld a,(CELL)
+.one:   call K_FRAMES
+        push hl
+        call load
+        call K_FRAMES
+        pop de
+        or a
+        sbc hl,de
+        ld a,h                  ; over 255 frames and nothing to show: the card is not answering (each wait is 768)
+        or a
+        jr z,.did
+        ld a,(SLOT)
+        call slotat
+        ld de,S_STATE
+        add hl,de
+        ld a,(hl)
+        cp 1
+        jr z,.did
+        ld (hl),0               ; not read: the next ask tries again
+        xor a
+        ld (BUSY),a
+.did:   ld a,(CELL)
         jp invcell
 ; A = a place: Z = its slot is not read yet. SLOT set. Keeps BC.
 unread: call slotof
@@ -606,8 +628,22 @@ unread: call slotof
         ret
 
 ; SLOT: its file's header, name and icon read and kept
-load:   ld a,(SLOT)
+load:   ld a,(SLOT)             ; shown by the file's name until the block says otherwise
         call slotat
+        ld d,h
+        ld e,l
+        push hl
+        ld bc,S_DNAME
+        add hl,bc
+        ex de,hl
+        ld bc,8
+        ldir
+        ld b,8
+        xor a
+.dz:    ld (de),a
+        inc de
+        djnz .dz
+        pop hl
         ld de,NAMEBUF
         ld b,8
 .n:     ld a,(hl)
@@ -647,6 +683,11 @@ load:   ld a,(SLOT)
         or a
         sbc hl,de
         jp c,.no
+        ld hl,(HEAD+2)
+        ld de,$2001
+        or a
+        sbc hl,de
+        jp nc,.no
         ld de,ICBUF
         ld bc,ICBYTES
         call exact
@@ -782,13 +823,15 @@ scan:   xor a
         ld (SEL),a
         ld (TOP),a
         jp redraw
-.read:  call sort
+.read:  call keep
+        call sort
         call assign
         ld a,(NC)
         ld (COUNT),a
         ld a,1
         ld (STATE),a
         ld (BUSY),a
+        call find
         ld a,(COUNT)
         ld hl,SEL
         or a
@@ -800,6 +843,44 @@ scan:   xor a
 .ok:    call layout
         call ensure
         jp redraw
+
+; the chosen file's name put by (the last one, while nothing is listed)
+keep:   ld a,(COUNT)
+        or a
+        ret z
+        ld a,(SEL)
+        call slotof
+        call slotat
+        ld de,SELNAME
+        ld bc,8
+        ldir
+        ret
+; SEL = that file's place in the new list, if it is there
+find:   ld a,(COUNT)
+        ld b,a
+        ld c,0
+        or a
+        ret z
+.f:     ld a,c
+        call slotof
+        push bc
+        call slotat
+        ld de,SELNAME
+        ld b,8
+.c:     ld a,(de)
+        cp (hl)
+        jr nz,.no
+        inc hl
+        inc de
+        djnz .c
+        pop bc
+        ld a,c
+        ld (SEL),a
+        ret
+.no:    pop bc
+        inc c
+        djnz .f
+        ret
 
 ; HL = a directory entry: kept in TEMP if it is a NAME.LGP and there is room
 take:   ld a,(NC)

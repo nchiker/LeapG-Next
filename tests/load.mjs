@@ -222,7 +222,7 @@ sections.listing = () => {
   // R reads the card again
   d.openFiles(); d.select(0);
   disk.put('0NEW.LGP', STATIC);
-  d.press(['r']); d.enter();
+  d.press(['r']); d.press(['k'], 1); d.enter();                 // (the chosen one stays chosen: the new one is before it)
   eq(d.front(), '0NEW', 'R reads the card again'); d.press(['x']);
   d.banksRight('after the listing');
   // page boundaries of the directory: every entry count round 16 and 32

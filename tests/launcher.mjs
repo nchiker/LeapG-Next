@@ -1,6 +1,6 @@
 // "Programs" and the .LGP icon block (docs/LAUNCHER.md).
 //   node tools/build-desk.mjs && node tests/launcher.mjs
-// Environment: ONLY=format,loads,refusals,grid,clicks,keys,reads,line (default all); PLANT=1: every section must fail.
+// Environment: ONLY=format,loads,refusals,grid,clicks,keys,reads,line,silent,chosen,entered,edges,leak (default all); PLANT=1: every section must fail.
 import { readFileSync } from 'node:fs';
 import { boot, sections, runSections, createMemoryDisk, assemble, read, sym, ok, eq, PLANT, PROGS, ZLIST, BANK, ARROW } from './harness.mjs';
 import { withIcon, HEAD, BLOCK, ICON_BYTES } from '../tools/lgp.mjs';
@@ -11,6 +11,14 @@ const BUILT = { COUNTER: ['Counter', 'counter'], COUNTER2: ['Counter 2', 'counte
 const lgp = (n) => read(`build/lgp/${n}.LGP`);
 const STATIC = assemble('STATIC', 'tests/fixtures/static.asm');
 const MULTI = assemble('MULTI', 'tests/fixtures/multi.asm');
+const EDGE = assemble('EDGE', 'tests/fixtures/imagek.asm'), EDGEIN = assemble('EDGEIN', 'tests/fixtures/imagek.asm', ['-DINSIDE']);
+const EDGEOUT = assemble('EDGEOUT', 'tests/fixtures/imagek.asm', ['-DOUTSIDE']);
+const { PENDING } = await import('../vendor/hw-core/core/storage-part.js');
+const BUSY = 3, LIST = 0x100;
+const lslot = (d, i) => { const base = d.peek(PROGS + 16 * L + 2) * BANK, s = d.memory.ram[base + 0xD00 + i], at = base + LIST + 32 * s;
+  return { state: d.memory.ram[at + 10], name: String.fromCharCode(...d.memory.ram.subarray(at + 16, at + 32)).replace(/\0.*/, '') }; };
+const bmapOf = (d, v) => d.bytes(sym.get('BMAP'), 224).filter((x) => x === v).length;
+const tap = (d, k, frames) => { d.down([k]); d.run(6); d.up([k]); d.run(frames); };
 const stripped = (b) => { const len = b[HEAD + 2] | (b[HEAD + 3] << 8), s = Uint8Array.from([...b.subarray(0, HEAD), ...b.subarray(HEAD + len)]); s[14] &= 0x7F; return s; };
 const disk = (files) => createMemoryDisk(Object.fromEntries(Object.entries(files).map(([n, b]) => [n + '.LGP', b])));
 // every file the machine opens to read is noted
@@ -216,8 +224,8 @@ sections.reads = () => {
   d.press(['x']); d.press(['3']);
   eq(c.reads.slice().sort(), ['0NEW', 'B'], 'only the new file and the changed one');
   iconShows(d, 2, icon('calc'), false, 'B changed');
-  iconShows(d, 0, icon('notepad'), true, 'the new one');
-  iconShows(d, 1, icon('counter'), false, 'A kept');
+  iconShows(d, 0, icon('notepad'), false, 'the new one');
+  iconShows(d, 1, icon('counter'), true, 'A kept, and still the chosen one');
   c.reads.length = 0;
   d.press(['r']);
   eq(c.reads.slice().sort(), ['0NEW', 'A', 'B', 'C'], 'R reads them all again');
@@ -243,6 +251,99 @@ sections.line = () => {
     eq(d.peek16(0xE716), 0, 'gone when the program is in');
     d.paintOk('loaded ' + want);
   }
+};
+
+// a card that does not answer: one wait, not one a program, and the next asking tries again
+sections.silent = () => {
+  const c = disk({ A: lgp('COUNTER'), B: lgp('PUZZLE'), C: lgp('CALC') });
+  let hang = true;
+  const tried = new Set();          // (a host that says PENDING is asked again and again: the files, not the calls)
+  const open = c.open.bind(c);
+  c.open = (name, mode, now) => { if (mode === 'read' && name.endsWith('.LGP')) { tried.add(name); if (hang) return PENDING; } return open(name, mode, now); };
+  const d = boot(c);
+  d.press(['x']); d.press(['x']);
+  tap(d, '3', 2600);
+  eq([tried.size, lv(d, BUSY), lv(d, COUNT)], [PLANT ? 3 : 1, 0, 3], 'one program tried, then it stops');
+  eq([0, 1, 2].map((i) => lslot(d, i).state), [0, 0, 0], 'none is marked as without an icon');
+  hang = false;
+  d.run(120); d.settle();
+  d.press(['x']); d.press(['3']);
+  eq([0, 1, 2].map((i) => lslot(d, i).state), [1, 1, 1], 'asked for again: all read');
+  d.paintOk('after a silent card');
+};
+
+// the chosen program stays chosen when the list changes; R forgets a name that has gone
+sections.chosen = () => {
+  const c = disk({ A: lgp('COUNTER'), B: lgp('PUZZLE'), C: STATIC });
+  const d = boot(c);
+  only(d);
+  d.press(['j'], 1);
+  c.put('0NEW.LGP', STATIC);
+  d.press(['r']);
+  eq(lv(d, SEL), PLANT ? 1 : 2, 'R: B is still the chosen one');
+  c.put('1NEW.LGP', STATIC);
+  d.press(['x']); d.press(['3']);
+  eq(lv(d, SEL), 3, 'asked for again: still B');
+  eq(lslot(d, 3).name, 'Puzzle', 'its name');
+  c.put('B.LGP', Uint8Array.from([...STATIC, ...new Uint8Array(lgp('PUZZLE').length - STATIC.length)]));    // same size
+  d.press(['r']);
+  eq([lslot(d, 3).name, lslot(d, 3).state], ['B', 2], 'R: the name gone with the block');
+  c.put('A.LGP', (() => { const b = Uint8Array.from(lgp('COUNTER')); b[HEAD + 2] = 1; b[HEAD + 3] = 0x20; return b; })());
+  d.press(['r']);
+  eq(lslot(d, 2).state, 2, 'a block longer than 8K: no icon, as the loader refuses it');
+};
+
+sections.entered = () => {
+  const files = {};
+  for (let i = 0; i < 14; i++) files['P' + String(i).padStart(2, '0')] = STATIC;
+  const d = boot(disk(files));
+  only(d);
+  const g = d.geom(L);
+  d.click(g.x + g.w - 7, 2 * (g.y + g.h - 16));
+  ok(lv(d, TOP) > 0, 'paged by the bar');
+  d.press(['\n']);
+  eq([ofFront(d), lv(d, TOP)], ['P00', PLANT ? 2 : 0], 'ENTER shows the chosen one, then opens it');
+};
+
+sections.edges = () => {
+  const d = boot(disk({ EDGE, EDGEIN, EDGEOUT }));
+  only(d);
+  const scratch = () => d.video.ram.slice(1088 * 256, 1136 * 256);
+  const openIt = (name) => { d.press(['3']); while (lv(d, SEL)) d.press(['k'], 1); for (let i = 0; i < ['EDGE', 'EDGEIN', 'EDGEOUT'].indexOf(name); i++) d.press(['j'], 1); d.press(['\n']); eq(ofFront(d), name, name); return d.order()[0]; };
+  let w = openIt('EDGE'), g = d.geom(w);
+  const want = d.bytes(0x7000, 256).flatMap((b) => [b >> 4, b & 15]);
+  const got = [];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) got.push(d.pixel(g.x + 12 + x, 2 * (g.y + 14) + y));
+  if (PLANT) want[0] ^= 1;
+  eq(got.findIndex((v, i) => v !== want[i]), -1, 'where the DMA cannot go, drawn all the same');
+  d.paintOk('drawn without the DMA');
+  d.press(['x']); d.press(['3']); d.press(['x']);
+  for (const [name, touched] of [['EDGEOUT', false], ['EDGEIN', true]]) {
+    openIt(name);
+    d.press(['3']); d.press(['x']);             // the launcher shut: it uses the same lines
+    d.video.ram.fill(0x5A, 1088 * 256, 1136 * 256);
+    d.paintOk(name);
+    eq(scratch().some((v) => v !== 0x5A), touched, name + (touched ? ': uploaded' : ': outside the clip nothing is uploaded'));
+    d.press(['x']);
+  }
+};
+
+// BREAK between a bank's being marked and its being listed (the launcher inside K_PGTAKE): none is lost
+sections.leak = () => {
+  const d = boot(disk({ A: lgp('COUNTER') }));
+  d.press(['x']); d.press(['x']);
+  const at = sym.get('unload') - 1;             // take's RET
+  const was = [d.peek(at), d.peek(at + 1)];
+  eq(was[0], 0xC9, 'take ends there');
+  d.poke(at, 0x18); d.poke(at + 1, 0xFE);
+  tap(d, '3', 30);
+  eq(bmapOf(d, L + 1), 1, 'stuck with a bank marked');
+  d.down(['^', ' ']); d.run(110); d.up(['^', ' ']); d.run(20);
+  d.poke(at, was[0]); d.poke(at + 1, was[1]);
+  d.settle();
+  eq([d.order().includes(L), bmapOf(d, L + 1)], [false, PLANT ? 1 : 0], 'closed, and the bank is free');
+  d.press(['3']);
+  eq([bmapOf(d, L + 1), lv(d, NPAGES), lslot(d, 0).state], [1, 1, 1], 'opened again: one bank, and the icon');
 };
 
 runSections();

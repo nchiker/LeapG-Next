@@ -126,6 +126,7 @@ ICLINE  equ 320                 ; lines 320-383 (304-311 are Paint's pattern str
 G_IMAGEK:
         ld (IKEY),a
         ld (ISRC),hl
+        ld (IKSRC),hl
         ld hl,(GA+4)
         ld de,513
         or a
@@ -152,6 +153,28 @@ G_IMAGEK:
         ret c
         inc a
         ld (IH),a
+        ; nothing to upload for a box wholly outside the clip
+        ld hl,(GA)
+        ld de,(CX1)
+        call less
+        jp nc,.out
+        ld de,(GA+4)
+        add hl,de
+        ex de,hl                ; DE = its right edge
+        ld hl,(CX0)
+        call less
+        jp nc,.out
+        ld hl,(GA+2)
+        add hl,hl
+        ld de,(CY1)
+        call less
+        jp nc,.out
+        ld de,(GA+6)
+        add hl,de
+        ex de,hl
+        ld hl,(CY0)
+        call less
+        jp nc,.out
         call G_SYNC             ; (the copy before this one may still be reading)
         ld a,$14
         out (SELECT),a
@@ -170,7 +193,7 @@ G_IMAGEK:
         ld hl,0
         ld (ILEFT),hl
 .row:   call idma
-        ret c
+        jr c,.opaque
         ld hl,(ISRC)
         ld de,(ICOUNT)
         add hl,de
@@ -200,6 +223,11 @@ G_IMAGEK:
         ld a,6
         ld (CMDB),a
         call blit
+.out:   or a
+        ret
+; the DMA cannot: drawn all the same, see-through colour and all
+.opaque:ld hl,(IKSRC)
+        call G_IMAGE
         or a
         ret
 
