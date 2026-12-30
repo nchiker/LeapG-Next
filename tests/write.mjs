@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createMemoryDisk } from '../vendor/hw-core/core/storage-part.js';
-import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PROGS, BANK, MENU, MX0, current, DBX, DBY, DBTY, DTX, DIY, DXS } from './harness.mjs';
+import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PROGS, BANK, MENU, MX0, current, DBX, DBY, DBTY, DTX, DIY, DXS, BMAP, NBANK, POOL } from './harness.mjs';
 import { docReaders, wri, unwri, plain } from './writedoc.mjs';
 
 const SEED = Number(process.env.SEED ?? 1);
@@ -741,6 +741,149 @@ sections.fix_undo = () => {                        // however much went, it come
   fresh(); d.ctrl('a'); d.chr('x'); back('typed over');
   fresh(); d.ctrl('a'); d.nkPress(NK.del); back('deleted');
   fresh(); d.ctrl('a'); d.ctrl('c'); d.ctrl('v'); back('pasted over');
+};
+
+// ---- long documents (the pages: 4096 characters a text page, 2048 lines a page of the table) ------------------------
+const PAGES = 0x6F00;
+// the caret or a selection put where wanted without pressing the arrows thousands of times: the last step is a real key
+function placer(w) {
+  const { d, m } = w;
+  const poke = (a, n, v) => { const at = d.peek(PROGS + 16 * d.w + 2) * BANK + a - 0xC000; for (let i = 0; i < n; i++) d.memory.ram[at + i] = (v >> (8 * i)) & 255; };
+  const jump = (p) => {
+    const from = p ? p - 1 : 1;
+    poke(S.CUR, 2, from); poke(S.SELON, 1, 0); m.cur = from; m.selon = false; m.goal = null;
+    w.move(p ? 'right' : 'left');
+  };
+  const sel = (a, b) => { jump(a); poke(S.ANCH, 2, a); poke(S.SELON, 1, 1); m.anch = a; m.selon = true; poke(S.CUR, 2, b - 1); m.cur = b - 1; w.move('right', { caps: true }); };
+  return { jump, sel, poke };
+}
+const longText = (n) => { const words = ['leap', 'write', 'a', 'window', 'processor', 'the', 'of', 'extraordinarily', 'il', 'MMMM']; const r = rng(77); let s = '', col = 0; while (s.length < n) { const x = r.pick(words) + (r.rnd(0, 11) === 0 ? '.\r' : ' '); s += x; } return s.slice(0, n); };
+const longAttrs = (n) => Array.from({ length: n + 1 }, (_, i) => [1, 1, 1, 0, 2, 1 | B, 3, 1 | I, 1, 1 | U][Math.floor(i / 211) % 10] | (Math.floor(i / 977) % 4 === 2 ? 0x20 : Math.floor(i / 977) % 4 === 3 ? 0x40 : 0));
+const opened = (name, s, attrs, page = 0) => {
+  const w = writer({ files: { [name]: wri(s, attrs, page) } });
+  load(w, name.toLowerCase()); w.d.settle(); w.m.set(s, plain(s, attrs));
+  return w;
+};
+
+sections.long_edit = () => {                       // an old (WRI1) file of 30000: edited across pages, saved as WRI2, read again
+  const s = longText(30000), attrs = longAttrs(30000);
+  const w = opened('BIG.WRI', s, attrs, 1), { d, m } = w, { jump, sel } = placer(w);
+  w.check('30000 characters of WRI1 opened');
+  must(d.b(S.PAGE), 1, 'its paper');
+  for (const p of [4095, 4096, 4097, 8191, 16384, 29999, 30000, 0]) { jump(p); w.check(`the caret at ${p}`, { paint: false }); }
+  jump(4096); w.str('across the page\r'); w.check('typed over a page boundary');
+  for (let i = 0; i < 20; i++) w.back(); w.check('deleted back over it');
+  w.undo(); w.check('and undone');
+  sel(4000, 4200); w.bold(); w.check('bold over a page boundary'); w.undo(); w.check('its undo');
+  sel(8000, 8400); w.align(0x20); w.check('centred over a page boundary');
+  sel(1000, 21000); d.nkPress(NK.del); { m.undo = { kind: 3, pos: 1000, ins: 0, text: m.s.slice(1000, 21000), attrs: m.a.slice(1000, 21000) }; m.s = m.s.slice(0, 1000) + m.s.slice(21000); m.a.splice(1000, 20000); m.cur = 1000; m.selon = false; m.goal = null; m.dirty = true; m.setCursty(); w.visible(); }
+  w.check('20000 deleted');
+  w.undo(); w.check('and all back');
+  sel(12000, 12900); w.copy(); w.check('copied', { paint: false }); jump(24000); w.paste(); w.check('pasted'); w.undo(); w.check('paste undone');
+  sel(16000, 16800); w.cut(); w.check('cut'); jump(100); w.paste(); w.check('pasted near the top');
+  jump(m.s.length); w.str(' the end.'); w.check('at the end');
+  for (let i = 0; i < 4; i++) { w.move('pgup'); } w.check('pages up');
+  d.ctrl('s'); d.settle(); d.settle(); m.dirty = false; m.undo = null;
+  must(msg(d), 'Saved', 'saved');
+  must(unwri(d.disk.get('BIG.WRI')), { s: m.s, a: m.a, page: 1 }, 'BIG.WRI (WRI2)');
+  d.ctrl('n'); m.reset(); w.check('New');
+  const kept = unwri(d.disk.get('BIG.WRI'));
+  load(w, 'big.wri'); d.settle(); m.set(kept.s, kept.a); w.check('read again');
+};
+
+sections.long_limit = () => {                      // 32000 characters: nothing is lost without a word
+  const s = longText(31990), attrs = longAttrs(31990);
+  const w = opened('NEAR.WRI', s, attrs), { d, m } = w, { jump, sel } = placer(w);
+  jump(16000); w.str('0123456789'); must([m.s.length, d.wd(S.LEN)], [32000, 32000], 'full'); w.check('filled to the last character');
+  d.chr('x'); must(msg(d), 'The text is full (32000)', 'said'); w.check('one more is refused', { paint: false });
+  w.back(); w.str('y'); w.check('one out, one in');
+  sel(100, 5000); d.ctrl('x'); must(msg(d), 'Too big to copy (4096)', 'a cut the clipboard cannot hold'); w.check('nothing cut');
+  d.ctrl('c'); must(msg(d), 'Too big to copy (4096)', 'nor a copy');
+  sel(100, 4196); w.copy(); must(msg(d), 'Copied', '4096 fit');
+  jump(20000); d.ctrl('v'); must(msg(d), 'The text is full (32000)', 'no room for a paste'); w.check('nothing pasted');
+  sel(2000, 4000); d.ctrl('v'); must(msg(d), 'Paste: delete the selection first', 'over a selection in a full text'); w.check('nothing replaced', { paint: false });
+  sel(2000, 2100); d.nkPress(NK.del); w.m.undo = { kind: 3, pos: 2000, ins: 0, text: m.s.slice(2000, 2100), attrs: m.a.slice(2000, 2100) }; m.s = m.s.slice(0, 2000) + m.s.slice(2100); m.a.splice(2000, 100); m.cur = 2000; m.selon = false; m.goal = null; m.dirty = true; m.setCursty(); w.visible(); w.check('100 out');
+  d.ctrl('v'); d.settle();
+  { const text = m.clip.slice(0, 100); must(d.wd(S.LEN), 32000, 'pasted as far as there is room'); must(msg(d), 'The text is full (32000)', 'and said'); must(d.text(), m.s.slice(0, 2000) + text + m.s.slice(2000), 'the first of it'); }
+  d.ctrl('z'); d.settle(); w.check('undone', { paint: false });
+  sel(0, 31000); d.nkPress(NK.del); d.settle(); d.ctrl('z'); d.settle(); must(d.text(), m.s, '31000 deleted and back'); must(d.attrs(), m.a, 'with their styles');
+  d.ctrl('a'); d.nkPress(NK.del); d.settle(); must(d.wd(S.LEN), 0, 'all gone'); d.ctrl('z'); d.settle(); must(d.text(), m.s, 'all back');
+};
+
+sections.long_runs = () => {                       // more style runs than Undo keeps: said, and the change stands
+  const s = 'ab'.repeat(2500), attrs = Array.from({ length: s.length + 1 }, (_, i) => (i & 1 ? 1 | B : 1));
+  const w = opened('RUNS.WRI', s, attrs), { d, m } = w;
+  d.ctrl('a'); d.ctrl('i'); d.settle();
+  must(msg(d), 'Too long to Undo', 'said');
+  must(d.attrs().slice(0, -1).findIndex((v, i) => v !== (m.a[i] | I)), -1, 'italic all the same');
+  d.ctrl('z'); d.settle(); must([d.wd(S.LEN), d.attrs().slice(0, -1).findIndex((v) => !(v & I))], [5000, -1], 'and Ctrl+Z leaves it');
+};
+
+sections.long_lines = () => {                      // more than 2048 lines (a second table page), and more than the table holds
+  const s = 'x\r'.repeat(2100), attrs = Array(s.length + 1).fill(1);
+  const w = opened('MANY.WRI', s, attrs), { d } = w, { jump } = placer(w);
+  w.check('2101 lines');
+  for (const line of [2047, 2048, 2049]) { jump(2 * line); w.str('q'); w.check(`typed on line ${line}`); }
+  jump(4090); w.str('\r\r\r'); w.check('returns at the table page boundary'); w.back(); w.back(); w.back(); w.back(); w.check('and lines joined');
+  const big = 'y\r'.repeat(6200);
+  const w2 = writer({ files: { 'T.TXT': Buffer.from(big.replace(/\r/g, '\n')) } });
+  load(w2, 't.txt'); w2.d.settle();
+  must([w2.d.wd(S.LEN), w2.d.wd(S.NL), msg(w2.d)], [12400, 6144, 'Too many lines'], 'the table full: the text whole');
+  w2.d.str('z\r'); w2.d.ctrl('s'); w2.d.settle(); w2.d.settle();
+  must(Buffer.from(w2.d.disk.get('T.TXT')).toString('latin1'), 'z\n' + big.replace(/\r/g, '\n'), 'typed and saved, every line there');
+};
+
+sections.long_memory = () => {                     // too few banks: refused, nothing taken; just enough: loaded
+  const need = 3 + 14;
+  const d = boot(diskOf({ WRITE: LGP.WRITE }), { seed: SEED });
+  const bmap = () => d.bytes(BMAP, NBANK), free = bmap().map((v, b) => (v ? -1 : b)).filter((b) => b >= 0);
+  ok(free.length >= need, `free banks ${free.length}`);
+  for (const b of free.slice(need - 1)) d.poke(BMAP + b, 255);
+  const before = bmap(), pic = d.picture();
+  d.press(['3']);
+  const wins = d.order().length;
+  d.press(['\n']);
+  must([d.order().length, bmap()], [wins, before], `${need - 1} banks: not loaded, none taken`);
+  ok(d.picture().some((v, i) => v !== pic[i]), 'a line says so');
+  d.press(['z']);
+  d.poke(BMAP + free[need - 1], 0);
+  d.press(['\n']);
+  must([d.order().length, bmap().filter((v) => !v).length], [wins + 1, 0], `${need} banks: loaded, all taken`);
+  d.press(['3']); d.press(['x']); d.press(['a'], 1);
+  d.paintOk('it runs');
+};
+
+sections.long_break = () => {                      // stuck with a code page shown, in a long text: BREAK closes it, all banks back
+  const s = longText(9000), attrs = longAttrs(9000);
+  const w = opened('B.WRI', s, attrs), { d } = w;
+  const banks = () => d.bytes(BMAP, NBANK), mine = d.w + 1, clean = banks().map((v) => (v === mine ? 0 : v));
+  d.str('unsaved');
+  const page0 = d.peek(PAGES + 16 * d.w) * BANK, at = page0 + S.move - 0xA000;
+  d.memory.ram.set([0x18, 0xFE], at);              // the arrows' routine never returns
+  d.nk[NK.left >> 3] |= 1 << (NK.left & 7); d.run(8); d.nk[NK.left >> 3] &= ~(1 << (NK.left & 7)); d.run(60);
+  d.down(['^', ' ']); d.run(110); d.up(['^', ' ']); d.run(20); d.settle();
+  must([d.isOpen(), banks(), d.bytes(PAGES, 224).some(Boolean), d.peek(0xF076)], [false, clean, false, 0], 'closed: banks back, no file open');
+  d.paintOk('after BREAK');
+  d.press(['x']);
+  const again = d.load(['WRITE'], { keepList: true }).WRITE; d.w = again; d.settle();
+  load(w, 'b.wri'); d.settle(); must(d.text(), s, 'loaded again, and the file is as it was');
+};
+
+sections.long_print = () => {                      // the kernel reads the text page by page (API 14)
+  const s = longText(30000), attrs = longAttrs(30000);
+  const w = opened('P.WRI', s, attrs), { d, m } = w;
+  d.ctrl('p');
+  d.down(['\n']); d.run(3); d.up(['\n']);        // (longer than settle waits: frames until it says)
+  let frames = 3;
+  while (msg(d) !== 'Printed to P.PS' && frames < 12000) { d.run(10); frames += 10; }
+  console.log(`     write: printing 30000 characters took ${frames} frames (${(frames / 60).toFixed(0)} s in the lab)`);
+  d.settle(); d.settle();
+  const ps = Buffer.from(d.disk.get('P.PS') ?? []).toString('latin1');
+  must(msg(d), 'Printed to P.PS', 'said');
+  must(parsePs(ps.slice(0, ps.indexOf('showpage\n%%EOF')).split('}def\n').pop().replace(/^showpage\n/gm, '').replace(/^%%Page.*\n/gm, '')), modelParas(m), 'every paragraph of it');
+  const g = pages(ps);
+  if (g) { must([g.status, g.out], [0, ''], 'ghostscript: no errors'); ok(g.n >= 8, `many pages (${g.n})`); }
+  w.check('printing changes nothing');
 };
 
 runSections();

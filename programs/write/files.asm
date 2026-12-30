@@ -326,6 +326,10 @@ load:   ld hl,FD_NAME
         call setname
         call fresh
         ld hl,m_opened
+        ld a,(LTRUNC)           ; (more lines than are shown: say that instead)
+        or a
+        jr z,.no
+        ld hl,m_lines
         jr .no
 .lost:  call newdoc
         ld hl,m_lost_read
