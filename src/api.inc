@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 13
+API_VER equ 14
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -142,3 +142,29 @@ NPAGE_MAX  equ 16               ; pages a program may ask for, code and data tog
 K_SCROLL   equ $01BA            ; IX = my window; HL = x0, DE = x1, B = y0, C = y1 inside it (as K_INVWIN), A = the y that
                                 ; y0 goes to. Carry = not done, paint it as usual (not in front, a menu or box up, outside
                                 ; the window, or something there not yet painted). From key or tick, never draw.
+; version 14 (docs/PROGRAMS.md, docs/PAINT.md): pictures. Screen coordinates here are pixels and screen lines.
+K_POINTERL equ $01BD            ; A = 0 the pointer now, 1 the last press: HL = x, DE = line, from my window's corner; A
+                                ; bit 0 = the button held since it went down inside me, bit 1 = CAPS SHIFT
+K_BLIT     equ $01C0            ; HL = a block: db source, target (0 my memory, 1 video memory; target 2 = the screen,
+                                ; source 2 / 3 = the picture clipboard / the float) : db source 3 bytes : dw its stride :
+                                ; db target 3 bytes (screen: dw x, dw line, then no third byte) : dw its stride : dw width
+                                ; in bytes, dw lines. To the screen: x even, clipped to the view and to what is painted.
+                                ; Carry = refused or failed
+BL_MINE   equ 0
+BL_VIDEO  equ 1
+BL_SCREEN equ 2
+BL_CLIP   equ 2
+BL_FLOAT  equ 3
+K_VIEW     equ $01C3            ; GA x, y, w, h: screen pixels, screen lines, on 8 x 8 cells: where my picture is seen.
+                                ; Carry (outside draw) = may not draw now (not in front, menu or box up, damage waiting)
+K_VDRAW    equ $01C6            ; A = 4 box (x, y, w, h), 7 line (x, y; to x, y; first dot left out), 8 point, 14 circle
+                                ; (x, y centre, w radius), 5 box from the pattern strip; E = colour; GA from the view's
+                                ; corner, lines. Clipped to the view. Not from draw (except 5)
+K_VFLOOD   equ $01C9            ; A = colour, HL = x, DE = y (view): fill the seed's colour, within the view. Carry = stopped
+K_PATTERN  equ $01CC            ; HL = 8 bytes (a row each), D = ink, E = paper: the pattern K_VDRAW 5 uses
+K_PALETTE  equ $01CF            ; IX = my window, HL = 48 bytes (RGB of 16 entries, 4-14 used), 0 none: my palette while
+                                ; I am in front
+K_PICPUT   equ $01D2            ; HL = db slot (0 clipboard, 1 float), source (0 mine, 1 video, 2 the clipboard) : db
+                                ; source 3 bytes : dw stride : dw width (even), dw lines (0 = empty the slot), dw palette
+                                ; (0 = the desk's). Carry = not enough memory
+K_PICINFO  equ $01D5            ; A = slot, BC = 48 bytes for its palette (0 = none): HL = width, DE = lines; carry = empty

@@ -162,3 +162,21 @@ behind stays on the screen until you paint it. `programs/notepad.asm` (`shift`, 
 
 `K_PAINTING` also gives HL to DE, the screen's x being painted. The editors use it to leave their rows alone when only
 the scroll bar is painted.
+
+## Pictures, a view for the chip, the pointer in lines (API 14; `programs/paint.asm` uses all of it)
+The overlay is `src/pic.asm` (bank 6). **y here is in screen lines** (0-383), not units of two. Registers are in the
+source above each call.
+
+| Call | Does |
+|---|---|
+| `K_POINTERL` | A = 0 the pointer now, 1 where the last press was: HL = x, DE = line, from the window's corner. A bit 0 = button still held, bit 1 = CAPS SHIFT |
+| `K_VIEW` | GA = x, y, w, h (whole 8x8 cells): the place `K_VDRAW` draws in. Outside `draw`, carry = may not draw now (not in front, menu or box up, kernel line, repaint waiting) |
+| `K_VDRAW` | A = chip command (4 box, 5 pattern box, 7 line, 8 point, 14 circle), E = colour, GA from the view's corner. Clipped by chip window 2, which the kernel shuts when your call returns |
+| `K_PATTERN` | HL = 8 bytes, D = ink, E = paper: the pattern `K_VDRAW` 5 fills with |
+| `K_VFLOOD` | A = colour, HL = x, DE = y in the view: the chip's `FILL` of the area of the seed's colour, inside the view. BREAK stops it (carry) |
+| `K_BLIT` | a rectangle by DMA between your memory (`BL_MINE`), a video address (`BL_VIDEO`), the screen (`BL_SCREEN`, clipped to the view) and the clipboard or float (`BL_CLIP`, `BL_FLOAT`, source only) |
+| `K_PALETTE` | HL = 48 bytes (RGB of entries 0-15) or 0, IX = your record: entries 4-14 are yours while your window is in front |
+| `K_PICPUT`, `K_PICINFO` | store a picture as clipboard (slot 0) or float (slot 1); ask its size and palette |
+
+Video memory that is yours to use: banks 12-23 and 36-47 are **Paint's alone**. Banks 48-49 are sprite shapes, 50-61
+the menu's save area (and `FILL`'s maps).

@@ -240,6 +240,15 @@ isr:    push af
         ENTRY api.K_BANK, K_BANK
         ENTRY api.K_MOVE, K_MOVE
         ENTRY api.K_SCROLL, K_SCROLL
+        ENTRY api.K_POINTERL, x_pointerl
+        ENTRY api.K_BLIT, x_blit
+        ENTRY api.K_VIEW, x_view
+        ENTRY api.K_VDRAW, x_vdraw
+        ENTRY api.K_VFLOOD, x_vflood
+        ENTRY api.K_PATTERN, x_pattern
+        ENTRY api.K_PALETTE, K_PALETTE
+        ENTRY api.K_PICPUT, x_picput
+        ENTRY api.K_PICINFO, x_picinfo
 
 K_VERSION:
         ld a,api.API_VER
@@ -304,6 +313,9 @@ callprog:
         ld (INPROG),a
         pop af
         call .go
+        ld a,(V2OPEN)           ; the view's window (K_VDRAW) is shut again
+        or a
+        call nz,v2close
         ld a,(FOPEN)            ; a file it left open (K_WOPEN) is given up
         or a
         call nz,fdrop
@@ -350,7 +362,8 @@ recover:ld sp,$FF00
         jr nz,.theirs
         ld hl,DLG
         ld (hl),0
-.theirs:call G_NOCLIP
+.theirs:call picrec
+        call G_NOCLIP
         REG $48,0               ; (a picture may have been half copied)
         call sprites_off
         ei
@@ -676,6 +689,7 @@ dentry: push hl                 ; A = index: IX = its place
         ret
 
 flush:  call barcheck           ; the bar follows the front window's menus
+        call palsync            ; and the palette
         xor a
 .n:     ld hl,DCNT
         cp (hl)
@@ -1283,8 +1297,12 @@ drawwin:ld (WNUM),a
         pop af
         push af
         call winrec
+        ld hl,INDRAW
+        ld (hl),1
         ld hl,$8003
         call callprog
+        xor a
+        ld (INDRAW),a
 .nocontent:
         ld hl,SAVEC
         ld de,CX0
@@ -2621,6 +2639,7 @@ K_PAINTING:
         org $7000               ; resident, part 3: the rest of slot 3
         INCLUDE "load.asm"
         INCLUDE "banks.asm"
+        INCLUDE "picres.asm"
         ASSERT $ <= $8000
         DISPLAY "resident 3: ", /D, $8000-$, " bytes free"
 
@@ -2649,5 +2668,12 @@ K_PAINTING:
         INCLUDE "print.asm"
         ASSERT $ <= $6000
         DISPLAY "overlay PRINT: ", /D, $6000-$, " bytes free"
+        ENT
+
+        org $C000
+        DISP $4000
+        INCLUDE "pic.asm"
+        ASSERT $ <= $6000
+        DISPLAY "overlay PICT: ", /D, $6000-$, " bytes free"
         ENT
         SAVEBIN "build/desk/kernel.bin",0,$10000        ; banks 0-7 (the spare overlays 6 and 7 are zeros)
