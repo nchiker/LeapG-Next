@@ -553,3 +553,26 @@ grabbed2:
         ret nz
         dec a
         ret
+
+; A = a built-in being started afresh: every bank marked as its window's is freed (its own code and data are the
+; kernel's, marked $FF, so only what it took while running: pages, a float picture), and its page list emptied
+builtfree:
+        push af
+        ld c,a
+        inc c
+        call x_floatoff         ; while BMAP still says whose (keeps C)
+        ld hl,BMAP+POOL
+        ld b,NBANK-POOL
+.f:     ld a,(hl)
+        cp c
+        jr nz,.n
+        ld (hl),0
+.n:     inc hl
+        djnz .f
+        pop af
+        call pagerec
+        ld b,NPAGE
+.z:     ld (hl),0
+        inc hl
+        djnz .z
+        ret

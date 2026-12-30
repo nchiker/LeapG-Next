@@ -416,7 +416,10 @@ recover:ld sp,$FF00
         call unload             ; a loaded one is put out
         call dirty
         jr .on
-.built: push af                 ; the title its header gives (K_TITLE may have changed it), its place and size kept
+.built: push af
+        call builtfree          ; banks taken while running (BREAK may have cut K_PGTAKE in two)
+        pop af
+        push af                 ; the title its header gives (K_TITLE may have changed it), its place and size kept
         call mapprog
         pop af
         push af

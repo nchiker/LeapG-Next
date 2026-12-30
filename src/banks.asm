@@ -22,6 +22,7 @@ IBANK:  db 0,0,0                ; G_IMAGE (src/sprites.asm, write protected): th
 ILEN:   dw 0                    ; the line
 IKEY:   db 0                    ; G_IMAGEK: the see-through colour, the lines still to upload
 IH:     db 0
+IKSRC:  dw 0
 
 ; ---- a file read in pieces -----------------------------------------------------------------------------------------
 ; HL = name: opened for reading. Carry = could not (absent, no card, or one is open already).
