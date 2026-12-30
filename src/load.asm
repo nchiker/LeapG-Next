@@ -1,7 +1,7 @@
 ; Programs loaded from the card (docs/LOADING.md): K_RUN, K_DIR, the bank pool and the line at the bottom.
 
 ; HL = a file's name, up to its dot or zero: that program is opened when the caller has returned
-K_RUN:  ld de,PNAME
+K_RUN:  ld de,RNAME             ; not PNAME: the start loads the programs through that, and their init may call this
         ld b,8
 .c:     ld a,(hl)
         or a
@@ -33,6 +33,10 @@ pending:ld a,(PEND)             ; 1 = K_RUN, 2 = K_RUNDOC
         ld (DOCREQ),a
 .run:   xor a
         ld (PEND),a
+        ld hl,RNAME
+        ld de,PNAME
+        ld bc,8
+        ldir
         call msgclear
         call launch
         ld hl,DOCREQ            ; 1 still: it was open already (a new one has taken it, docnew)
@@ -464,6 +468,12 @@ K_DIR:  ld a,(FOPEN)            ; a file open (K_ROPEN, K_WOPEN) has the card
         pop hl
         scf
         ret z
+        xor a
+        ld (DEAD),a
+        push hl
+        call fpay
+        pop hl
+        ret c
         REG $C4,0
         push hl
         call cwait

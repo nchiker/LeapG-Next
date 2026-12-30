@@ -1,13 +1,17 @@
 // API 18: K_DELETE, K_FREE, K_FCOPY, K_RUNDOC, K_DOCGET, KEY_DOC. Build first: node tools/build-desk.mjs
-//   node tests/filecalls.mjs        (ONLY=delete,free,copy,failures,break,rundoc,refused)
+//   node tests/filecalls.mjs        (ONLY=delete,free,copy,failures,close,silent,dead,break,rundoc,restart,refused)
 import { assemble, boot, createMemoryDisk, eq, ok, sections, runSections, sym, Stop, DLG, PEND, PROGS } from './harness.mjs';
 const { createSlowDisk, createFailingDisk, PENDING } = await import('../vendor/hw-core/core/storage-part.js');
 
 const DOCA = assemble('DOCA', 'tests/fixtures/doc.asm');
 const HANG = assemble('DOCHANG', 'tests/fixtures/doc.asm', ['-DHANG']);
 const patched = (b, at, v) => { const c = Uint8Array.from(b); c[at] = v; return c; };
+const HANGB = assemble('DOCHANGB', 'tests/fixtures/doc.asm', ['-DHANGB']);
+const DOCR = assemble('DOCR', 'tests/fixtures/doc.asm', ['-DBOOT']);
+const STILL = assemble('STATIC', 'tests/fixtures/static.asm');
 const OLD = patched(DOCA, 14, 17);
-const K = { DELETE: 0x1F9, FREE: 0x1FC, FCOPY: 0x1FF, RUNDOC: 0x202, DOCGET: 0x205, WOPEN: 0x163, WCLOSE: 0x169, SAVE: 0x12D };
+const OWED = 0xE5FD, FRAMES = 0xE044, NOANSWER = 129;
+const K = { LOAD: 0x12A, DELETE: 0x1F9, FREE: 0x1FC, FCOPY: 0x1FF, RUNDOC: 0x202, DOCGET: 0x205, WOPEN: 0x163, WCLOSE: 0x169, SAVE: 0x12D };
 const NAME1 = 0x6C80, NAME2 = 0x6CC0, IDLE = sym.get('IDLE'), CPSIZE = 0xE5E2, FOPEN = 0xF076, FOPEN2 = 0xF07F, DOCWIN = 0xE5E0;
 const pattern = (n, seed = 1) => Uint8Array.from({ length: n }, (_, i) => (i * 7 + (i >> 8) * 13 + seed) & 255);
 const same = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
@@ -36,10 +40,19 @@ function machine(host) {
     const idleSP = s.sp, sp = (idleSP - 2) & 0xFFFF;
     d.poke(sp, IDLE & 255); d.poke(sp + 1, IDLE >> 8);
     Object.assign(s, regs, { sp, pc: addr, halted: 0, prefix: 0 });
-    for (let n = 0; !(s.pc === IDLE && s.sp === idleSP); n++) { if (n > 6e7) throw new Stop('call $' + addr.toString(16) + ' did not return, pc=$' + s.pc.toString(16)); d.m.stepInstruction(); }
+    const t0 = d.peek16(0xE044);
+    for (let n = 0; !(s.pc === IDLE && s.sp === idleSP); n++) {
+      if (!(n & 4095) && ((d.peek16(0xE044) - t0) & 0xFFFF) > 4000) throw new Stop('call $' + addr.toString(16) + ' did not return, pc=$' + s.pc.toString(16));
+      d.m.stepInstruction();
+    }
     return { carry: !!(s.f & 1), a: s.a, hl: s.h * 256 + s.l, de: s.d * 256 + s.e };
   };
   const hl = (v) => ({ h: v >> 8, l: v & 255 }), de = (v) => ({ d: v >> 8, e: v & 255 });
+  d.frames = () => d.peek16(FRAMES);
+  // how many frames fn's call takes
+  d.timed = (fn) => { const t = d.frames(), r = fn(); r.frames = (d.frames() - t) & 0xFFFF; return r; };
+  d.save = (name, len = 100) => { d.str(NAME1, name); return d.call(K.SAVE, { ...hl(NAME1), ...de(0x8000), b: len >> 8, c: len & 255 }); };
+  d.load_ = (name, len = 100) => { d.str(NAME1, name); return d.call(K.LOAD, { ...hl(NAME1), ...de(0xC000), b: len >> 8, c: len & 255 }); };
   d.del = (name) => { d.str(NAME1, name); return d.call(K.DELETE, hl(NAME1)); };
   d.free = () => d.call(K.FREE);
   d.copy = (from, to) => { d.str(NAME1, from); d.str(NAME2, to); return d.call(K.FCOPY, { ...hl(NAME1), ...de(NAME2) }); };
@@ -131,8 +144,9 @@ sections.failures = () => {
       ok(there ? same(inner.get('TO.BIN'), old) : !inner.get('TO.BIN'), `${w}: destination as it was (${inner.get('TO.BIN')?.length})`);
       shut(d, inner, w);
       if (!/fails/.test(what)) {                    // the card is still usable (a failing disk fails for ever)
-        inner.put('S.BIN', pattern(300));
-        ok(!d.copy('S.BIN', 'T.BIN').carry || /bytes than|shorter|full/.test(what), w + ': the next copy works');
+        if (disk.on) disk.on = null;
+        inner.put('S.BIN', pattern(100));         // (small: the full cards have little room)
+        ok(!d.copy('S.BIN', 'T.BIN').carry && same(inner.get('T.BIN'), pattern(100)), w + ': the next copy works');
       }
     }
   }
@@ -143,6 +157,119 @@ sections.failures = () => {
   failed(d.copy('FROM.BIN', 'TO.BIN'), 0, 'a file is open');
   eq(d.peek(FOPEN), 1, 'it stays open');
   ok(!d.call(K.WCLOSE).carry && !!disk.get('P.BIN') && !disk.get('TO.BIN'), 'and closes');
+};
+
+sections.close = () => {
+  // the new file is in place once it is flushed: a CLOSE that then fails is not a failed copy
+  const src = pattern(3000, 4), inner = createMemoryDisk({ 'FROM.BIN': src, 'TO.BIN': pattern(50) });
+  let failedClose = 0;
+  const disk = { ...watched(inner), close: (f, n) => { const r = inner.close(f, n); return f.name === 'TO.BIN' ? (failedClose++, { error: 6 }) : r; } };
+  const d = machine(disk);
+  const r = d.copy('FROM.BIN', 'TO.BIN');
+  eq([failedClose, r.carry, r.a], [1, false, 0], 'CLOSE failed after FLUSH: done');
+  ok(same(inner.get('TO.BIN'), src), 'the new file');
+  shut(d, inner, 'close fails');
+};
+
+// a card that stops answering: every wait gives up after 768 frames, once a call, and says it does not know
+const once = (r, what) => ok(r.frames >= 760 && r.frames < 900, `${what}: gave up after one wait, ${r.frames} frames`);
+const unknown = (r, what) => eq([r.carry, r.a], [true, NOANSWER], what);
+
+sections.silent = () => {
+  const src = pattern(3000, 4), old = pattern(50);
+  const card = () => { const w = watched(createMemoryDisk({ 'FROM.BIN': src, 'TO.BIN': old, 'A.TXT': pattern(9) })); return w; };
+  // the copy, stuck at each of its calls
+  for (const [what, hang] of [
+    ['the source\'s open', (k, a) => k === 'open' && a[0] === 'FROM.BIN'], ['a read', (k) => k === 'read'],
+    ['the new file\'s open', (k, a) => k === 'open' && a[0] === 'TO.BIN'], ['a write', (k) => k === 'write'],
+    ['the new file\'s close', (k, a) => k === 'close' && a[0]?.name === 'TO.BIN'],
+  ]) {
+    const disk = card(), d = machine(disk);
+    disk.hang = hang;
+    const r = d.timed(() => d.copy('FROM.BIN', 'TO.BIN'));
+    unknown(r, what);
+    once(r, what);
+    eq([d.peek(FOPEN), d.peek(FOPEN2)], [0, 0], what + ': nothing open for the kernel');
+    disk.hang = null; d.run(30);
+    eq([d.peek(OWED), disk.openFiles], [0, 0], what + ': given up by the desktop itself, once the card answers');
+    const to = disk.get('TO.BIN');
+    ok(same(to, old) || same(to, src), `${what}: "to" is whole (${to?.length})`);
+    ok(!d.copy('FROM.BIN', 'TO.BIN').carry && same(disk.get('TO.BIN'), src), what + ': the card back, the next copy works');
+    eq(d.peek(OWED), 0, what + ': nothing owed');
+    shut(d, disk, what);
+  }
+  // erase and info; and a second call while the first command still runs must not seem to be done
+  for (const [what, method, go] of [['erase', 'erase', (d) => d.del('A.TXT')], ['info', 'info', (d) => d.free()]]) {
+    const disk = card(), d = machine(disk);
+    disk.hang = (k) => k === method;
+    let r = d.timed(() => go(d));
+    unknown(r, what); once(r, what);
+    const t = d.frames();
+    disk.hang = (k) => k === method && ((d.frames() - t) & 0xFFFF) < 900;       // answers in the middle of a second wait
+    r = d.timed(() => go(d));
+    unknown(r, what + ' again, the first still running'); once(r, what + ' again');
+    disk.hang = null; d.run(200);
+    disk.put('A.TXT', pattern(9));              // (the first erase has been done by now)
+    ok(!go(d).carry, what + ': the card back');
+    shut(d, disk, what);
+  }
+  // the older calls: no handle is left behind
+  for (const [what, hang, go] of [
+    ['K_SAVE, its open', (k) => k === 'open', (d) => d.save('S.BIN')], ['K_SAVE, a write', (k) => k === 'write', (d) => d.save('S.BIN', 600)],
+    ['K_LOAD, its open', (k) => k === 'open', (d) => d.load_('A.TXT')], ['K_LOAD, a read', (k) => k === 'read', (d) => d.load_('A.TXT')],
+  ]) {
+    const disk = card(), d = machine(disk);
+    disk.hang = hang;
+    const r = d.timed(() => go(d));
+    ok(r.carry, what + ': failed'); once(r, what);
+    unknown(d.timed(() => d.del('A.TXT')), what + ': and the card still dead');
+    disk.hang = null; d.run(30);
+    ok(!d.save('T.BIN').carry && !d.del('T.BIN').carry, what + ': back: save and delete');
+    shut(d, disk, what);
+  }
+  // no bytes, no end, no error, not busy (a handle closed under the copy's feet): the copy still ends
+  for (const [what, method, handle, at] of [['the source', 'write', 0, 2], ['the new file', 'read', 1, 5]]) {
+    const disk = card(), d = machine(disk);
+    disk.seen = {}; disk.on = (k, n) => { if (k === method && n === at) d.m.added.storage.handles[handle].state = 'closed'; };
+    const r = d.timed(() => d.copy('FROM.BIN', 'TO.BIN'));
+    unknown(r, what + ' gives nothing'); once(r, what + ' gives nothing');
+    if (handle === 0) ok(same(disk.get('TO.BIN'), old), what + ': nothing committed');    // (the new file's handle gone, no DISCARD can reach it)
+    eq([d.peek(FOPEN), d.peek(FOPEN2), d.peek(OWED)], [0, 0, 0], what + ': given up');
+  }
+};
+
+sections.dead = () => {
+  // dead for 2000 frames, past the give-up, then back: nothing stays open
+  for (const [what, method] of [['reading', 'read'], ['writing', 'write']]) {
+    const src = pattern(3000, 4), old = pattern(50);
+    const disk = watched(createMemoryDisk({ 'FROM.BIN': src, 'TO.BIN': old }));
+    const d = machine(disk);
+    const t = d.frames();
+    disk.hang = (k) => k === method && ((d.frames() - t) & 0xFFFF) < 2000;
+    unknown(d.copy('FROM.BIN', 'TO.BIN'), what);
+    ok(d.peek(OWED) !== 0, what + ': a DISCARD is owed');
+    d.run(1500);
+    eq([d.peek(OWED), disk.openFiles], [0, 0], what + ': paid with nothing asked');
+    ok(!d.save('S.BIN').carry && !d.del('S.BIN').carry, what + ': the card back: save and delete');
+    ok(same(disk.get('TO.BIN'), old) && same(disk.get('FROM.BIN'), src), what + ': the files stand');
+    ok(!d.copy('FROM.BIN', 'TO.BIN').carry && same(disk.get('TO.BIN'), src), what + ': and a copy');
+    shut(d, disk, what);
+  }
+};
+
+sections.restart = () => {
+  // a program restored at the start asks for another from its init: the document reaches that one
+  const disk = createMemoryDisk({ 'DOCR.LGP': DOCR, 'DOCB.LGP': DOCA, 'STILL.LGP': STILL });
+  const d = machine(disk);
+  d.rundoc('DOCR', 'X'); d.rundoc('STILL', ''); d.run(400); d.settle();
+  eq(d.order().length, 4, 'two programs and the built-ins');
+  // (restored from the back: DOCR, whose init asks, then STILL, whose name the start puts where K_RUN's was)
+  const e = machine(disk);
+  const b = e.order()[0], name = (w) => String.fromCharCode(...e.bytes(PROGS + 16 * w + 3, 8).filter(Boolean));
+  eq([e.order().length, name(b)], [d.order().length + 1, 'DOCB'], 'the one asked for is opened');
+  const data = e.data(b, 48);
+  eq([data[0], data[1], String.fromCharCode(...data.slice(16, data.indexOf(0, 16)))], [1, 0, 'ONE.TXT'], 'with the document');
+  eq(e.peek(DOCWIN), 0, 'nothing pending');
 };
 
 sections.break = () => {
@@ -164,6 +291,13 @@ sections.break = () => {
   eq([...d.data(w, 8)].slice(5), [1, 128, 1], 'the program was told: carry, stopped, returned');
   ok(d.order().includes(w) && same(disk.get('OUT.BIN'), old), 'it is still open, the old file stands');
   shut(d, disk, 'BREAK in a program');
+  // BREAK held through a slow read, and on: the copy that stops gives the program its second again (K_BUSY)
+  disk = card(); d = machine(disk);
+  const q = d.load(['DOCA']).DOCA;
+  disk.hang = (k) => k === 'read';
+  d.down(['w']); d.run(10); d.up(['w']); d.down(['^', ' ']); d.run(45); disk.hang = null; d.run(80); d.up(['^', ' ']); d.settle();
+  ok(d.order().includes(q), 'the program was not stopped');
+  eq([...d.data(q, 9)].slice(5), [1, 128, 1, 1], 'it had its answer and worked on');
   // the card stops answering in the middle and BREAK is held: the program is stopped, both handles are given up
   for (const [what, method, at] of [['a read', 'read', 30], ['a write', 'write', 30], ['the second open', 'open', 1]]) {
     disk = card(); d = machine(disk);
@@ -227,7 +361,7 @@ sections.rundoc = () => {
 };
 
 sections.refused = () => {
-  const disk = createMemoryDisk({ 'DOCA.LGP': DOCA, 'HANG.LGP': HANG, 'BAD.LGP': DOCA.slice(0, 10) });
+  const disk = createMemoryDisk({ 'DOCA.LGP': DOCA, 'HANG.LGP': HANG, 'HANGB.LGP': HANGB, 'BAD.LGP': DOCA.slice(0, 10) });
   const d = machine(disk);
   const none = (what) => {
     eq([d.peek(DOCWIN), d.peek(PEND), d.peek(0xE5E1)], [0, 0, 0], what + ': nothing pending');
@@ -239,6 +373,10 @@ sections.refused = () => {
   d.str(NAME1, 'HANG'); d.str(NAME2, 'A.TXT'); d.call(K.RUNDOC, { h: NAME1 >> 8, l: NAME1 & 255, d: NAME2 >> 8, e: NAME2 & 255 });
   d.run(20); d.down(['^', ' ']); d.run(90); d.up(['^', ' ']); d.run(10); d.settle();
   eq(d.order().length, 2, 'the hung one is gone'); none('stopped in init');
+  d.str(NAME1, 'HANGB'); d.str(NAME2, 'A.TXT'); d.call(K.RUNDOC, { h: NAME1 >> 8, l: NAME1 & 255, d: NAME2 >> 8, e: NAME2 & 255 });
+  d.run(20); eq(d.peek(DOCWIN) > 0, true, 'waiting for the one that is stuck');
+  d.down(['^', ' ']); d.run(90); d.up(['^', ' ']); d.run(10); d.settle();
+  eq(d.order().length, 2, 'it is gone'); none('stopped before it took it');
   // and the next open of a program gets none
   d.load(['DOCA']);
   const w = d.order()[0];

@@ -13,6 +13,9 @@
         db 3, "Doc"
 init:   ld hl,$C000
         inc (hl)
+        IFDEF HANGB
+        jr $                    ; stuck before it takes its document
+        ENDIF
         ld hl,$C010
         call K_DOCGET
         ld a,0
@@ -20,6 +23,15 @@ init:   ld hl,$C000
         ld ($C001),a
         IFDEF HANG
         jr $
+        ENDIF
+        IFDEF BOOT
+        ld a,($C001)            ; started with no document (the desktop's start): the other is asked for, from init
+        or a
+        jr z,.own
+        ld hl,other
+        ld de,one
+        call K_RUNDOC
+.own:
         ENDIF
         ld a,1
         jp K_GRAB
@@ -70,9 +82,18 @@ key:    cp KEY_DOC
         jr nz,.f
         ld hl,me
         jp K_RUNDOC
-.f:     cp "f"
+.f:     cp "w"                  ; as f, and then forty frames more of work
+        jr nz,.f2
+        call .copy
+        ld b,40
+.spin:  halt
+        djnz .spin
+        ld hl,$C008
+        inc (hl)
+        ret
+.f2:    cp "f"
         ret nz
-        ld hl,from
+.copy:  ld hl,from
         ld de,to
         call K_FCOPY
         ld ($C006),a

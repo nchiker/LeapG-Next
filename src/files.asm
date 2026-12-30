@@ -33,8 +33,8 @@ K_FREE: call cready
         xor a
         ret
 
-; handle 0 chosen and idle, for a command of its own. Carry (A = 0) = a file is open, no storage, or it stays busy.
-; Keeps HL, DE.
+; handle 0 chosen and the part idle, for a command of its own (a command that is running would have ours ignored, and
+; seem done). Carry: A = 0 a file is open or no storage, CARD_NOANSWER it stays busy. Keeps HL, DE.
 cready: ld a,(FOPEN)
         or a
         jr nz,.no
@@ -42,24 +42,38 @@ cready: ld a,(FOPEN)
         call creg
         and $80                 ; fitted?
         jr z,.no
+        xor a
+        ld (DEAD),a
+        push hl
+        push de
+        call fpay
+        call nc,cidle
+        pop de
+        pop hl
+        jr c,.late
         REG $C4,0
-        call cwait              ; (its carry may be an old command's error)
-        ld a,$C1
-        call creg
-        and ST_BUSY             ; a command still running: ours would be ignored, and seem done
-        ret z                   ; (carry clear)
+        or a
+        ret
 .no:    xor a
         scf
         ret
-
-; after a failure: A = the part's error code (0 = none: it gave up waiting), carry
-cerr:   ld a,$C3
-        call creg
+.late:  ld a,api.CARD_NOANSWER
         scf
         ret
 
+; after a failure: A = the part's error code, or CARD_NOANSWER when the wait gave up (the outcome is not known); carry
+cerr:   ld a,(DEAD)
+        or a
+        ld a,api.CARD_NOANSWER
+        jr nz,.c
+        ld a,$C3
+        call creg
+.c:     scf
+        ret
+
 ; HL = from, DE = to: through handle 0 (reading) and 1 (writing), a piece of up to 256 bytes at a time. What is written
-; takes the old file's place only at FLUSH, after the whole has been read; anything wrong before that is DISCARDed.
+; takes the old file's place only at FLUSH, after the whole has been read; anything wrong before that is DISCARDed. After
+; any failure "to" is whole: the old file or the new one.
 K_FCOPY:
         ld a,(FOPEN)
         or a
@@ -117,7 +131,7 @@ K_FCOPY:
         jr nz,.end
         call .stalled
         jr c,.read
-        jp .fail
+        jp .silent
 .got:   ld a,$C7
         out (SELECT),a
         ld c,DATA
@@ -146,7 +160,7 @@ K_FCOPY:
         jr nz,.room
         call .stalled
         jr c,.write
-        jp .fail
+        jp .silent
 .room:  call piece              ; B = the lesser of it and LEFT (0 = 256)
         ld a,$C7
         out (SELECT),a
@@ -173,10 +187,14 @@ K_FCOPY:
         REG $C2,5               ; FLUSH: a full card fails here, and DISCARD still finds the old file
         call cwait
         jr c,.fail
+; the new file is in its place now, whatever CLOSE says, so long as it answers
         REG $C2,4
         call cwait
-        jr c,.fail
-        xor a
+        jr nc,.closed
+        ld a,(DEAD)
+        or a
+        jr nz,.fail
+.closed:xor a
         ld (FOPEN2),a
         REG $C4,0
         call cwait
@@ -192,8 +210,11 @@ K_FCOPY:
         ld a,api.CARD_STOPPED
         scf
         ret
+.silent:ld a,api.CARD_NOANSWER  ; no bytes, no end, no error for 768 frames
+        scf
+        jr .give
 .fail:  call cerr               ; (before DISCARD clears it)
-        push af
+.give:  push af
         call fdrop
         pop af
         ret
@@ -251,7 +272,7 @@ K_RUNDOC:
         pop hl
         xor a
         ld (DOCWIN),a           ; an untaken one would now read as the new name
-        ld a,(PNAME)
+        ld a,(RNAME)
         or a
         ret z
         ld a,(hl)

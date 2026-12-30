@@ -65,7 +65,8 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
   bank away while it runs (it saves and restores register `$32`). Never call into slot 1 while a bank is shown.
 - Slots 0 and 1 are write protected: a variable of code there is lost without a sound. Put it in `$7000` or slot 7.
 - Slot 2 is a kernel overlay (`src/overlay.asm`): resident code reaches it only through the `x_` entries, and no pointer
-  into it is kept. A test that pokes strings or scratch must not use kernel code addresses ($6900 is free).
+  into it is kept. A test that pokes strings or scratch must not use kernel code addresses ($6C40-$6CFF is free; $6900-$69FF is
+  `K_FCOPY`'s buffer, fine only in a test that makes no copy).
 - Only the interrupt writes the sprite registers; everything else writes the shadow at `$E750`.
 - Slot 7 variables are spread: `$E000-$E0FF` drawing, `$E100-$E4FF` windows and programs, `$E700` loading, `$E730` pointer,
   `$E7E0` menus, `$F000` kernel. A word variable once overlapped its neighbour (`MW`): check both bytes.

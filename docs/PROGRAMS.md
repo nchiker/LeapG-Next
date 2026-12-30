@@ -143,15 +143,19 @@ own code and data, whatever `$A000` shows). Overlapping copies are right. Carry 
 | `K_DOCGET` `$0205` | HL = 13-byte buffer | the name, zero ended; carry = none waiting |
 
 **The card calls.** After carry, A says why: `CARD_REFUSED` 0 (the kernel said no: a file of yours is open, from = to, no
-storage, the card stays busy, or the file came short), `CARD_NONE` 1, `CARD_NOFILE` 2, `CARD_BADNAME` 3, `CARD_FULL` 4,
-`CARD_READONLY` 5, `CARD_FAILED` 6, `CARD_STOPPED` 128. They wait for the card and change every register.
+storage, or the file came short or long), `CARD_NONE` 1, `CARD_NOFILE` 2, `CARD_BADNAME` 3, `CARD_FULL` 4 (also the
+board's answer for a source over 16 MB), `CARD_READONLY` 5, `CARD_FAILED` 6, `CARD_STATE` 10 (the part's "wrong state"),
+`CARD_STOPPED` 128, `CARD_NOANSWER` 129. 129 means the card did not answer for 13 s and **the outcome is not known**: the
+command may still be done. Say so, and look with `K_DIR` before saying more. They wait for the card and change every
+register.
 
 - `K_FCOPY` copies through two handles, 256 bytes at a time, and **replaces an existing "to" without asking**: look with
-  `K_DIR` and ask first. After any failure "to" is as it was before, or is not there; "from" is never written. Names are
+  `K_DIR` and ask first. **"to" is always whole**: the old file or the new one (with no old one, the new one or none);
+  "from" is never written. Names are
   compared without regard to case. It calls `K_BUSY` itself, so a long file is not taken for a stuck program; BREAK/Esc
   held stops the copy (`CARD_STOPPED`), and you carry on.
 - **Rename** is `K_FCOPY`, then `K_DELETE` of the old name only if the copy gave no carry.
-- `K_FREE` may answer low on FAT16 while the card is still being counted.
+- `K_FREE` may answer low on FAT16 while the card is still being counted, and stops at `$FFFFFE00` on the board.
 
 **Opening with a document.** `K_RUNDOC` is `K_RUN` plus a name (up to 12 letters; an empty one makes it `K_RUN`). Both
 names are copied at once. It is done when your routine has returned, and not while a box is asked for or up (so you may

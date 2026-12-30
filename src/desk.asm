@@ -58,8 +58,12 @@ DOCREQ  equ $E5E1               ; the launch going on carries DOCBUF's document
 CPSIZE  equ $E5E2               ; 4: K_FCOPY, bytes of the file still to come
 CPSTALL equ $E5E6               ; word: FRAMES at its last progress
 DOCBUF  equ $E5E8               ; 13: the document's name, zero ended
+RNAME   equ $E5F5               ; 8: the program K_RUN asked for, zero filled
+OWED    equ $E5FD               ; bit n: handle n is still to be DISCARDed (src/card.asm)
+DEAD    equ $E5FE               ; not 0: the card's last wait gave up
 CPBUF   equ $6900               ; 256: K_FCOPY's piece (between the printing's variables and the menus' labels)
-        ASSERT DOCBUF+13 <= $E600
+        ASSERT PEXT+1 <= CPBUF && CPBUF+256 <= MBUF
+        ASSERT DOCBUF+13 <= RNAME && RNAME+8 <= OWED && DEAD < $E600
 THEME   equ $F077
 BUFP    equ $F078
 LEFT    equ $F07A
@@ -283,6 +287,7 @@ IDLE:   halt
         call keys
         call pointer
         call dbreak
+        call owes
         ld a,(MENU)             ; a menu is modal
         or a
         jr nz,IDLE
