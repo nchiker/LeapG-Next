@@ -20,6 +20,9 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | approved |
 | 7 | Pictures from Paint in Write documents | approved |
 
+## Before stage 2: room
+`MEMORY_PLAN.md` (Opus): kernel overlays, bigger programs, Write restructured. In that order, each reviewed.
+
 ## Chip audit (owner: use the chip's features, do not redo them)
 Done 2026-12-29: `CHIP_AUDIT.md`. In stage 2, in this order: editors scroll by chip copy; DMA for text moves and
 `G_IMAGE`; menu close restores by copy; Write typing copies the line's tail. The font drawing has no chip command that
