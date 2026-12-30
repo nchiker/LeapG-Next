@@ -11,7 +11,7 @@ const DOCR = assemble('DOCR', 'tests/fixtures/doc.asm', ['-DBOOT']);
 const STILL = assemble('STATIC', 'tests/fixtures/static.asm');
 const OLD = patched(DOCA, 14, 17);
 const OWED = 0xE5FD, FRAMES = 0xE044, NOANSWER = 129;
-const K = { LOAD: 0x12A, DELETE: 0x1F9, FREE: 0x1FC, FCOPY: 0x1FF, RUNDOC: 0x202, DOCGET: 0x205, WOPEN: 0x163, WCLOSE: 0x169, SAVE: 0x12D };
+const K = { LOAD: 0x12A, DIR: 0x139, ROPEN: 0x1AB, READ: 0x1AE, DELETE: 0x1F9, FREE: 0x1FC, FCOPY: 0x1FF, RUNDOC: 0x202, DOCGET: 0x205, WOPEN: 0x163, WCLOSE: 0x169, SAVE: 0x12D };
 const NAME1 = 0x6C80, NAME2 = 0x6CC0, IDLE = sym.get('IDLE'), CPSIZE = 0xE5E2, FOPEN = 0xF076, FOPEN2 = 0xF07F, DOCWIN = 0xE5E0;
 const pattern = (n, seed = 1) => Uint8Array.from({ length: n }, (_, i) => (i * 7 + (i >> 8) * 13 + seed) & 255);
 const same = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
@@ -226,6 +226,66 @@ sections.silent = () => {
     disk.hang = null; d.run(30);
     ok(!d.save('T.BIN').carry && !d.del('T.BIN').carry, what + ': back: save and delete');
     shut(d, disk, what);
+  }
+  // the next call while a command given up is still running: it must wait for that command, not have its own ignored and
+  // take the old answer for itself (it once erased A for B, wrote B over A, listed an empty card and read for ever)
+  const A = pattern(500, 2), B = pattern(700, 3), X = pattern(9);
+  const names = (d, n) => Array.from({ length: n }, (_, i) => String.fromCharCode(...d.bytes(0xC000 + 16 * i, 12).filter(Boolean)));
+  const ops = {
+    'delete B': (d) => d.del('B.TXT'), 'save B': (d) => d.save('B.TXT', 100), 'the list': (d) => d.call(K.DIR, { h: 0, l: 0, d: 0xC0, e: 0 }),
+    'load A': (d) => d.load_('A.TXT', 1000),
+  };
+  for (const [op, go] of Object.entries(ops)) {
+    for (const [when, ms] of [['answers in time', 768 + 400], ['answers too late', 768 + 900]]) {
+      for (const end of ['done', 'failed']) {
+        const what = `erase X ${end} late, ${op}, the card ${when}`;
+        const inner = createMemoryDisk({ 'X.TXT': X, 'A.TXT': A, 'B.TXT': B }), disk = watched(inner), d = machine(disk);
+        const erase = disk.erase, t = d.frames();
+        let first = true;
+        disk.erase = (...a) => {
+          if (!first) return erase(...a);
+          if (((d.frames() - t) & 0xFFFF) < ms) return PENDING;
+          first = false;
+          return end === 'failed' ? { error: 6 } : erase(...a);
+        };
+        unknown(d.del('X.TXT'), what + ': X');
+        const own = Array.from({ length: 100 }, (_, i) => d.peek(0x8000 + i));
+        const r = d.timed(() => go(d));
+        const has = (n, bytes) => same(inner.get(n), bytes);
+        const xThere = end === 'failed' || when !== 'answers in time';
+        if (when === 'answers in time') {
+          ok(!r.carry, `${what}: done (A = ${r.a})`);
+          if (op === 'delete B') ok(!inner.get('B.TXT') && has('A.TXT', A), what + ': B went, A stayed');
+          if (op === 'save B') ok(has('B.TXT', Uint8Array.from(own)) && has('A.TXT', A), what + ': B written, A stayed');
+          if (op === 'the list') eq(names(d, r.a), inner.names(), what + ': what is there');
+          if (op === 'load A') ok(same(Uint8Array.from(d.bytes(0xC000, 500)), A), what + ': A read');
+        } else {
+          ok(r.carry, what + ': failed');
+          once(r, what);
+          ok(has('A.TXT', A) && has('B.TXT', B), what + ': nothing else touched');
+          d.run(200);
+          ok(!go(d).carry, what + ': and later it works');
+        }
+        eq(!!inner.get('X.TXT'), when === 'answers in time' ? xThere : end === 'failed', what + ': X');
+        shut(d, disk, what);
+      }
+    }
+  }
+  // each piece loop ends on a handle that gives no bytes, no end, no error and is not busy
+  for (const [what, method, at, go] of [
+    ['K_LOAD', 'read', 3, (d) => d.load_('L.BIN', 3000)], ['K_SAVE', 'write', 2, (d) => d.save('S.BIN', 3000)],
+    ['K_READ', null, 0, (d) => {
+      d.str(NAME1, 'L.BIN'); d.call(K.ROPEN, { h: NAME1 >> 8, l: NAME1 & 255 });
+      d.m.added.storage.handles[0].state = 'closed';
+      return d.call(K.READ, { d: 0xC0, e: 0, b: 8, c: 0 });
+    }],
+  ]) {
+    const disk = watched(createMemoryDisk({ 'L.BIN': pattern(2000) })), d = machine(disk);
+    disk.seen = {}; disk.on = (k, n) => { if (k === method && n === at) d.m.added.storage.handles[0].state = 'closed'; };
+    const r = d.timed(() => go(d));
+    ok(r.carry, what + ' with nothing coming: failed');
+    once(r, what + ' with nothing coming');
+    eq([d.peek(FOPEN), d.peek(OWED)], [0, 0], what + ': given up');
   }
   // no bytes, no end, no error, not busy (a handle closed under the copy's feet): the copy still ends
   for (const [what, method, handle, at] of [['the source', 'write', 0, 2], ['the new file', 'read', 1, 5]]) {

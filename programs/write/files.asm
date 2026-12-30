@@ -189,7 +189,8 @@ load:   xor a
         jp nz,.no
         ld hl,(FD_SIZE)
         ld (SIZEB),hl
-        ld a,h                  ; an emptied autosave copy (dropcopy: its text has been saved) is not a text to load
+        ld a,(FD_SIZE+2)        ; an emptied autosave copy (dropcopy: its text has been saved) is not a text to load
+        or h
         or l
         jr nz,.full
         ld hl,FD_NAME

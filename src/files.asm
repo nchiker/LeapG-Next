@@ -115,7 +115,7 @@ K_FCOPY:
         ld e,2
         call fsend
         jp c,.fail
-.piece: call .stamp             ; a piece done, or the first to come
+.piece: call cstamp             ; a piece done, or the first to come
 .read:  call .brk
         jp nc,.stop
         REG $C4,0
@@ -129,7 +129,7 @@ K_FCOPY:
         call creg
         and ST_EOF
         jr nz,.end
-        call .stalled
+        call cstall
         jr c,.read
         jp .silent
 .got:   ld a,$C7
@@ -151,14 +151,14 @@ K_FCOPY:
         ld hl,CPBUF
         ld (BUFP),hl
         REG $C4,1
-        call .stamp
+        call cstamp
 .write: call cwait
         jp c,.fail
         call avail              ; DE = room
         ld a,d
         or e
         jr nz,.room
-        call .stalled
+        call cstall
         jr c,.write
         jp .silent
 .room:  call piece              ; B = the lesser of it and LEFT (0 = 256)
@@ -227,19 +227,6 @@ K_FCOPY:
         in a,($FE)
         rra
         ret
-.stamp: ld hl,(FRAMES)
-        ld (CPSTALL),hl
-        ret
-; carry = not yet 768 frames since .stamp
-.stalled:
-        ld hl,(FRAMES)
-        ld de,(CPSTALL)
-        or a
-        sbc hl,de
-        ld a,h
-        cp 3
-        ret
-
 ; Z = the names at HL and DE are the same file (the card folds case). Keeps HL, DE.
 samename:
         push hl

@@ -251,9 +251,9 @@ sections.write_busy = () => {
 
 sections.write_bad = () => {
   const liar = wri('abc', [1, 1, 1, 1]); liar[6] = 9;
-  const d = writer({ ...WF, 'BAD.WRI': Buffer.from('nonsense here'), 'LIAR.WRI': liar, 'BIG.TXT': Buffer.from('q'.repeat(32050)), 'P.PNT': Buffer.from('PNT1\0\x02\x80\x01\0junk') });
+  const d = writer({ ...WF, 'BIG.ASV': Buffer.alloc(65536, 65), 'BAD.WRI': Buffer.from('nonsense here'), 'LIAR.WRI': liar, 'BIG.TXT': Buffer.from('q'.repeat(32050)), 'P.PNT': Buffer.from('PNT1\0\x02\x80\x01\0junk') });
   d.rundoc('WRITE', 'B.TXT'); d.type('x');
-  for (const [doc, say] of [['NONE.WRI', 'Not found'], ['BAD.WRI', 'Not a Write file'], ['LIAR.WRI', 'Not a Write file'], ['BIG.TXT', 'Too big to open'], ['P.PNT', 'Not a Write file']]) {
+  for (const [doc, say] of [['NONE.WRI', 'Not found'], ['BAD.WRI', 'Not a Write file'], ['LIAR.WRI', 'Not a Write file'], ['BIG.TXT', 'Too big to open'], ['BIG.ASV', 'Too big to open'], ['P.PNT', 'Not a Write file']]) {
     const before = d.disk.get(doc) && Buffer.from(d.disk.get(doc));
     d.rundoc('WRITE', doc); d.button(0);
     const s = d.st();

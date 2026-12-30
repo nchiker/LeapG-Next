@@ -1,7 +1,9 @@
 ; Whole files on the card, through the storage part (Hardware-IDE docs/STORAGE.md), handle 0 (K_FCOPY: and 1, FOPEN2). Interrupts stay on: the
 ; interrupt never touches the part or the register selector. A wait gives up after 768 frames (13 s) and sets DEAD: what
-; is then given up is not waited for again (fdrop). A part that runs a command ignores another, so a DISCARD that could not
-; be given stays owed (OWED, a bit a handle) and is given before the next use of the card (fpay).
+; is then given up is not waited for again (fdrop). A part that runs a command ignores another, and the board's storage
+; program looks at the chosen handle ($C4) only when it gets to the command: so no command is given and $C4 is not changed
+; before cidle says the chosen handle is not BUSY. A DISCARD that cannot be given, or has not finished, stays owed (OWED,
+; a bit a handle) and is seen to before the next use of the card (fpay).
 ST_BUSY equ 1
 ST_ERR  equ 2
 ST_EOF  equ 4
@@ -57,9 +59,9 @@ fopen:  ld a,(FOPEN)
         ld (DEAD),a
         ld (PON),a              ; (a printing begun earlier went with its file)
         call fpay
+        call nc,cidle           ; a command still running (an ERASE given up, say) would have ours ignored
         ret c
         REG $C4,0
-        call cwait
         call fsend
         ret nc
         ld a,(DEAD)             ; no answer: the open may still happen, so it is given up
@@ -84,7 +86,7 @@ fsend:  ld a,$C7
         call cwait
         ret
 
-; give up an open file: a written one is left as it was before. Also K_FCOPY's second one. Handle 0 is left chosen.
+; give up an open file: a written one is left as it was before. Also K_FCOPY's second one.
 fdrop:  ld a,(FOPEN2)
         add a,a                 ; 2 = handle 1's
         or 1
@@ -95,44 +97,66 @@ fdrop:  ld a,(FOPEN2)
         xor a
         ld (FOPEN),a
         ld (FOPEN2),a
-; give the DISCARDs owed, handle 1's first. Carry = the part runs a command (they stay owed). Handle 0 is left chosen.
-; (BREAK may have cut in on a command still running: it would ignore DISCARD)
+; give the DISCARDs owed, handle 1's first; a bit is cleared once its handle is seen closed with nothing running. Carry =
+; some are still owed, and $C4 is as the unfinished command needs it. (BREAK may have cut in on a command still running.)
 fpay:   ld a,(OWED)
         or a
         ret z                   ; (carry clear)
         call cidle
-        jr c,.out
+        ret c
         ld a,(OWED)
         and 2
-        jr z,.zero
-        REG $C4,1
-        call .drop
-        ld a,(OWED)
-        and 1
-        ld (OWED),a
-        jr fpay
-.zero:  REG $C4,0
-        call .drop
-        xor a
-        ld (OWED),a
-        ret
-.out:   REG $C4,0               ; (the flags stay)
-        ret
-.drop:  REG $C2,11              ; taken: nothing was running
-        ld a,(DEAD)
+        rrca                    ; the handle: 1, else 0
+        ld c,a
+        ld b,$C4
+        call setreg
+        call .open
+        jr z,.paid
+        REG $C2,11              ; taken: no command runs. The board may still be filling or emptying a buffer, and then
+        ld a,(DEAD)             ; starts this one later, reading $C4 then
         or a
+        call z,cwait
+        ld a,$C1
+        call creg
+        rrca
+        ret c                   ; unfinished
+        call .open
+        scf
         ret nz
-        jp cwait
+.paid:  ld a,(OWED)
+        bit 1,a
+        jr z,.none
+        and 1
+        jr .set
+.none:  xor a
+.set:   ld (OWED),a
+        jr fpay
+.open:  ld a,$C1
+        call creg
+        and $20                 ; OPEN
+        ret
 
-; carry = a command is still running (waited for, unless a wait has already given up). Handle 4, which is none, is left
-; chosen, so that BUSY says nothing of a handle's data or room.
-cidle:  REG $C4,4
-        ld a,(DEAD)
+; carry = the chosen handle stays BUSY (waited for, unless a wait has already given up): a command may be running, and
+; nothing may be given nor another handle chosen. Keeps BC, DE, HL.
+cidle:  ld a,(DEAD)
         or a
         call z,cwait            ; (its carry may be an old command's error)
         ld a,$C1
         call creg
         rrca                    ; BUSY
+        ret
+
+; a piece loop that gets no bytes, no end, no error and no BUSY (the handle is not what it was) is given up after 768
+; frames. cstamp: progress. cstall: carry = not yet. Spoil HL, DE (cstamp: HL).
+cstamp: ld hl,(FRAMES)
+        ld (CPSTALL),hl
+        ret
+cstall: ld hl,(FRAMES)
+        ld de,(CPSTALL)
+        or a
+        sbc hl,de
+        ld a,h
+        cp 3
         ret
 
 ; the desktop's loop, while DISCARDs are owed: give them as soon as the card answers, without ever waiting for it. (The
@@ -164,6 +188,7 @@ K_LOAD: ld (BUFP),de
         ret c
         ld a,1
         ld (FOPEN),a
+        call cstamp
 .l:     call cwait
         jr c,.fail
         call avail              ; DE = bytes ready
@@ -173,8 +198,11 @@ K_LOAD: ld (BUFP),de
         ld a,$C1
         call creg
         and ST_EOF
-        jr z,.l
-        call fclose
+        jr nz,.eof
+        call cstall
+        jr c,.l
+        jr .fail
+.eof:   call fclose
         ld bc,(GOT)
         ret
 .some:  call piece              ; B = how many of them fit (0 = 256), carry = none
@@ -185,6 +213,7 @@ K_LOAD: ld (BUFP),de
         ld hl,(BUFP)
         inir
         ld (BUFP),hl
+        call cstamp
         jr .l
 .fail:  call fdrop
         scf
@@ -216,7 +245,8 @@ K_WRITE:ld a,(FOPEN)
         ret nz
         ld (BUFP),de
         ld (LEFT),bc
-wloop:  ld hl,(LEFT)
+wloop:  call cstamp
+.l:     ld hl,(LEFT)
         ld a,h
         or l
         ret z                   ; (carry clear)
@@ -225,8 +255,11 @@ wloop:  ld hl,(LEFT)
         call avail              ; DE = room
         ld a,d
         or e
-        jr z,wloop
-        call piece
+        jr nz,.room
+        call cstall
+        jr c,.l
+        jr .fail
+.room:  call piece
         ld a,$C7
         out (SELECT),a
         ld c,DATA

@@ -39,6 +39,7 @@ K_READ: ld (BUFP),de
         cp 2
         scf
         ret nz
+        call cstamp
 .l:     ld hl,(LEFT)
         ld a,h
         or l
@@ -52,7 +53,10 @@ K_READ: ld (BUFP),de
         ld a,$C1
         call creg
         and ST_EOF
-        jr z,.l
+        jr nz,.done
+        call cstall
+        jr c,.l
+        jr .fail
 .done:  ld bc,(GOT)
         or a
         ret
@@ -63,6 +67,7 @@ K_READ: ld (BUFP),de
         ld hl,(BUFP)
         inir
         ld (BUFP),hl
+        call cstamp
         jr .l
 .fail:  call fdrop
         ld bc,(GOT)

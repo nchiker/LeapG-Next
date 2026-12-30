@@ -470,14 +470,10 @@ K_DIR:  ld a,(FOPEN)            ; a file open (K_ROPEN, K_WOPEN) has the card
         ret z
         xor a
         ld (DEAD),a
-        push hl
         call fpay
-        pop hl
+        call nc,cidle           ; a command still running would have ours ignored
         ret c
         REG $C4,0
-        push hl
-        call cwait
-        pop hl
         ld a,$C8                ; the entry to start at, four bytes
         out (SELECT),a
         ld a,l
