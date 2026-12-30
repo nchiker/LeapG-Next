@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 12
+API_VER equ 13
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -138,3 +138,7 @@ NPAGE_MAX  equ 16               ; pages a program may ask for, code and data tog
 ; The header of a program with pages has "LX" for "LG" and, after the title's 31 bytes:
 ;       org $8035 : db code pages, data pages : dw bytes of the base image (57-16384)
 ; The file is the base image and then each code page whole (8192 bytes each). Pages are numbered code first, from 0.
+; version 13 (docs/PROGRAMS.md): what is on the screen already, moved by the chip instead of painted again.
+K_SCROLL   equ $01BA            ; IX = my window; HL = x0, DE = x1, B = y0, C = y1 inside it (as K_INVWIN), A = the y that
+                                ; y0 goes to. Carry = not done, paint it as usual (not in front, a menu or box up, outside
+                                ; the window, or something there not yet painted). From key or tick, never draw.

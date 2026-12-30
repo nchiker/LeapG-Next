@@ -48,6 +48,16 @@ G_IMAGE:ld (ISRC),hl
         call vopen
         ld a,(OLD14)
         call .slot
+        ld a,(OLD14)            ; the banks of slots 4-6: the DMA goes by bank, not by what the processor sees
+        ld (IBANK),a
+        ld a,$15
+        out (SELECT),a
+        in a,(DATA)
+        ld (IBANK+1),a
+        ld a,$16
+        out (SELECT),a
+        in a,(DATA)
+        ld (IBANK+2),a
         ld bc,(GA+6)
 .row:   push bc
         ld hl,(ILINE)
@@ -59,6 +69,8 @@ G_IMAGE:ld (ISRC),hl
         ld de,(CY1)
         or a
         sbc hl,de
+        jr nc,.next
+        call idma               ; pixels in $8000-$DFFF: one go, straight to the screen
         jr nc,.next
         ld hl,(ISRC)
         ld de,VBUF
@@ -107,6 +119,98 @@ G_IMAGE:ld (ISRC),hl
         out (DATA),a
         ret
 
+; The line at ISRC (ICOUNT bytes) to screen line ILINE from ILEFT by DMA, a go for each 8K bank it lies in. Carry = not
+; done, or not all (not in slots 4-6, or no added memory there): the caller copies it through VBUF.
+idma:   ld hl,(ISRC)
+        ld a,h
+        cp $80
+        ret c
+        ld de,(ICOUNT)
+        ld (ILEN),de
+        add hl,de
+        ret c                   ; past the end of the memory
+        ld de,$E001
+        sbc hl,de               ; (carry is clear)
+        ccf
+        ret c
+        ld a,1                  ; from added memory to video memory
+        ld (DMAD),a
+        inc a
+        ld (DMAD+4),a
+        ld hl,(ILEFT)
+        srl h
+        rr l
+        ld a,l
+        ld (DMAD+5),a
+        ld hl,(ILINE)
+        ld (DMAD+6),hl
+        xor a
+        ld (DMAD+10),a
+        ld (DMAD+11),a
+        ld hl,(ISRC)
+.go:    ld a,h                  ; the slot: (address / 8192) - 4
+        rlca
+        rlca
+        rlca
+        and 3
+        ld e,a
+        ld d,0
+        push hl
+        ld hl,IBANK
+        add hl,de
+        ld c,(hl)
+        pop hl
+        ld a,c
+        cp NBANK
+        ccf
+        ret c
+        ld a,l
+        ld (DMAD+1),a
+        ld a,c                  ; bank * 8192 + the place in it
+        rrca
+        rrca
+        rrca
+        ld b,a
+        and $E0
+        ld e,a
+        ld a,h
+        and $1F
+        or e
+        ld (DMAD+2),a
+        ld a,b
+        and $1F
+        ld (DMAD+3),a
+        push hl
+        ld a,h                  ; the part: what is left, or to the bank's end
+        and $1F
+        ld d,a
+        ld e,l
+        ld hl,$2000
+        or a
+        sbc hl,de
+        ld de,(ILEN)
+        call umin
+        ld (DMAD+8),hl
+        push hl
+        call dmarun
+        pop de                  ; DE = the part
+        pop hl
+        ret c
+        add hl,de
+        push hl
+        ld hl,(ILEN)
+        or a
+        sbc hl,de
+        ld (ILEN),hl
+        ld a,h
+        or l
+        ld hl,(DMAD+5)          ; (the target on by the part: under a line)
+        add hl,de
+        ld (DMAD+5),hl
+        pop hl
+        jr nz,.go
+        or a
+        ret
 ; A = shape 0-31, HL = 256 bytes, 16 x 16, a byte a pixel; colour 1 is see-through
 G_SHAPE:and 31
         push af

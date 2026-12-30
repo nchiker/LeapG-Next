@@ -148,3 +148,17 @@ list inside your window.
 right of its title bar; it, or a double click on the title, fills the area below the menu bar, and again puts it back.
 Your program sees a change of size.
 
+
+## Moving what is on the screen (API 13)
+`K_SCROLL` (IX = your record; HL = x0, DE = x1, B = y0, C = y1 inside the window, as `K_INVWIN`; A = the y that y0 goes
+to) moves that band with the chip's copy. Overlaps are right. x1 may be your width (the frame's columns are the same in
+every row, so a band from 0 copies whole bytes; keep x0 and x1 even). Call it from `key` or `tick`, never `draw`.
+Carry = not done, nothing moved: your window is not in front, a menu or box is up, the band is not inside the window, the
+kernel's line lies over it, or something there still waits to be painted. Then paint it as usual.
+
+What the chip moved is yours to account for: your idea of what each row shows must move with it, and what the move left
+behind stays on the screen until you paint it. `programs/notepad.asm` (`shift`, rows of one height) and
+`programs/write.asm` (`shift`, rows of different heights) are the examples.
+
+`K_PAINTING` also gives HL to DE, the screen's x being painted. The editors use it to leave their rows alone when only
+the scroll bar is painted.

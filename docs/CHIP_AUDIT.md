@@ -100,5 +100,9 @@ The command set in the FPGA is `VALID = 32'h00075DFE` (`scld2_conn.v:8`, decode 
 
 Also: keep the colour rule off everywhere in Paint, and do not rely on cell records after direct writes.
 
+## Built (2026-12-29, lab only, not on the board)
+A, D and `G_IMAGE` of C. D keeps the menu's rectangle in video banks 50-61 by DMA, not in picture 1. The editors' text
+moves (C) wait for Write's restructure; `K_MOVE` can already do them. B and E are not built.
+
 ## Suggested order
 1. A (scroll by copy). 2. Board test of FILL and video-to-video DMA in mode 5 before Paint's contract. 3. C (DMA editor moves, G_IMAGE). 4. D (menu save-under). 5. B. 6. E only after a measurement.

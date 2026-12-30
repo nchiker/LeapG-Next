@@ -33,6 +33,7 @@ The **master** is the committed picture, off screen in video memory. **The scree
 | 12-23 | 98,304 | canvas buffer A: 512 x 384, 256 bytes a line, 96K |
 | 24-35 | 196,608 | picture 1: the kernel's letters and icons; Paint takes lines 304-311 for its pattern strip |
 | 36-47 | 294,912 | canvas buffer B |
+| 50-61 | 409,600 | an open menu keeps what it covers here (`src/menu.asm`); no program runs meanwhile |
 | 56-61 | | FILL's work maps (overwritten by every fill) |
 
 - A and B are master and Undo. **Before each change:** copy master to Undo (one linear DMA, 24 goes). **Undo swaps the two

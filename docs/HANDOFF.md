@@ -21,6 +21,10 @@ use the mouse in LeapG-Next. Not reported one by one: the pointer's speed, drag,
 **Bigger programs (API 12, 2026-12-29; lab only):** pages, `K_BANK`, `K_MOVE`, reading a file in pieces
 (`docs/LOADING.md`, `tests/banks.mjs`).
 
+**Chip calls (API 13, 2026-12-29; lab only):** `K_SCROLL` (Notepad and Write), `G_IMAGE` by DMA, menus closed by copy
+(`tests/chip.mjs`). Board check: scroll in both editors, open and close menus over text, the showpiece's picture (the DMA
+from added memory to video has not been seen on the board from this program; the Paint probe tried video to video).
+
 ## Board check (the owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
     cd ~/Projects/2068-Hardware-IDE
@@ -63,6 +67,7 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 - Drawing calls change IX and IY. Slot 4 is both program code and the window onto video memory.
 - `G_FTEXT` shows a command bank over slot 1 while it copies a glyph: that code is below `$2000`, and the interrupt puts the
   bank away while it runs (it saves and restores register `$32`). Never call into slot 1 while a bank is shown.
+- Slots 0 and 1 are write protected: a variable of code there is lost without a sound. Put it in `$7000` or slot 7.
 - Slot 2 is a kernel overlay (`src/overlay.asm`): resident code reaches it only through the `x_` entries, and no pointer
   into it is kept. A test that pokes strings or scratch must not use kernel code addresses ($6900 is free).
 - Only the interrupt writes the sprite registers; everything else writes the shadow at `$E750`.

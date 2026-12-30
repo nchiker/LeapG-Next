@@ -239,6 +239,7 @@ isr:    push af
         ENTRY api.K_RCLOSE, K_RCLOSE
         ENTRY api.K_BANK, K_BANK
         ENTRY api.K_MOVE, K_MOVE
+        ENTRY api.K_SCROLL, K_SCROLL
 
 K_VERSION:
         ld a,api.API_VER
@@ -2595,8 +2596,9 @@ K_NUM:  ld bc,-10000
         ld (de),a
         inc de
         ret
-; a program's call, from draw: B to C = the screen's y units being painted
+; a program's call, from draw: B to C = the screen's y units being painted, HL to DE = the screen's x (API 13)
 K_PAINTING:
+        ld de,(CX1)
         ld hl,(CY0)
         srl h
         rr l
@@ -2606,6 +2608,7 @@ K_PAINTING:
         srl h
         rr l
         ld c,l
+        ld hl,(CX0)
         ret
         ASSERT $ <= $4000       ; resident, part 1: slots 0 and 1. Slot 2 is the overlays' window
         DISPLAY "resident 1: ", /D, $4000-$, " bytes free"
