@@ -101,7 +101,7 @@ sections.rows = () => {
     d.away(); d.paintOk(SEVENBAR[1 + m] + ' closed');
   }
   d.openClick(4); eq(d.labels()[0], 'Desk colour', 'View is still the kernel\'s'); d.away();
-  d.openClick(0); eq(d.labels()[0], 'Open a program.', 'and Leap'); d.away();
+  d.openClick(0); eq(d.labels()[0], 'Programs...', 'and Leap'); d.away();
   d.paintOk('after all');
 };
 

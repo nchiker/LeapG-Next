@@ -1,4 +1,4 @@
-// Boots the set with build/lgp on a card in memory, opens "Open a program", loads two and saves build/load-*.png.
+// Boots the set with build/lgp on a card in memory, opens "Programs", loads two and saves build/load-*.png.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { deflateSync, crc32 } from 'node:zlib';
 const { machineFor } = await import('../vendor/hw-core/core/config.js');

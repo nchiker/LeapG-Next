@@ -1,6 +1,6 @@
 // The pointer: the 'To test' section of docs/POINTER.md, written from the contract.
 //   node tools/build-desk.mjs && node tests/pointer.mjs
-// Environment: ONLY=speed,mouse,busy,button,targets,limits,clicks,list,sprites,random; SEED (one seed of the random part; default 1-4);
+// Environment: ONLY=speed,mouse,busy,button,targets,limits,clicks,sprites,random; SEED (one seed of the random part; default 1-4);
 // OPS (random strokes a seed, default 120). PLANT=1: a fault is put into what each section looks at; every section must fail.
 // ALL=1 prints every failure. The pointer is put where a check wants it by writing its position; the arrows themselves are checked in 'speed'.
 import { boot, diskOf, assemble, read, ok, eq, sections, runSections, rng, current, PLANT, ARROW, PX, PY, DRAG, MENU, MX0, THEME, PROGS } from './harness.mjs';
@@ -410,37 +410,6 @@ sections.clicks = () => {
   eq([d.order()[0], got(c)], [c, k], 'raised by that click, which it does not get');
   stroke(d, M, [[g().x + 20, 2 * (g().y + 20)]], 'the next click');
   eq(got(c).clicks, k.clicks + 1, 'the next one it gets');
-};
-
-// ---- "Open a program": click a row to choose it, click it again to open it -----------------------------------------
-sections.list = () => {
-  const files = {};
-  for (let i = 0; i < 14; i++) files['P' + String(i).padStart(2, '0')] = STATIC;
-  const d = boot(diskOf(files));
-  d.press(['x']); d.press(['x']);
-  d.press(['3']);
-  const front = () => (d.order()[0] === 2 ? 'list' : String.fromCharCode(...d.bytes(PROGS + 16 * d.order()[0] + 3, 8).filter(Boolean)));
-  const g = d.geom(2), rows = (g.h - 24) >> 3;
-  const row = (r, l = 0, x = 40) => [g.x + x, 2 * (g.y + 14 + 8 * r) + l];
-  d.click(...row(3));
-  eq(front(), 'list', 'the first click only chooses'); d.paintOk('row chosen');
-  d.click(...row(5));
-  eq(front(), 'list', 'a click on another row only chooses');
-  d.click(...row(5, 15, g.w - 30));
-  eq(front(), PLANT ? 'P09' : 'P05', 'the second click on a row opens it');
-  d.press(['3']); d.click(...row(0)); d.press(['\n']); eq(front(), 'P00', 'the chosen row is the one ENTER opens');
-  // under the last row and the help line: nothing
-  d.press(['3']); d.click(...row(2));
-  for (const c of [g.y + 14 + 8 * rows, g.y + g.h - 9, g.y + 12, g.y + 13]) { d.click(g.x + 40, 2 * c); d.click(g.x + 40, 2 * c); }
-  eq(front(), 'list', 'clicks outside the rows open nothing');
-  d.press(['\n']); eq(front(), 'P02', 'and change no choice');
-  // scrolled: the rows are the ones on show
-  d.press(['3']);
-  for (let i = 0; i < 20; i++) d.press(['j'], 1);
-  d.paintOk('scrolled list');
-  const top = 14 - rows;
-  d.click(...row(1)); d.paintOk('row chosen in a scrolled list'); d.click(...row(1));
-  eq(front(), 'P' + String(top + 1).padStart(2, '0'), 'scrolled list: the second row on show');
 };
 
 // ---- sprites: the pointer on top, programs' shifted by two ---------------------------------------------------------

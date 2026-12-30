@@ -3,8 +3,8 @@
 Written and built overnight while the owner was away; the choices marked (default) are easy to change.
 
 ## What the owner sees
-- **CAPS SHIFT + O** (or `3`) opens **Open a program**: the card's `*.LGP` files, sorted. `J` / `K` move, ENTER opens,
-  `R` reads the card again (default).
+- **CAPS SHIFT + O** (or `3`, or Leap > Programs...) opens **Programs**: the card's `*.LGP` files as icons (API 19:
+  `docs/LAUNCHER.md`, which also has the icon block a file may carry).
 - A loaded program gets its own window and runs beside the others. `X` closes it and gives its memory back.
 - Opening a program that is already open brings its window to the front.
 - A refusal (no file, not a program, no memory, too many windows) shows one line at the bottom of the screen until a key.
@@ -16,7 +16,7 @@ Written and built overnight while the owner was away; the choices marked (defaul
 than the kernel's (a bigger program: "Programs with pages" below). On the board `c:` files are sent with `node tools/fpga-send.mjs NAME.LGP`.
 
 ## Kernel
-- 14 windows. Window n is program n. 0-2 are built in (Counter, the showpiece or a second Counter, Open a program).
+- 14 windows. Window n is program n. 0-2 are built in (Counter, the showpiece or a second Counter, Programs).
 - Added banks: 0-7 kernel (with its overlays), 8-13 built-in code, 14-16 their data, 17 the clipboard, **18-223 the pool** (3 banks
   a loaded program and its pages; the window table allows 11 programs). The bank map (`BMAP`, resident, a byte each of
   224) holds 0 (free), `$FF` (the kernel's, or not fitted: the start reads register `$18`, so a 512K machine has 18-63)

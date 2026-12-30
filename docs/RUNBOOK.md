@@ -174,6 +174,17 @@ Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set 
 card action says "No card" once. In Write, a mouse button held while Ctrl+S is pressed can leave a selection after the
 list (Undo restores what a letter then replaces).
 
+### The icon launcher (API 19; send the set and every `.LGP` together: all the files changed)
+1. CAPS SHIFT + `O`: a window "Programs" with icons and names (Calculator, Counter, Counter 2, Notepad, Paint, Puzzle,
+   Write). Note how long until the window shows, and how long until the last icon is in.
+2. Close and open it again: the icons are there at once. `R`: plain icons, then the real ones come back.
+3. Click an icon (highlight), double click opens. `J` `K`, ENTER. With no mouse the arrows move the pointer.
+4. Open Paint and Write: the bottom line says "Opening Paint..." until it is in; note the time, and that the line goes.
+5. Make the window narrow and low: a scroll bar; click below and above its thumb.
+6. Restart with programs open: "Opening ..." for each, then the desktop as it was.
+7. The icons' see-through parts: nothing black or blue around any icon, also the chosen one.
+   (New on the chip's side: a DMA from added memory to picture 1, then a see-through copy from it. Lab only so far.)
+
 ## Decisions waiting for the owner
 - Write shows a picture in the desktop's colours; its own palette is used in the file and on paper. Showing it in its own
   colours would recolour the whole desktop while Write is in front. Want that?

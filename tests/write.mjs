@@ -868,11 +868,11 @@ sections.long_lines = () => {                      // more than 2048 lines (a se
 sections.long_memory = () => {                     // too few banks: refused, nothing taken; just enough: loaded
   const need = 3 + 16;
   const d = boot(diskOf({ WRITE: LGP.WRITE }), { seed: SEED });
+  d.press(['3']);                                 // "Programs" first: it keeps a bank of icons (docs/LAUNCHER.md)
   const bmap = () => d.bytes(BMAP, NBANK), free = bmap().map((v, b) => (v ? -1 : b)).filter((b) => b >= 0);
   ok(free.length >= need, `free banks ${free.length}`);
   for (const b of free.slice(need - 1)) d.poke(BMAP + b, 255);
   const before = bmap(), pic = d.picture();
-  d.press(['3']);
   const wins = d.order().length;
   d.press(['\n']);
   must([d.order().length, bmap()], [wins, before], `${need - 1} banks: not loaded, none taken`);
@@ -894,7 +894,7 @@ sections.long_break = () => {                      // stuck with a code page sho
   d.memory.ram.set([0x18, 0xFE], at);              // the arrows' routine never returns
   d.nk[NK.left >> 3] |= 1 << (NK.left & 7); d.run(8); d.nk[NK.left >> 3] &= ~(1 << (NK.left & 7)); d.run(60);
   d.down(['^', ' ']); d.run(110); d.up(['^', ' ']); d.run(20); d.settle();
-  must([d.isOpen(), banks(), d.bytes(PAGES, 448).some(Boolean), d.peek(0xF076)], [false, clean, false, 0], 'closed: banks back, no file open');
+  must([d.isOpen(), banks(), d.bytes(PAGES, 448).some((v, i) => v && (i >> 5) !== 2), d.peek(0xF076)], [false, clean, false, 0], 'closed: banks back, no file open');
   d.paintOk('after BREAK');
   d.press(['x']);
   const again = d.load(['WRITE'], { keepList: true }).WRITE; d.w = again; d.settle();

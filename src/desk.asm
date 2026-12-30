@@ -8,7 +8,7 @@ DATA    equ $2F
 
 NPROG   equ 3                   ; built in; window n belongs to program n, and NPROG up are loaded from the card
 NWIN    equ 14
-FILESW  equ 2                   ; the built-in "Open a program"
+FILESW  equ 2                   ; the built-in "Programs" (programs/files.asm)
 NBANK   equ 224                 ; added banks in 1,792K (the board); a machine with fewer: register $18 says, at the start
 KBANKS  equ 8                   ; the kernel's: 0-3 as above (2 is the SYS overlay), 4-7 the other overlays
 CLIPBNK equ KBANKS+3*NPROG      ; the clipboard's (after the built-ins': 2 of code each, then 1 of data)
@@ -276,6 +276,8 @@ isr:    push af
         ENTRY api.K_FCOPY, x_fcopy
         ENTRY api.K_RUNDOC, x_rundoc
         ENTRY api.K_DOCGET, x_docget
+        ENTRY api.G_IMAGEK, G_IMAGEK
+        ENTRY api.K_FRAMES, K_FRAMES
 
 K_VERSION:
         ld a,api.API_VER
@@ -392,6 +394,7 @@ recover:ld sp,$FF00
         ld (hl),0
 .theirs:call picrec
         call G_NOCLIP
+        call openclr            ; "Opening ..." of a program stopped while starting
         REG $48,0               ; (a picture may have been half copied)
         call sprites_off
         ei
@@ -2252,8 +2255,7 @@ grabbed:ld a,(ZCNT)
         call winrec
         pop bc
         ld a,(ix+WIN_GRAB)
-        or a
-        ret
+        jp plaingrab
 ; a program's call: A = 1, every plain key is mine while I am in front; 0 gives the shortcuts back
 K_GRAB: push af
         ld a,(PWHO)
@@ -2295,7 +2297,7 @@ closeme:ld a,(CLOSEME)
         call nz,k_open          ; (from tick while behind: forward first)
         jp k_shut
 
-; the window "Open a program", and a key that says it was asked for
+; the window "Programs", and a key that says it was asked for
 openfiles:
         ld a,FILESW
         call k_open
@@ -2421,7 +2423,7 @@ edmode: call .is
         cp 3
         ld a,2
         ret nc
-        jp grabbed
+        jp grabbed2
 
 ; A = scan's code: the editor's codes put in, and LASTKEY forgotten when a held one is due again
 edkey:  ld c,a
@@ -2641,6 +2643,9 @@ K_NUM:  ld bc,-10000
         inc de
         ret
 ; a program's call: it is busy, not stuck. Keeps every register.
+K_FRAMES:
+        ld hl,(FRAMES)
+        ret
 K_BUSY: push af
         xor a
         ld (BRKN),a

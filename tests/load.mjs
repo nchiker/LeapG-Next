@@ -106,7 +106,9 @@ function boot(disk, { wait = true, seed = 1 } = {}) {
     for (let n = 0; peek(TSEEN) === was; n++) { if (n > 300) throw new Stop('the loop does not turn, ' + where()); m.runFrame(); }
     runToIdle('turn');
   };
-  const settle = () => { turn(); turn(); for (let n = 0; peek(PEND) || peek(DCNT); n++) { if (n > 50) throw new Stop('never settles'); turn(); } for (let n = 0; busy(); n++) { if (n > 4e6) throw new Stop('chip stays busy'); m.stepInstruction(); } runToIdle('settle'); };
+  // "Programs" reads the card a file a turn: waited for while its window is open
+  const reading = () => Array.from({ length: peek(ZCNT) }, (_, i) => peek(ZLIST + i)).includes(2) && memory.ram[peek(PROGS + 34) * BANK + 3] === 1;
+  const settle = () => { turn(); turn(); for (let n = 0; peek(PEND) || peek(DCNT); n++) { if (n > 50) throw new Stop('never settles'); turn(); } for (let n = 0; reading(); n++) { if (n > 300) throw new Stop('the card is never read through'); turn(); } for (let n = 0; busy(); n++) { if (n > 4e6) throw new Stop('chip stays busy'); m.stepInstruction(); } runToIdle('settle'); };
   const key = (ch, down) => { const r = ROWS.findIndex((s) => s.includes(ch)), b = ROWS[r].indexOf(ch); if (down) m.keyboard.matrix[r] &= ~(1 << b) & 0xFF; else m.keyboard.matrix[r] |= 1 << b; };
   const down = (keys) => keys.forEach((k) => key(k, true)), up = (keys) => keys.forEach((k) => key(k, false));
   const fillStack = () => { filled = true; for (let a = STACK_LO; a < 0xFF00; a++) if (a < state.sp) poke(a, 0xA7 ^ (a & 255)); };
@@ -142,7 +144,8 @@ function boot(disk, { wait = true, seed = 1 } = {}) {
       if (w >= NPROG && !open) ok(bytes(PROGS + 16 * w, 16).every((v) => !v), `${what}: program entry ${w} of no window is not empty`);
       if (w >= NPROG && open) for (const b of banksOf(w)) { ok(b >= POOL && b < NBANK && !used.has(b), `${what}: window ${w} has bank ${b}`); used.add(b); want[b] = 1; }
     }
-    const got = bmap().map((v) => (v ? 1 : 0));
+    // "Programs" (window 2) keeps the icons in pages of its own, taken as needed and never given back while it runs
+    const got = bmap().map((v, i) => (v && !(v === 3 && i >= POOL) ? 1 : 0));
     ok(same(got, want), `${what}: bank map: banks ${got.map((v, i) => (v !== want[i] ? i + (v ? ' taken' : ' free') : '')).filter(Boolean).join(', ')} wrongly`);
   };
   const picture = () => video.ram.slice(0, PICTURE);
@@ -175,7 +178,7 @@ function boot(disk, { wait = true, seed = 1 } = {}) {
   };
   const paintOk = (what) => { const d = paintDiff(); return ok(!d, `${what}: picture differs from K_PAINTALL: ${d}`); };
 
-  // ---- the "Open a program" window, driven as its user does
+  // ---- the "Programs" window, driven as its user does
   if (wait) { deepest.ops = Math.max(deepest.ops, depth()); fillStack(); }
   const list = { sel: 0, count: 0 };
   const openFiles = (keys = ['3']) => { press(keys); list.count = listed(disk).length; list.sel = Math.max(0, Math.min(list.sel, list.count - 1)); };
@@ -203,7 +206,7 @@ sections.listing = () => {
   const want = listed(disk);
   eq(want.length, lgp.length, 'the test card');
   d.openFiles(['^', 'o']);
-  eq(d.front(), '#3', 'CAPS SHIFT + O opens "Open a program"');
+  eq(d.front(), '#3', 'CAPS SHIFT + O opens "Programs"');
   d.paintOk('the list');
   const got = [];
   for (let i = 0; i < want.length; i++) {
@@ -284,19 +287,21 @@ sections.banks = () => {
   for (let i = 1; i <= 11; i++) files['S' + String(i).padStart(2, '0')] = i & 1 ? STATIC : COUNTER;
   const disk = diskOf(files), d = boot(disk);
   d.press(['x']); d.press(['x']);
-  const clean = d.bmap(), rnd = mulberry(99);
+  // (without the launcher's own pages of icons: banksRight)
+  const freed = () => d.bmap().map((v, i) => (v === 3 && i >= POOL ? 0 : v));
+  const clean = freed(), rnd = mulberry(99);
   for (let i = 0; i < 40; i++) {
     d.open('S' + String(1 + (rnd() % 11)).padStart(2, '0'));
     if (!ok(d.names().length === 2, `cycle ${i}: not opened: ${d.names()}`)) break;
     d.press(['x']);
     if (PLANT && i === 5) d.poke(BMAP + 40, 1);
-    if (!ok(same(d.bmap(), clean), `cycle ${i}: banks not returned`)) break;
+    if (!ok(same(freed(), clean), `cycle ${i}: banks not returned`)) break;
   }
   d.banksRight('after the cycles');
   // fill the window table, then close in another order
   const all = Object.keys(files);
   for (const id of all) d.open(id);
-  eq(d.names().length, 12, '11 loaded windows and "Open a program"');
+  eq(d.names().length, 12, '11 loaded windows and "Programs"');
   d.banksRight('11 loaded'); d.paintOk('11 loaded');
   for (let i = 0; i < 8; i++) {
     const id = all[rnd() % all.length];
@@ -305,7 +310,7 @@ sections.banks = () => {
   }
   d.paintOk('after closing and reopening');
   for (let i = 0; i < 20 && d.names().length; i++) d.press(['x']);
-  eq([d.names(), d.bmap()], [[], clean], 'all closed, all banks back');
+  eq([d.names(), freed()], [[], clean], 'all closed, all banks back');
   d.paintOk('all closed');
 };
 
@@ -583,7 +588,7 @@ function replay(seed, ops) {
     const n = failed + quietFails;
     d.banksRight(label);
     ok(d.state.sp === 0xFF00 || d.state.sp === 0xFEFE, label + ': stack pointer at idle $' + d.state.sp.toString(16));
-    // a change of height of "Open a program" (it draws from its bottom edge): said once, K_PAINTALL's picture taken over
+    // a change of height of "Programs" (it draws from its bottom edge): said once, K_PAINTALL's picture taken over
     // and the run goes on looking for other faults
     const resized = last?.type === 'size' && /shorter|taller/.test(last.name) && model.z[0] === '#3';
     const diff = d.paintDiff(PLANT && label.endsWith('operation 3'), () => resized);
@@ -624,10 +629,10 @@ function shrink(seed, ops) {
 }
 let shrunk = false;
 sections.random = () => {
-  // the shortest form of what the random runs find in "Open a program", as a check of its own
+  // the shortest form of what the random runs find in "Programs", as a check of its own
   const c = boot(diskOf(RANDOM_FILES));                             // eleven files: the list fills the window
   c.press(['3']); c.press(['q'], 1);
-  c.paintOk('"Open a program" made one step shorter (3, then Q)');
+  c.paintOk('"Programs" made one step shorter (3, then Q)');
   for (const seed of process.env.SEED ? [Number(process.env.SEED)] : [1, 2, 3]) {
     const ops = sequence(seed, Number(process.env.OPS ?? 150)), r = replay(seed, ops);
     console.log(`     random seed ${seed}: ${r.at < 0 ? ops.length + ' operations, all right' : 'stopped at operation ' + r.at + ' of ' + ops.length}, ${r.seconds} seconds ticked, up to ${r.maxWindows} windows`);

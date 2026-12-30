@@ -2,6 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { writeIcons, icon } from './icons.mjs';
+import { withIcon } from './lgp.mjs';
 const FBANK0 = 14;               // as in tools/ffonts.mjs
 const root = fileURLToPath(new URL('..', import.meta.url));
 const at = (p) => root + p;
@@ -10,6 +12,7 @@ rmSync(at('build/desk'), { recursive: true, force: true });
 mkdirSync(at('build/desk'), { recursive: true });
 run('node', ['tools/assets.mjs']);
 run('node', ['tools/ffonts.mjs']);
+writeIcons();
 const asm = (args) => {
   try { execFileSync('sjasmplus', ['--nologo', '--msg=war', ...args], { cwd: root, stdio: 'inherit' }); } catch { process.exit(1); }
 };
@@ -31,7 +34,10 @@ writeFileSync(at('build/desk/HOME.ROM'), home);
 asm(['-Isrc', '-DOUT="build/desk/files.bin"', 'programs/files.asm']);
 // programs for the card's c: (docs/LOADING.md): build/lgp/*.LGP, cut after their last byte used
 mkdirSync(at('build/lgp'), { recursive: true });
-for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'counter', ['-DSECOND']], ['CALC', 'calc', []], ['PUZZLE', 'puzzle', []], ['NOTEPAD', 'notepad', []], ['WRITE', 'write', []], ['PAINT', 'paint', []]]) {
+// each with the name and icon "Programs" shows (tools/icons.mjs)
+for (const [name, file, flags, shown, art] of [['COUNTER', 'counter', [], 'Counter', 'counter'], ['COUNTER2', 'counter', ['-DSECOND'], 'Counter 2', 'counter2'],
+  ['CALC', 'calc', [], 'Calculator', 'calc'], ['PUZZLE', 'puzzle', [], 'Puzzle', 'puzzle'], ['NOTEPAD', 'notepad', [], 'Notepad', 'notepad'], ['WRITE', 'write', [], 'Write', 'write'],
+  ['PAINT', 'paint', [], 'Paint', 'paint']]) {
   // a program with pages ("LX", docs/LOADING.md) saves its base image and each code page apart: here put together
   const pages = [1, 2, 3, 4].map((n) => `build/lgp/${name}.p${n}`);
   asm(['-Isrc', '-Iprograms', ...flags, `-DOUT="build/lgp/${name}.LGP"`, ...pages.map((p, i) => `-DOUT${i + 1}="${p}"`), `programs/${file}.asm`]);
@@ -48,7 +54,7 @@ for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'cou
     out = image.subarray(0, end);
   }
   for (const p of pages) rmSync(at(p), { force: true });
-  writeFileSync(at(`build/lgp/${name}.LGP`), out);
+  writeFileSync(at(`build/lgp/${name}.LGP`), withIcon(out, shown, icon(art)));
 }
 // after them, from command bank 14 (tools/ffonts.mjs, FBANK0), the fonts of G_FTEXT: the loader does not copy those
 const fonts = Buffer.concat([readFileSync(at('build/ffont.bin')), readFileSync(at('build/xfont.bin'))]);

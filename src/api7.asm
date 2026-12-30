@@ -130,7 +130,7 @@ t_leap: db 4,"Leap"
 t_file: db 4,"File"
 t_edit: db 4,"Edit"
 t_view: db 4,"View"
-i_open: db 15,"Open a program."
+i_open: db 11,"Programs..."
 i_close:db 12,"Close window"
 i_none: db 11,"Nothing yet"
 i_theme:db 11,"Desk colour"
@@ -531,3 +531,25 @@ progpick:
         ld (MENUSEL),a
         ld c,3
         jp tokey
+
+; ---- K_GRAB 3 (API 19): the arrows and pages only ------------------------------------------------------------------
+; A = WIN_GRAB: Z = the plain keys are not the program's
+plaingrab:
+        cp 3
+        jr z,.no
+        or a
+        ret
+.no:    xor a
+        ret
+; for edmode: the front window's WIN_GRAB, 3 counting as 2 (the arrows are its)
+grabbed2:
+        ld a,(ZCNT)
+        or a
+        ret z
+        ld a,(ZLIST)
+        call winrec
+        ld a,(ix+WIN_GRAB)
+        cp 3
+        ret nz
+        dec a
+        ret

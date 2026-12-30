@@ -102,9 +102,12 @@ export function boot(disk = createMemoryDisk(), { seed = 1, memory: fitted = SLO
   const settle = () => {
     turn(); turn();
     for (let n = 0; peek(PEND) || (peek(DCNT) && !peek(MENU)) || peek(DLG) === 1 || peek(DLG) === 2; n++) { if (n > 80) throw new Stop('never settles'); turn(); }
+    // "Programs" reads the card a file a turn: wait for it (while its window is open)
+    for (let n = 0; reading(); n++) { if (n > 300) throw new Stop('the card is never read through'); turn(); }
     for (let n = 0; busy(); n++) { if (n > 4e6) throw new Stop('chip stays busy'); m.stepInstruction(); }
     runToIdle();
   };
+  const reading = () => !peek(MENU) && peek(DLG) < 3 && Array.from({ length: peek(ZCNT) }, (_, i) => peek(ZLIST + i)).includes(2) && memory.ram[peek(PROGS + 34) * BANK + 3] === 1;
   const key = (ch, down) => { const r = ROWS.findIndex((s) => s.includes(ch)), b = ROWS[r].indexOf(ch); if (down) m.keyboard.matrix[r] &= ~(1 << b) & 0xFF; else m.keyboard.matrix[r] |= 1 << b; };
   const down = (keys) => keys.forEach((k) => key(k, true)), up = (keys) => keys.forEach((k) => key(k, false));
   const press = (keys, n = 2) => { down(keys); for (let i = 0; i < (peek(DLG) >= 3 ? Math.max(n, 2) : n); i++) turn(); up(keys); settle(); };   // a dialog's turn is one frame

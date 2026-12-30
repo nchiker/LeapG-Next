@@ -28,7 +28,7 @@ depend on the window's size.
 
 Use it for: the question before closing unsaved work, "Replace?", failures (not saved, not found, too big, no card),
 Open and Save As (a centred file box, replacing the list drawn inside the window), and in Write: Print (paper size) and
-page setup later. Notepad, Write and the kernel's "Open a program" all use the shared one.
+page setup later. Notepad, Write and the kernel all use the shared one.
 
 ## As built (2026-12-29, lab only)
 - Entries: `K_DIALOG` $01A2, `K_FILEBOX` $01A5, `K_DLGSEL` $01A8; `KEY_DIALOG` = 5. Block: `PROGRAMS.md`.
@@ -36,6 +36,6 @@ page setup later. Notepad, Write and the kernel's "Open a program" all use the s
 - The file box is 440 pixels wide with the list, its scroll bar now clickable (page up / down). "Replace?" stays inside it.
 - Radio buttons are the chip's `CIRCLE` (command 14); the rest is its box fill and letters. No processor drawing.
 - Buttons light while held and act when let go; the file box's own buttons act when let go on the one pressed (no light).
-- **Not done: the kernel's "Open a program"** is still its window (`programs/files.asm`), not a box.
+- "Programs" (`programs/files.asm`) is a window of its own, not a box (`docs/LAUNCHER.md`).
 - The kernel's line at the bottom is drawn over windows and goes at the next key or click, as before.
 
