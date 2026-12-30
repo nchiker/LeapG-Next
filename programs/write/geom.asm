@@ -146,16 +146,24 @@ tabstop:push bc
         ld h,b
         ld l,c
         jr .x
-.def:   ex de,hl
-        ld hl,0
-        ld bc,40
-.m:     add hl,bc
-        jr c,.x                 ; (past any place there is: never round again)
-        ld a,e
-        sub l
-        ld a,d
-        sbc a,h
-        jr nc,.m
+.def:   push hl                 ; the next multiple of 40: by division (a line may hold thousands of tabs)
+        ld b,16
+        xor a
+.dv:    add hl,hl
+        rla
+        cp 40
+        jr c,.nx
+        sub 40
+.nx:    djnz .dv
+        ld c,a
+        pop hl
+        ld a,40
+        sub c
+        ld c,a
+        ld b,0
+        add hl,bc
+        jr nc,.x
+        ld hl,$FFFF             ; (past any place there is)
 .x:     pop de
         pop bc
         ret
