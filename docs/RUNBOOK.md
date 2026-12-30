@@ -16,7 +16,7 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | built, lab only; Opus review done, fixes in |
 | 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print (`API7.md`, "Pages"; API 15) | built, lab only; Opus review next |
 | 4 | Find and Change (Write; Find in Notepad) | built, lab only; Opus review next |
-| 5 | Font menu: serif, sans, typewriter; outline and shadow | approved |
+| 5 | Font menu: serif, sans, typewriter; outline and shadow (`API16.md`) | built, lab only; Opus review next |
 | 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only |
 | 7 | Pictures from Paint in Write documents | approved |
 
@@ -143,6 +143,15 @@ screen (stage 1). The tests below were not reported one by one.
 | 47 | In a long text (about 20K), Ctrl+H > Change All on a common word, then Ctrl+Z; note both times | all changed, all back; the times |
 | 48 | Ctrl+D, page view, make the window as low as it goes and type | the typing line is above the status line (not in the very lowest windows) |
 | 49 | In NOTEPAD: Ctrl+W, Ctrl+Q | finds and goes round |
+
+### Stage 5 (faces, API 16; send the set, which is now 27 banks, and every `.LGP` together)
+| # | Do | Good if |
+|---|---|---|
+| 50 | In WRITE, type a line in each Font and each size | the letters look as in the lab and are readable on the monitor (say which size is hard to read) |
+| 51 | Style > Outline, then Shadow, at Large and Huge; select it | clean edges, no leftovers; white edges on the blue |
+| 52 | Type quickly in Shadow, Huge; scroll a long serif text | typing keeps up; note the speed (lab: up to 0.2 s for a full line) |
+| 53 | Save, open again; Print and open the `.PS` on a computer | faces come back; Times, Courier, outline and shadow on the page |
+| 54 | Start any other program and Notepad | text and menus as before |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 

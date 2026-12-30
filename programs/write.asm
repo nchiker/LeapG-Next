@@ -342,6 +342,7 @@ cmds:   CM 255,do_new : CM 255,do_open : CM 255,do_save : CM 255,do_saveas : CM 
         CM 255,c_revert : CM 255,c_auto : CM 255,c_about
         CM 2,c_break : CM 2,c_header : CM 2,c_footer : CM 2,c_pnum : CM 2,c_pview
         CM 2,c_find : CM 2,c_next : CM 2,c_prev : CM 2,c_chg
+        CM 0,c_plain : CM 0,c_serif : CM 0,c_sans : CM 0,c_type : CM 0,c_outline : CM 0,c_shadow
 
 ; all of the window again, and what it shows remembered
 repaint:ld hl,$FFFF
@@ -355,15 +356,7 @@ repaint:ld hl,$FFFF
         ld (RSHOWN),a
         call keeptop
         call effect
-        ld hl,(EFF)
-        ld a,(ESPC)
-        add a,a
-        ld d,a
-        ld a,(PAGE)
-        or d
-        add a,a
-        or h
-        ld h,a
+        call tbsig
         ld (TBSIG),hl
         call allsigs
 .all:   ld ix,(WINP)
@@ -580,7 +573,7 @@ flag:   db 0, .e-.s
         db 0,0,0
         ENDM
 
-menus:  db 4
+menus:  db 5
         db 4,"File" : db 12
         MI 1, f_new, "New   (Ctrl N)"
         MI 2, f_open, "Open...   (Ctrl O)"
@@ -613,7 +606,7 @@ menus:  db 4
         MI 37, f_footer, "Footer..."
         MI 38, f_pnum, "Page numbers"
         MI 39, f_pview, "Page view   (Ctrl F)"
-        db 5,"Style" : db 14
+        db 5,"Style" : db 17
         MI 13, f_bold, "Bold   (Ctrl B)"
         MI 14, f_ital, "Italic   (Ctrl I)"
         MI 15, f_uline, "Underline   (Ctrl U)"
@@ -628,11 +621,19 @@ menus:  db 4
         MI 28, f_double, "Double space"
         MD
         MI 29, f_marks, "Show marks   (Ctrl M)"
+        MD
+        MI 48, f_outline, "Outline"
+        MI 49, f_shadow, "Shadow"
         db 4,"Size" : db 4
         MI 19, f_s0, "Small  12   (Ctrl K smaller)"
         MI 20, f_s1, "Medium  16"
         MI 21, f_s2, "Large  24"
         MI 22, f_s3, "Huge  32   (Ctrl G bigger)"
+        db 4,"Font" : db 4
+        MI 44, f_plain, "Plain"
+        MI 45, f_serif, "Serif"
+        MI 46, f_sans, "Sans"
+        MI 47, f_type, "Typewriter"
 
 s_untitled: db "Untitled",0
 s_untitled8:db "UNTITLED",0
@@ -748,6 +749,7 @@ m_copied:   db "Copied",0
 m_full:     db "The text is full (32000)",0
 m_lines:    db "Too many lines",0
 m_rulers:   db "Too many paragraph styles",0
+m_styles:   db "Too many letter styles",0
 m_move:     db "Memory error: save as a new file",0
 m_cancel:   db "Not printed",0
 m_noundo:   db "Too long to Undo",0

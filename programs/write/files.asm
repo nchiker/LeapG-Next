@@ -11,6 +11,7 @@ init:   ld (WINP),ix
         ld (LBASE),hl
         ld (WPOS),hl
         call widthsinit
+        call newstyles
         call newtables
         ld a,DEFATT
         ld (CURSTY),a
@@ -35,48 +36,20 @@ init:   ld (WINP),ix
         ld hl,menus
         jp K_MENU
 
-; FONTW: every face's advances, asked of the kernel
+; FONTW's pages are filled as widths are wanted (fpage)
 widthsinit:
-        ld a,0                  ; A = face: size*2 + bold
-.f:     ld (TMP),a
-        ld c," "
-.c:     ld a,c
-        ld (ONE),a
-        push bc
-        ld hl,ONE
-        ld (GA+4),hl
-        ld a,1
-        ld (GA+6),a
-        ld a,(TMP)
-        ld b,a                  ; the font byte: size | bold
-        rra
-        and 3
-        bit 0,b
-        jr z,.r
-        or F_BOLD
-.r:     call G_FTEXTW
-        pop bc
-        ld a,(TMP)
-        ld b,a
-        rra
-        and 3
-        add a,FONTW/256
-        ld d,a
-        ld a,c
-        bit 0,b
-        jr z,.e
-        or $80
-.e:     ld e,a
-        ld a,l
-        ld (de),a
-        inc c
-        ld a,c
-        cp 127
-        jr c,.c
-        ld a,(TMP)
-        inc a
-        cp 8
-        jr c,.f
+        ld a,$FF
+        ld (FKEY),a
+        ld (FSLOTK),a
+        ld (FSLOTK+1),a
+        ld (FSLOTK+2),a
+        ld (FSLOTK+3),a
+        ld a,3
+        ld (FNEXT),a
+        xor a
+        ld (GFACE),a
+        ld (EFFF),a
+        ld (EFFFM),a
         ret
 
 ; The tables as a new text has them: a style for each font byte (0-31: style = font), and ruler 0 with today's look.
@@ -86,7 +59,6 @@ newtables:
         ld bc,2*HFSZ-1
         ld (hl),0
         ldir
-        call newstyles
         ld hl,RBUF
         ld de,RBUF+1
         ld bc,31
@@ -103,56 +75,25 @@ newtables:
         ld a,1
         ld (NRUL),a
         ret
-; the styles alone: style n = font byte n
+; the styles of a new program: 0-31 the font bytes in the system face
 newstyles:
-        ld hl,IOBUF
-        ld b,0                  ; (256 entries of 4)
-        ld c,0
-.s:     ld a,c
-        cp 32
-        jr c,.f
-        xor a
-.f:     ld (hl),a
-        inc hl
-        ld (hl),0
-        inc hl
-        ld (hl),0
-        inc hl
-        ld (hl),0
-        inc hl
-        ld a,c
-        cp 32
-        jr nc,.z
-        push hl
-        ld l,c
-        ld h,STYF/256
-        ld (hl),c
-        pop hl
-        jr .n
-.z:     push hl
-        ld l,c
-        ld h,STYF/256
-        ld (hl),0
-        pop hl
-.n:     inc c
-        ld a,c
-        cp 128
-        jr c,.s
-        ld hl,0
-        ld de,IOBUF
-        ld bc,512
-        ld a,TABP
-        call topage
-        ld hl,IOBUF             ; styles 128-255: empty
-        ld de,IOBUF+1
-        ld bc,511
+        ld hl,STYF
+        ld de,STYF+1
+        ld bc,255
         ld (hl),0
         ldir
-        ld hl,512
-        ld de,IOBUF
-        ld bc,512
-        ld a,TABP
-        call topage
+        ld hl,STYX
+        ld de,STYX+1
+        ld bc,255
+        ld (hl),0
+        ldir
+        ld hl,STYF
+        ld b,32
+        xor a
+.s:     ld (hl),a
+        inc l
+        inc a
+        djnz .s
         ld a,32
         ld (NSTY),a
         ret
@@ -393,7 +334,7 @@ checkwri:
         dec a
         jr z,.len
         ld a,(HEAD+5)           ; 0, 1: rulers an older Write would not lay out; 2: header, footer, page breaks
-        cp 3
+        cp 4
         jr nc,.bad
         xor a
         ld hl,HEAD+10
@@ -440,7 +381,7 @@ checkwri:
         ld a,(HEAD+5)
         cp 2
         ld a,e
-        jr nz,.nohf
+        jr c,.nohf
         ld de,2*HFSZ            ; the header and footer at the end
         add hl,de
         adc a,0
@@ -544,13 +485,12 @@ loadwri:ld de,HEAD
         or a
         sbc hl,de
         jr nz,.a1
-        call newstyles          ; (the file's styles are gone from the text: each is its font byte now)
         ld a,(ISWRI)
         cp 2
         jr nz,.nhf
         ld a,(HEAD+5)
         cp 2
-        jr nz,.nhf
+        jr c,.nhf
         ld de,HDR
         ld bc,2*HFSZ
         call rd
@@ -615,10 +555,10 @@ loadwri:ld de,HEAD
         pop bc
         pop hl
         jr .set
-.two:   ld a,(ix+0)             ; WRI2: an index, held to the table; a style's becomes its font byte
+.two:   ld a,(ix+0)             ; WRI2: an index, held to the table; a style's becomes Write's number for it
         cp CR
         jr z,.tworet
-        ld a,(NSTY)
+        ld a,(HEAD+8)
         ld d,a
         ld a,e
         cp d
@@ -626,7 +566,7 @@ loadwri:ld de,HEAD
         xor a
 .tw1:   push hl
         ld l,a
-        ld h,STYF/256
+        ld h,FMAP/256
         ld a,(hl)
         pop hl
         jr .set
@@ -669,7 +609,6 @@ upto256:ld b,h
 ; a WRI2 file's styles and rulers into the table page. Carry = failed.
 loadtabs:
         ld a,(HEAD+8)
-        ld (NSTY),a
         ld l,a
         ld h,0
         add hl,hl
@@ -689,10 +628,24 @@ loadtabs:
         ld bc,4
         ld a,TABP
         call frompage
-        ld a,(RUNBUF)
-        and STYMASK
+        ld c,0                  ; C = the face: only a file that says it has faces
+        ld a,(HEAD+5)
+        cp 3
+        jr nz,.nf
+        ld a,(RUNBUF+2)
+        and 3
+        add a,a
+        add a,a
+        ld c,a
+        ld a,(RUNBUF+1)
+        and 3
+        or c
+        ld c,a
+.nf:    ld a,(RUNBUF)
+        ld b,a
+        call findsty
         ld hl,(CRI)
-        ld h,STYF/256
+        ld h,FMAP/256
         ld (hl),a
         ld hl,CRI
         inc (hl)
@@ -721,15 +674,15 @@ loadtabs:
         ld h,RMARK/256
         ld a,(RBUF)
         ld e,a
-        ld a,(NSTY)
+        ld a,(HEAD+8)
         ld d,a
         ld a,e
         cp d
         jr c,.ok
         xor a
 .ok:    ld l,a
-        ld h,STYF/256
-        ld a,(hl)               ; the mark's font byte = its style from now on
+        ld h,FMAP/256
+        ld a,(hl)
         ld (RBUF),a
         call sane
         push bc
@@ -1016,12 +969,22 @@ writewri:
         ldir
         ld a,(PAGE)
         ld (HEAD+4),a
+        call usesfaces
+        ld (FACED),a
         call extended
-        ld (HEAD+5),a
+        ld hl,FACED
+        bit 0,(hl)
+        jr z,.ext
+        ld a,3
+.ext:   ld (HEAD+5),a
         ld hl,(LEN)
         ld (HEAD+6),hl
+        ld a,(FACED)            ; with no faces: the 32 styles of before
+        or a
+        ld a,32
+        jr z,.ns
         ld a,(NSTY)
-        ld (HEAD+8),a
+.ns:    ld (HEAD+8),a
         ld a,(NRUL)
         ld (HEAD+9),a
         ld hl,0
@@ -1033,13 +996,7 @@ writewri:
         ld bc,12
         call kwrite
         ret c
-        ld a,(NSTY)
-        ld l,a
-        ld h,0
-        add hl,hl
-        add hl,hl
-        ld de,0
-        call wtable
+        call wstyles
         ret c
         ld a,(NRUL)
         ld l,a
@@ -1063,12 +1020,93 @@ writewri:
         ret c
         ld a,(HEAD+5)
         cp 2
-        jr nz,.nhf
+        jr c,.nhf
         ld de,HDR
         ld bc,2*HFSZ
         call kwrite
         ret c
 .nhf:   jp K_WCLOSE
+
+; A = 1 if a letter or a paragraph mark is in another face
+usesfaces:
+        ld hl,(LEN)
+        inc hl
+        ld de,0
+.l:     call busy
+        call getc
+        cp CR
+        ld a,c
+        jr nz,.st
+        push hl
+        ld l,c
+        ld h,RMARK/256
+        ld a,(hl)
+        pop hl
+.st:    cp 32                   ; the styles from 32 are those with faces
+        ld a,1
+        ret nc
+        inc de
+        dec hl
+        ld a,h
+        or l
+        jr nz,.l
+        ret
+
+; the file's styles: HEAD+8 of them, 4 bytes each (the font byte, typeface, 1 outline + 2 shadow, 0). Carry = failed.
+wstyles:ld a,(HEAD+8)
+        ld b,a                  ; B = left
+        ld c,0                  ; C = the style
+.chunk: ld de,NEWBUF
+        push bc
+        ld a,b
+        cp 128
+        jr c,.n
+        ld a,128
+.n:     ld b,a
+        ld l,c
+.e:     ld h,STYF/256
+        ld a,(hl)
+        ld (de),a
+        inc de
+        ld h,STYX/256
+        ld a,(hl)
+        and 3
+        ld (de),a
+        inc de
+        ld a,(hl)
+        rrca
+        rrca
+        and 3
+        ld (de),a
+        inc de
+        xor a
+        ld (de),a
+        inc de
+        inc l
+        djnz .e
+        ld a,l
+        pop bc
+        push af                 ; (the next style)
+        ex de,hl
+        ld de,NEWBUF
+        or a
+        sbc hl,de
+        push bc
+        ld b,h
+        ld c,l
+        call kwrite
+        pop bc
+        pop de                  ; D = the next style
+        ret c
+        ld a,d
+        sub c                   ; (how many went)
+        ld c,d
+        neg
+        add a,b
+        ld b,a
+        or a
+        jr nz,.chunk
+        ret
 
 ; A = 2 with a header, a footer or a page break; else 1 if a paragraph is justified or has spacing, margins, an indent
 ; or tabs; else 0
@@ -1329,6 +1367,9 @@ plaindoc:
         call getl
         pop bc
         cp DEFATT
+        ret nz
+        ld a,(GFACE)
+        or a
         ret nz
         push bc
         call getc

@@ -64,6 +64,8 @@ setup:  ld (FSTYLE),a
         call fface
         ld a,(FROWB)
         ld (TRB),a
+        ld a,(FSMEAR)
+        ld (TSMEAR),a
         ld hl,(FWTAB)
         ld de,WBUF
         ld bc,96
@@ -395,7 +397,7 @@ place:  ld hl,PBUF
         ld a,(XFACE)
         and 3
         jr nz,.shift
-        ld a,(FSMEAR)
+        ld a,(TSMEAR)
         or a
         jr z,.shift
         ld l,e
@@ -505,9 +507,18 @@ effects:ld hl,OBUF
         add hl,de
         call orrow
 .nodn:  ; DROW = VROW, and it moved left and right
-        ld hl,VROW+XW-1
-        ld de,DROW+XW-1
-        ld b,XW
+        ld a,(XBYTES)
+        dec a
+        ld c,a
+        ld b,0
+        ld hl,VROW
+        add hl,bc
+        ld de,DROW
+        ex de,hl
+        add hl,bc
+        ex de,hl
+        ld a,(XBYTES)
+        ld b,a
         ld c,0                  ; C bit 0: the bit that comes in from the right
 .left:  ld a,(hl)
         rr c
@@ -520,7 +531,8 @@ effects:ld hl,OBUF
         djnz .left
         ld hl,VROW
         ld de,DROW
-        ld b,XW
+        ld a,(XBYTES)
+        ld b,a
         ld c,0
 .right: ld a,(hl)
         rr c
@@ -544,7 +556,8 @@ effects:ld hl,OBUF
         ld (XPTR),hl
         ld ix,DROW
         ld iy,PREVD
-        ld b,XW
+        ld a,(XBYTES)
+        ld b,a
         ld c,0                  ; (the shadow's carry)
 .o:     ld a,(XFACE)
         and 8
@@ -576,7 +589,8 @@ effects:ld hl,OBUF
         inc (hl)
         jp .row
 orrow:  ld de,VROW
-        ld b,XW
+        ld a,(XBYTES)
+        ld b,a
 .l:     ld a,(de)
         or (hl)
         ld (de),a
@@ -592,6 +606,7 @@ XEFF:   db 0
 XBANK:  db 0
 XHEAD:  dw 0
 TRB:    db 0
+TSMEAR: db 0
 XNR:    db 0
 XR0:    db 0
 XRB:    db 0

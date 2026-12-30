@@ -262,7 +262,32 @@ flags:  ld a,(MODE)
 .ni:    bit 3,c
         jr z,.nu
         ld (f_uline),a
-.nu:    ld a,c
+.nu:    ld a,(EFFF)
+        bit 2,a
+        jr z,.nout
+        ld a,2
+        ld (f_outline),a
+.nout:  ld a,(EFFF)
+        bit 3,a
+        jr z,.nsh
+        ld a,2
+        ld (f_shadow),a
+.nsh:   ld a,(EFFFM)
+        or a
+        jr nz,.ntf
+        ld a,(EFFF)
+        and 3
+        ld hl,f_plain
+        jr z,.tf
+        ld hl,f_serif
+        dec a
+        jr z,.tf
+        ld hl,f_sans
+        dec a
+        jr z,.tf
+        ld hl,f_type
+.tf:    ld (hl),2
+.ntf:   ld a,c
         and ALMASK
         ld hl,f_left
         jr z,.al
@@ -295,7 +320,7 @@ t_all:  dw f_new, f_open, f_save, f_as, f_print, f_letter, f_a4, f_undo, f_cut, 
         dw f_bold, f_ital, f_uline, f_left, f_centre, f_right, f_s0, f_s1, f_s2, f_s3
         dw f_just, f_single, f_half, f_double, f_marks, f_tab, f_rkeys, f_revert, f_auto, f_about
         dw f_break, f_header, f_footer, f_pnum, f_pview
-        dw f_find, f_next, f_prev, f_chg
+        dw f_find, f_next, f_prev, f_chg, f_plain, f_serif, f_sans, f_type, f_outline, f_shadow
 NFLAG   equ ($-t_all)/2
 
 ; ---- the toolbar ----------------------------------------------------------------------------------------------------
@@ -658,6 +683,34 @@ c_all:  ld hl,0
         ld a,1
         ld (SELON),a
         call visible
+        jp update
+c_plain:ld b,0
+        jr c_face
+c_serif:ld b,FACE_SERIF
+        jr c_face
+c_sans: ld b,FACE_SANS
+        jr c_face
+c_type: ld b,FACE_TYPE
+c_face: ld c,FACE_OUTLINE|FACE_SHADOW
+        call setface
+        jp update
+c_outline:
+        ld c,FACE_OUTLINE
+        jr c_eff
+c_shadow:
+        ld c,FACE_SHADOW
+c_eff:  push bc
+        call effect
+        pop bc
+        ld a,(EFFF)
+        and c
+        ld b,0
+        jr nz,.off
+        ld b,c
+.off:   ld a,c
+        cpl
+        ld c,a
+        call setface
         jp update
 c_bold: ld c,F_BOLD
         jr toggle
@@ -2096,18 +2149,21 @@ keepattr:
         ret
 
 ; C = the bits kept, B = the bits put in: over the selection, or to what comes next
-setsty: push bc
+setsty: ld hl,$00FF            ; (the face: kept)
+        ld (SPFACE),hl
+        jr setst
+; the same for the face byte: C = the bits kept, B = the bits put in
+setface:ld l,c
+        ld h,b
+        ld (SPFACE),hl
+        ld bc,$00FF
+setst:  ld (SPROF),bc
+        push bc
         call range
         pop bc
         jp nz,.sel
         ld a,(CURSTY)
-        ld l,a
-        ld h,STYF/256
-        ld a,(hl)
-        and c
-        or b
-        ld b,a
-        call findsty
+        call newsty
         ld (CURSTY),a
         ld de,(CUR)             ; on an empty paragraph the line takes it at once
         call getc
@@ -2143,8 +2199,7 @@ setsty: push bc
         ld hl,(CUR)
         ld bc,1
         jp restyle
-.sel:   ld (SPROF),bc
-        ld hl,(SELB)
+.sel:   ld hl,(SELB)
         ld de,(SELA)
         or a
         sbc hl,de
@@ -2168,39 +2223,50 @@ setsty: push bc
         ld hl,m_noundo
         ld (MSG),hl
         ret
-; one attribute changed by SPROF (keep, put)
-stychg: ld bc,(SPROF)
-        ld a,e
+; one attribute changed by SPROF and SPFACE (keep, put)
+stychg: ld a,e
         cp CR
-        ld e,(hl)
+        ld a,(hl)
         jr z,.ret
-        ld d,STYF/256
-        ld a,(de)
-        and c
-        or b
-        ld b,a
-        ld a,(de)
-        cp b
-        ret z
-        call findsty
+        call newsty
         ld (hl),a
         ret
-.ret:   ld d,e                  ; D = the ruler
+.ret:   ld d,a                  ; D = the ruler
         push hl
         ld l,d
         ld h,RMARK/256
-        ld l,(hl)
-        ld h,STYF/256
-        ld a,(hl)               ; its mark's font now
+        ld a,(hl)               ; its mark's style now
         pop hl
         ld e,a
-        and c
-        or b
+        call newsty
         cp e
-        ret z
         ld e,a
+        ld a,d
+        ret z
         call rulmark
         ld (hl),a
+        ret
+; A = a style: A = it with the change made. Keeps BC, DE, HL.
+newsty: push hl
+        push bc
+        ld l,a
+        ld bc,(SPROF)
+        ld h,STYF/256
+        ld a,(hl)
+        and c
+        or b
+        ld b,a
+        push bc
+        ld bc,(SPFACE)
+        ld h,STYX/256
+        ld a,(hl)
+        and c
+        or b
+        pop bc
+        ld c,a
+        call findsty
+        pop bc
+        pop hl
         ret
 
 ; A = an alignment (bits 5-6): the paragraphs of the selection, or the caret's

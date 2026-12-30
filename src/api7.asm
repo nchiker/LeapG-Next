@@ -4,7 +4,7 @@
 MBUF    equ $6A00               ; NITEMS x 32: a length and up to 31 letters
 KV      equ $6D00               ; 512 bytes
 CLIPMAX equ 4096
-NPMENU  equ 4                   ; a program's menus
+NPMENU  equ 5                   ; a program's menus (4 before API 16)
 NITEMS  equ 18                  ; items in one
 TMAX    equ 15                  ; letters of a menu's title
 
@@ -29,15 +29,15 @@ A_WIN   equ $10                 ; + window: raise or open it
 
 NTITLE  equ KV+1                ; titles in the bar
 BARPROG equ KV+2                ; 1 = they are a program's
-BARX    equ KV+3                ; 7 words: where each starts, and the end of the last
-BARS    equ KV+17               ; 6 words: each a length and letters
+BARX    equ KV+3                ; 8 words: where each starts, and the end of the last
+BARS    equ KV+256              ; 7 words: each a length and letters
 BARID   equ KV+29               ; the bar as painted: window + 1, the block
 BARNEW  equ KV+32               ; the front program has given menus: paint the bar again
 MENUSEL equ KV+33
 CLIPLEN equ KV+34               ; word
 RFLAG   equ KV+36               ; NROWS: bit 0 greyed, 1 ticked, 2 a dividing line
 RCODE   equ KV+56               ; NROWS: a program's item codes
-TBUF    equ KV+76               ; NPMENU x (TMAX + 1): the program's titles
+TBUF    equ KV+272              ; NPMENU x (TMAX + 1): the program's titles
 OLDWHO  equ KV+140
 FSTYLE  equ KV+144
 FCNT    equ KV+145
@@ -70,10 +70,10 @@ FROW    equ KV+184
 FVB     equ KV+185
 FINK    equ KV+186
 FHOOK   equ KV+187              ; word: what draws a letter (ftext.asm, txt.asm)
-FSTRD   equ KV+189              ; word: from a row of a letter to the next (below GBUF: 190 is FPEN0)
-FPEN0   equ KV+190              ; word: the pen before the letter
+FSTRD   equ KV+352              ; word: from a row of a letter to the next
+FPEN0   equ KV+189              ; word: the pen before the letter
 GBUF    equ KV+192              ; 64: a glyph's rows
-        ASSERT RCODE+NROWS <= TBUF && RFLAG+NROWS <= RCODE && TBUF+NPMENU*(TMAX+1) <= OLDWHO && GBUF+64 <= KV+512
+        ASSERT RCODE+NROWS <= OLDWHO && RFLAG+NROWS <= RCODE && GBUF+64 <= BARS && BARS+2*(NPMENU+2) <= TBUF && TBUF+NPMENU*(TMAX+1) <= KV+512
         ASSERT MBUF+NITEMS*32 <= KV && KV+512 <= $7000
         ASSERT NITEMS+2 <= NROWS
 

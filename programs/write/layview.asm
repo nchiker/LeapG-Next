@@ -299,9 +299,7 @@ _oneline:ld (LSTART),de
         or $80
 .nb:    ld l,a
         ld a,b
-        and 3
-        add a,FONTW/256
-        ld h,a
+        call fpage
         ld l,(hl)               ; L = its advance
         ld a,c
         cp " "
@@ -617,6 +615,11 @@ _effect: xor a
         push af
         ld a,(CURSTY)
         ld l,a
+        ld h,STYX/256
+        ld a,(hl)
+        ld (EFFF),a
+        xor a
+        ld (EFFFM),a
         ld h,STYF/256
         pop af
         or (hl)
@@ -628,23 +631,45 @@ _effect: xor a
         or a
         sbc hl,de
         ld (CNT),hl
+        xor a
+        ld (EFFFM),a
         call getl
         and 3
         ld h,a                  ; H = the size
         ld l,$1C                ; L = what all have
+        ld a,(GFACE)
+        ld (EFFF),a
 .l:     call busy
         call getl
         ld b,a
         and l
         ld l,a
+        push bc
+        ld a,(EFFF)             ; the typeface of the first, and the outline and shadow all have
+        ld c,a
+        ld a,(GFACE)
+        xor c
+        and 3
+        jr z,.tf
+        ld a,1
+        ld (EFFFM),a
+.tf:    ld a,(GFACE)
+        or 3
+        and c
+        ld (EFFF),a
+        pop bc
         ld a,b
         and 3
         cp h
         jr z,.s
         ld a,1
         ld (EFFMIX),a
-        ld a,l                  ; mixed, and nothing shared: it can change no more
-        or a
+        ld a,(EFFFM)            ; mixed, and nothing shared: it can change no more
+        dec a
+        jr nz,.s
+        ld a,(EFFF)
+        and 12
+        or l
         jr z,.done
 .s:     inc de
         push hl
@@ -1071,15 +1096,7 @@ _update: ld a,(MODE)
         cp c
         call c,ui_band
         ; the toolbar
-        ld hl,(EFF)             ; EFF, EFFMIX
-        ld a,(ESPC)
-        add a,a
-        ld d,a
-        ld a,(PAGE)
-        or d
-        add a,a
-        or h
-        ld h,a
+        call tbsig
         ld de,(TBSIG)
         or a
         sbc hl,de
@@ -1624,6 +1641,8 @@ runs:   ld hl,0
 .ink:   ld hl,(RK)
         call drawrow.style      ; A = style and F_INVERSE
         ld (RF),a
+        ld a,(GFACE)
+        ld (RFACE),a
         call xcur
         ld (RX),hl
         ld a,1
@@ -1662,6 +1681,11 @@ runs:   ld hl,0
         pop hl
         ld e,a
         ld a,(RF)
+        cp e
+        jr nz,.go
+        ld a,(GFACE)
+        ld e,a
+        ld a,(RFACE)
         cp e
         jr nz,.go
         ld de,(RST)
@@ -1731,9 +1755,11 @@ runs:   ld hl,0
         ld l,a
         ld h,0
         ld (GA+2),hl
+        ld a,(RFACE)
+        ld e,a
         ld a,(RF)
         or F_BARE
-        call G_FTEXT
+        call G_XTEXT
 .done:  ld hl,(RK)
         ld a,(RN)
         ld e,a
@@ -1788,8 +1814,12 @@ drawrow.style:
         ld h,RMARK/256
         ld l,c
         ld a,(hl)
-.st:    and STYMASK
-        ld c,a
+.st:    ld l,a
+        ld h,STYX/256
+        ld a,(hl)
+        ld (GFACE),a
+        ld h,STYF/256
+        ld c,(hl)
         pop hl
         ld de,(RAA)
         or a

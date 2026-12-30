@@ -32,7 +32,7 @@
 **Menus.** Give the block in `init`, IX being your window record; it must stay in your memory (`$8000-$DFFF`):
 
         ld hl,menus : call K_MENU              ; HL = 0 takes them away
-    menus:  db 2                               ; 1-4 menus
+    menus:  db 2                               ; 1-5 menus (4 before API 16)
             db 4,"File" : db 3                 ; title (up to 15 letters), how many items (1-18)
             db 1,0,3,"New"                     ; code 1-255, flags (1 greyed, 2 ticked), length (up to 31), label
             db 0,0,0                           ; a dividing line
@@ -72,6 +72,9 @@ letter). `G_FTEXTW` with the same A and `GA` string and count gives the width. F
 - Speed (lab, 8x): about 25-30 ms for a full line at sizes 0-2. Repaint only the lines that changed (`K_INVWIN`): a
   line wholly outside what is being painted costs almost nothing. Not yet measured on the board.
 - The glyphs are in command banks 14-17 of the set (`tools/ffonts.mjs`), so the set is needed whole.
+
+**Faces (API 16).** `ld e,face : ld a,font : call G_XTEXT` draws in serif, sans or typewriter letters, outlined or
+shadowed (`FACE_*`); `G_XTEXTW` and `K_WIDTHS` measure them: `API16.md`.
 
 ## Dragging, editor keys (API 8)
 **Dragging.** A click still arrives as key 2. From `tick`, `K_POINTER` gives HL = x, DE = y (units, signed) from your

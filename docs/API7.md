@@ -24,7 +24,7 @@ is 6, 8, 12 or 16 units high. Terminus console fonts (OFL) from `/usr/share/cons
 The processor may write these letters into video memory: the chip has no command that can (CLAUDE.md, "Drawing").
 
 ## Menu block
-    db nmenus                        ; 1-4
+    db nmenus                        ; 1-5 (4 before API 16)
     ; then for each menu:
     db len, "File"                   ; its title
     db nitems                        ; 1-18
@@ -35,7 +35,7 @@ An item with `len` 0 is a dividing line (code 0).
 Choosing an item calls the program's `key` with A = 3; `K_MENUSEL` (A = the code) gives which. Menus stay modal as today.
 `Leap` and `View` stay the kernel's; `File > Close window` is the kernel's: a program with menus gets "Close window" added
 as the last item of its first menu (under a dividing line, added when built).
-Limits: a title is cut to 15 letters, a label to 31; more than 4 menus or 18 items are left out. So are a title and all
+Limits: a title is cut to 15 letters, a label to 31; more than 5 menus or 18 items are left out. So are a title and all
 after it when `View` would no longer fit on the screen after it (four wide 15-letter titles do not fit).
 
 ## Keys
@@ -96,6 +96,7 @@ card is writing the copy are lost. A copy opens like any document; Save then ask
 
 **Sample:** `build/lgp/WELCOME.WRI` (`tools/sample-doc.mjs`, built with the desktop); send it to the card with the rest. Title: the file
 name, ` *` when changed; New, Open and closing ask. The clipboard gets plain text; styles are kept within one Write.
+**Faces (API 16):** Font menu and Outline, Shadow: `API16.md`, which also says what a file with them holds.
 **Files:** `NAME.WRI` is `WRI2`: `WRI2`, paper (0 Letter, 1 A4), 0, length (word), number of styles (byte), number of
 rulers (byte), 0 (word) (header byte 5 is 1 when a paragraph is justified or has spacing, margins, an indent or tabs,
 and 2 when there is a header, a footer or a page break, so that an older Write refuses the file); the styles, 4 bytes each (font byte: the `G_FTEXT` font, size, bold, underline, italic; typeface 0;
@@ -103,7 +104,7 @@ flags 0; 0); the rulers, 32 bytes each (return mark style, alignment (0 left, 1 
 first-line indent (words), flags (byte: bit 0 = a page break after the paragraph), 0, 10 tab words); the text (returns are 13); length + 1 attribute bytes; then, only when header byte 5 is 2, the header and the footer, 52 bytes each (length, up to 50
 characters, spare; `#` stands for the page number). A character's
 attribute is a style's number; a return's (and the last byte's) is a ruler's number. Out of range values are held
-to what there is. A file with header byte 5 above 2, or the word at 10 set, is refused. Styles are
+to what there is. A file with header byte 5 above 3 (2 before API 16), or the word at 10 set, is refused. Styles are
 brought to their font bytes as a file is read. A new ruler in a full table (192) takes the place of one nothing uses; if
 there is none the paragraph keeps its own and Write says "Too many paragraph styles". `WRI1` (paper, 0, length, text, length + 1 font bytes with alignment in bits 5-6) still opens; it is
 saved as `WRI2`.

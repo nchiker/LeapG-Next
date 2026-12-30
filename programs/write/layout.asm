@@ -8,9 +8,7 @@ charw:  push hl
         push bc
         call getl
         ld b,a
-        and 3
-        add a,FONTW/256
-        ld h,a
+        call fpage
         ld a,c                  ; what is no character is as wide as a space
         cp 127
         jr nc,.sp
@@ -522,4 +520,27 @@ update:  FARC 1, _update
 visible: FARC 1, _visible
         ret
 deco:    FARC 2, _deco
+        ret
+
+; HL = what the toolbar and the menus' ticks show: EFF, EFFMIX, the spacing, the paper and the face
+tbsig:  ld hl,(EFF)             ; EFF, EFFMIX
+        ld a,(ESPC)
+        add a,a
+        ld d,a
+        ld a,(PAGE)
+        or d
+        add a,a
+        or h
+        ld h,a
+        ld a,(EFFF)
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        or h
+        ld h,a
+        ld a,(EFFFM)
+        rrca
+        or l
+        ld l,a
         ret
