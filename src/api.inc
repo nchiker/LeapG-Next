@@ -15,7 +15,8 @@
 ;       db length, "Title"                              ; up to 31 characters
 API_VER equ 19
 
-; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
+; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md). It may carry the icon and
+; name "Programs" shows, in a block the loader leaves out (docs/LAUNCHER.md)
 
 ; the window record (read only)
 WIN_X   equ 0                   ; word
