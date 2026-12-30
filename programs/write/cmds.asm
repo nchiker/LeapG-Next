@@ -679,6 +679,7 @@ paste:  ld bc,CLIPCAP           ; anything there?
         or c
         ret z
         ld (PASTEI),bc
+        ld (PCLIP),bc
         call range
         jr z,.at
         ld hl,(SELB)            ; over a selection: what it puts aside must stay clear of what comes in
@@ -739,11 +740,12 @@ paste:  ld bc,CLIPCAP           ; anything there?
         call clip_endings       ; BC = its length with CR only
 .none:  ld (E_INS),bc
         ld (PASTEI),bc
-        ld hl,(TMP+2)
+        ld hl,(TMP+2)           ; cut short if the clipboard is longer than the room (CR LF may then not fill it)
+        ld de,(PCLIP)
         or a
-        sbc hl,bc
+        sbc hl,de
         ld hl,0
-        jr nz,.msg
+        jr nc,.msg
         ld hl,m_full
 .msg:   ld (PASTEM),hl
         ld hl,(CUR)             ; while the table is whole: the paragraph's ruler and first line
@@ -1384,7 +1386,7 @@ undo:   ld a,(UKIND)
         call relay
         jp cursty
 .attr:  ld hl,0
-        ld (URUNS+2),hl         ; (runs read)
+        ld (RREAD),hl
         xor a
         ld (CRL),a
         ld hl,(UPOS)
@@ -1426,6 +1428,7 @@ forattr:ld (FPOS),hl
         ld a,h
         or l
         ret z
+        call K_BUSY
         ld de,256
         or a
         sbc hl,de
@@ -1541,7 +1544,7 @@ unrle:  ld a,(CRL)
         or a
         jr nz,.w
         push hl
-        ld hl,(URUNS+2)
+        ld hl,(RREAD)
         ld a,l
         or a
         jr nz,.have
@@ -1555,9 +1558,9 @@ unrle:  ld a,(CRL)
         push hl
         call frompage
         pop hl
-        ld hl,(URUNS+2)
+        ld hl,(RREAD)
 .have:  inc hl
-        ld (URUNS+2),hl
+        ld (RREAD),hl
         dec hl
         ld h,0
         add hl,hl

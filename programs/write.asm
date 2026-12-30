@@ -61,7 +61,12 @@ far:    ex (sp),hl              ; HL = the page and target after the call
         pop de
         ex (sp),hl              ; HL as it was, the return address on the stack
         push af
-        ld a,(OVL)
+        ld a,(FSP)              ; (deeper than the stack holds cannot be: then nothing is called)
+        cp (FSTK+8)&255
+        jr nz,.room
+        pop af
+        ret
+.room:  ld a,(OVL)
         call fpush
         ld a,(FPG)
         call ovset
@@ -79,7 +84,7 @@ far:    ex (sp),hl              ; HL = the page and target after the call
 FPG:    db 0
 FTGT:   dw 0
 FSP:    dw FSTK
-FSTK:   ds 6
+FSTK:   ds 8
 fpush:  push hl
         ld hl,(FSP)
         ld (hl),a
@@ -681,6 +686,9 @@ m_opened:   db "Opened",0
 m_copied:   db "Copied",0
 m_full:     db "The text is full (32000)",0
 m_lines:    db "Too many lines",0
+m_rulers:   db "Too many paragraph styles",0
+m_move:     db "Memory error: save as a new file",0
+m_cancel:   db "Not printed",0
 m_noundo:   db "Too long to Undo",0
 m_clipbig:  db "Too big to copy (4096)",0
 m_bigpaste: db "Paste: delete the selection first",0

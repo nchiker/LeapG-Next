@@ -17,6 +17,7 @@ NCMD    equ 24
 MAXSTY  equ 255
 MAXRUL  equ 192
 CLIPCAP equ 4096                ; the kernel's clipboard
+        ASSERT MAXRUL <= 256
 RLEMAX  equ 2048                ; runs of attributes Undo can keep
 
 ; ---- pages (docs/LOADING.md): code pages first, then data
@@ -192,6 +193,11 @@ LAIDW   equ $D4DA               ; word: the width the lines were laid out for
 GOT_    equ $D4DC               ; word: the header's bytes
 FSTK_E  equ $D4DE
 STMSG   equ $D4E0               ; 32: "Printed to NAME.PS"
-ENDV    equ $D500
+RUSED   equ $D500               ; 192: the rulers in use, while a free one is looked for
+RREAD   equ $D5C0               ; word: runs of attributes read back
+RFULL   equ $D5C2               ; a ruler was wanted and the table is full
+MFAIL   equ $D5C3               ; a K_MOVE was refused
+PCLIP   equ $D5C4               ; word: the clipboard's whole length
+ENDV    equ $D600
         ASSERT ENDV <= $D800
         ASSERT SIGS+MAXR*SIGLEN <= PBLOCK && PBLOCK+9 <= STBUF && CRLE+CRMAX*2 <= PSB && PSB+PSBN <= RBUF

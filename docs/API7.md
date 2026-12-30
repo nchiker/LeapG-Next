@@ -65,7 +65,9 @@ rulers (byte), 0 (word); the styles, 4 bytes each (font byte: the `G_FTEXT` font
 flags 0; 0); the rulers, 32 bytes each (return mark style, alignment 0-2, line spacing, number of tabs, left, right,
 first-line indent (words), 0 (word), 10 tab words); the text (returns are 13); length + 1 attribute bytes. A character's
 attribute is a style's number; a return's (and the last byte's) is a ruler's number. Margins, indent, tabs and spacing are
-0 and not yet used. `WRI1` (paper, 0, length, text, length + 1 font bytes with alignment in bits 5-6) still opens; it is
+0 and not yet used. A file with a reserved byte or word set (header byte 5, the word at 10) is refused. Styles are
+brought to their font bytes as a file is read. A new ruler in a full table (192) takes the place of one nothing uses; if
+there is none the paragraph keeps its own and Write says "Too many paragraph styles". `WRI1` (paper, 0, length, text, length + 1 font bytes with alignment in bits 5-6) still opens; it is
 saved as `WRI2`.
 A file that begins `WRI1` or `WRI2` opens as one whatever its name; any other opens as text, every byte kept (what is no character
 shows as a space), lines ending as the commonest kind. Only `NAME.WRI` is written in Write's form: any other name is saved
@@ -78,7 +80,7 @@ writes over the text's own file, and asks before replacing a `.PS`.
 The printer wraps the lines with its own font, so line breaks differ from the window's.
 
 **Limits:** 32,000 characters. 6,144 lines are laid out and shown; a text with more says "Too many lines", and all of it
-is kept and saved. One level of Undo, for any deletion or paste however large. Undo of a change of style or alignment
+is kept and saved. BREAK/Esc held does not stop a long operation; during printing it cancels ("Not printed"). One level of Undo, for any deletion or paste however large. Undo of a change of style or alignment
 holds 2,048 runs; a bigger change is made and says "Too long to Undo". Undo is lost when the Open / Save As list is opened.
 The clipboard holds 4,096 characters: a bigger copy or cut says "Too big to copy (4096)" and does nothing. A paste that
 does not fit goes in as far as there is room and says "The text is full (32000)"; over a large selection in a nearly full

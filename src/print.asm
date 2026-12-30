@@ -1,6 +1,6 @@
 ; K_PRINT (API 9, docs/API7.md): a text with a style byte to each character, written as PostScript to a file on the card.
 ; HL = a block in the program's memory: dw name, text, styles (0 = all plain), length; db paper (0 Letter, 1 A4). Carry =
-; failed. A style byte is G_FTEXT's font (size 0-3 = 9, 12, 18, 24 points; bold, underline, italic); on a return, and at
+; failed (A = 1: cancelled, by BREAK/Esc held; no file is written). A style byte is G_FTEXT's font (size 0-3 = 9, 12, 18, 24 points; bold, underline, italic); on a return, and at
 ; styles+length, bits 5-6 are the paragraph's alignment (0 left, $20 centred, $40 right). Returns are 13.
 ; API 14: paper bit 7 = the text is in the program's pages (K_BANK), a (character, attribute) pair each, 4096 to a page,
 ; from page "text" on; "styles" = 768 bytes of its memory: a font byte for each style index, then for each ruler index
@@ -22,7 +22,8 @@ PERR    equ PRV+15
 PSTY    equ PRV+16              ; the run's style
 PCOL    equ PRV+17
 PPAGED  equ PRV+18
-        ASSERT PPAGED < MBUF
+PSP_    equ PRV+19              ; word: the stack, for a cancel
+        ASSERT PSP_+2 <= MBUF
 
         MODULE prt
 K_PRINT:ld e,(hl)
@@ -46,8 +47,11 @@ K_PRINT:ld e,(hl)
         ld (PERR),a
         ld hl,(PNAMEP)
         call K_WOPEN
-        ret c
-        call .body
+        jr nc,.open
+        xor a
+        scf
+        ret
+.open:  call .body
         push af                 ; paged: slot 5 back to the program's own code
         ld a,(PPAGED)
         or a
@@ -55,7 +59,8 @@ K_PRINT:ld e,(hl)
         call nz,K_BANK
         pop af
         ret
-.body:  ld hl,ps_1
+.body:  ld (PSP_),sp
+        ld hl,ps_1
         call ostr
         ld a,(PPAPER)
         or a
@@ -165,12 +170,29 @@ K_PRINT:ld e,(hl)
         call ostr
         call oflush
         call K_WCLOSE
-        ret c
+        jr c,.bad
         ld a,(PERR)
         or a
         ret z
+.bad:   xor a
         scf
         ret
+
+; BREAK/Esc held: the file is dropped and K_PRINT fails with A = 1. Else: still working. Keeps BC, DE, HL.
+pesc:   ld a,$FE
+        in a,($FE)
+        rra
+        jr c,.on
+        ld a,$7F
+        in a,($FE)
+        rra
+        jr c,.on
+        ld sp,(PSP_)
+        call fdrop
+        ld a,1
+        scf
+        ret
+.on:    jp K_BUSY
 
 ; HL = a position: HL = the next return from it, or the length
 pterm:  ld de,(PLEN)
@@ -178,6 +200,9 @@ pterm:  ld de,(PLEN)
         sbc hl,de
         add hl,de
         ret z
+        ld a,l
+        or a
+        call z,pesc
         call pchar
         cp 13
         ret z
@@ -299,7 +324,8 @@ oput:   push hl
         pop de
         pop hl
         ret
-oflush: ld bc,(POPTR)
+oflush: call pesc
+        ld bc,(POPTR)
         ld hl,0
         ld (POPTR),hl
         ld a,b

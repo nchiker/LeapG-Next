@@ -74,6 +74,7 @@ hashtext:
 .h:     ld a,b
         or c
         ret z
+        call busy
         push bc
         call getc
         call hmix
@@ -411,7 +412,26 @@ update: ld a,(MODE)
         ret
 
 ; the status line, if what it says has changed
-status: ld hl,STSIG
+status: ld hl,(MSG)             ; what must be said whatever else was
+        ld a,(LTRUNC)
+        or a
+        jr z,.n1
+        ld a,h
+        or l
+        jr nz,.n1
+        ld hl,m_lines
+.n1:    ld a,(RFULL)
+        or a
+        jr z,.n2
+        xor a
+        ld (RFULL),a
+        ld hl,m_rulers
+.n2:    ld a,(MFAIL)
+        or a
+        jr z,.n3
+        ld hl,m_move
+.n3:    ld (MSG),hl
+        ld hl,STSIG
         ld de,(CL)
         call .w
         jr nz,.new
@@ -878,7 +898,12 @@ drawrow:call rowinfo
         ret nz
         ld hl,(CUR)
         call xof
-        ld de,TX-1
+        ld a,(LTRUNC)           ; (past the lines that are shown: not past the text's edge)
+        or a
+        jr z,.cx
+        ld de,(MAXW)
+        call umin
+.cx:    ld de,TX-1
         add hl,de
         ld a,(RY)
         ld c,a

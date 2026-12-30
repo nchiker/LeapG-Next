@@ -97,6 +97,11 @@ file as PostScript; carry = failed. Returns (13) end paragraphs. Attributes: a b
 **A text in pages (API 14).** With bit 7 of the paper byte set, `text` is the number of your first text page (pairs of
 character and attribute, 4,096 to a page) and `attributes` points at 768 bytes: 256 font bytes by style, then by ruler 256
 mark styles, then 256 alignments. Write prints this way.
+BREAK/Esc held while it prints cancels: the new file is dropped (an older one stays), carry with A = 1.
+
+**Long work (API 14).** A routine that runs for a second while BREAK/Esc is held is taken to be stuck. `K_BUSY` says it is
+not: call it only at the end of a piece (256 characters, 128 lines) of a loop that is certain to end, never inside
+`K_MOVE`. `K_READ` and `K_WRITE` do it themselves as bytes move.
 
 **Painting less.** In `draw`, `K_PAINTING` gives B = the first `GA y` unit of the screen being painted, C = the one after
 the last: skip what lies outside (your window's y is `IX+WIN_Y`).

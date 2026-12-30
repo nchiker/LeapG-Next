@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createMemoryDisk } from '../vendor/hw-core/core/storage-part.js';
-import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PROGS, BANK, MENU, MX0, current, DBX, DBY, DBTY, DTX, DIY, DXS, BMAP, NBANK, POOL } from './harness.mjs';
+import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PROGS, BANK, MENU, MX0, current, DBX, DBY, DBTY, DTX, DIY, DXS, BMAP, NBANK, POOL, sym } from './harness.mjs';
 import { docReaders, wri, unwri, plain } from './writedoc.mjs';
 
 const SEED = Number(process.env.SEED ?? 1);
@@ -288,11 +288,14 @@ function writer(opts = {}) {
   const LINES = () => d.lines();
   const flagOf = (name) => d.b(S[name]);
   let n = 0;
+  const counted = () => { for (let i = 0; i < 100 && (d.b(S.WDIRTY) || d.b(S.WWAIT) || d.wd(S.WPOS) !== 0xFFFF); i++) d.turn(); d.settle(); };
   const check = (what, { paint = true } = {}) => {
     const len = d.wd(S.LEN);
+    counted();                                        // the words are counted when typing pauses
     let fine = must(d.text(), m.s, `${what}: the text`);
     fine = must(d.attrs(), m.a, `${what}: the styles`) && fine;
 
+    fine = must(d.wd(S.WORDS), m.s.split(/[\x00-\x20]+/).filter(Boolean).length, `${what}: the words`) && fine;
     fine = must(d.wd(S.CUR), m.cur, `${what}: the caret`) && fine;
     fine = must(!!d.b(S.DIRTY), m.dirty, `${what}: changed or not`) && fine;
     const r = m.range(), mr = d.b(S.SELON) && d.wd(S.ANCH) !== d.wd(S.CUR) ? [Math.min(d.wd(S.ANCH), d.wd(S.CUR)), Math.max(d.wd(S.ANCH), d.wd(S.CUR))] : null;
@@ -884,6 +887,125 @@ sections.long_print = () => {                      // the kernel reads the text 
   const g = pages(ps);
   if (g) { must([g.status, g.out], [0, ''], 'ghostscript: no errors'); ok(g.n >= 8, `many pages (${g.n})`); }
   w.check('printing changes nothing');
+};
+
+// ---- the review's findings ----------------------------------------------------------------------------------------
+// BREAK (and Esc) held from a moment after an operation starts, for longer than the second that stops a stuck program
+const holding = (d, start, stop, frames = 100) => { start(); d.run(3); stop(); d.down(['^', ' ']); d.run(frames); d.up(['^', ' ']); d.run(600); d.settle(); };
+const ctrlHeld = (d, c, frames) => holding(d, () => { d.nk[2] |= 2; d.down([c]); }, () => { d.up([c]); d.nk[2] &= ~2; }, frames);
+const enterHeld = (d, frames) => holding(d, () => d.down(['\n']), () => d.up(['\n']), frames);
+
+sections.busy = () => {                            // a long operation is not a stuck program
+  const s = longText(31000), attrs = longAttrs(31000);
+  const w = writer({ files: { 'BIG.WRI': wri(s, attrs) } }), { d } = w;
+  const alive = (what) => ok(d.isOpen(), `${what}: still open`);
+  d.ctrl('o'); for (const c of 'big.wri') d.chr(c);
+  enterHeld(d); alive('open'); must(d.text(), s, 'open: the text');
+  const a0 = d.attrs();
+  d.ctrl('a'); ctrlHeld(d, 'b', 250); alive('bold all'); must(d.attrs().slice(0, -1).findIndex((v) => !(v & B)), -1, 'all bold');
+  ctrlHeld(d, 'z', 250); alive('its undo'); must(d.attrs(), a0, 'undone');
+  d.ctrl('a'); ctrlHeld(d, 'e', 300); alive('centre all');
+  d.str(' more'); ctrlHeld(d, 's', 200); alive('save'); must(unwri(d.disk.get('BIG.WRI'))?.s, d.text(), 'saved whole');
+  const short = 'x\r'.repeat(5000), w2 = writer({ files: { 'S.WRI': wri(short, Array(short.length + 1).fill(1)) } });
+  load(w2, 's.wri'); w2.d.ctrl('a'); ctrlHeld(w2.d, 'r', 400);
+  ok(w2.d.isOpen(), '5000 short paragraphs aligned: still open'); must(w2.d.attrs().filter((v) => v & 0x40).length, 5001, 'all of them');
+};
+
+sections.cancel = () => {                          // BREAK/Esc during printing: no file, the old one kept, the text safe
+  const s = longText(30000), attrs = longAttrs(30000);
+  const w = writer({ files: { 'P.WRI': wri(s, attrs) } }), { d } = w;
+  load(w, 'p.wri'); d.str('unsaved ');
+  const text = d.text(), print = (frames) => { d.ctrl('p'); d.arm(); enterHeld(d, frames); };
+  print(100);
+  must([d.isOpen(), msg(d), d.disk.get('P.PS') ?? null, d.peek(0xF076), d.b(S.MODE)], [true, 'Not printed', null, 0, 0], 'cancelled');
+  must(d.text(), text, 'the text is there'); d.paintOk('after the cancel');
+  d.ctrl('p'); d.arm(); d.down(['\n']); d.run(3); d.up(['\n']); d.run(700); d.settle();
+  must(msg(d), 'Printed to P.PS', 'and it prints afterwards');
+  const good = d.disk.get('P.PS').length;
+  d.ctrl('p'); d.arm(); d.press(['\n']); d.settle(); must(d.b(S.MODE), 3, 'replace?');
+  enterHeld(d, 100);
+  must([msg(d), d.disk.get('P.PS')?.length], ['Not printed', good], 'the old .PS stays');
+};
+
+sections.words = () => {                           // the count after Undo of a style
+  const w = writer(), { d } = w;
+  w.str('one two three four five six seven\reight nine ten'); w.check('typed');
+  w.select(4, 30); w.bold(); w.check('bold'); w.undo(); w.check('undone: the words still right');
+};
+
+// a WRI2 file as given: styles are font bytes, rulers [mark style, align, left margin]
+const wri2 = (s, a, styles, rulers, { b5 = 0, w10 = 0 } = {}) => {
+  const out = [...Buffer.from('WRI2'), 0, b5, s.length & 255, s.length >> 8, styles.length, rulers.length, w10 & 255, w10 >> 8];
+  for (const f of styles) out.push(f, 0, 0, 0);
+  for (const [mark, al, left] of rulers) { const r = Array(32).fill(0); r[0] = mark; r[1] = al; r[4] = left & 255; r[5] = left >> 8; out.push(...r); }
+  return new Uint8Array([...out, ...Buffer.from(s, 'latin1'), ...a]);
+};
+const rawRulers = (b) => { const nsty = b[8], nrul = b[9], n = b[6] | (b[7] << 8), at = 12 + 4 * nsty + 32 * nrul + n; return { of: (i) => { const r = b[at + i]; return { r, al: b[12 + 4 * nsty + 32 * r + 1], left: b[12 + 4 * nsty + 32 * r + 4] }; } }; };
+
+sections.rulers = () => {
+  const rulers = Array.from({ length: 192 }, (_, i) => [1, 0, i]);
+  // every one in use: no other can be made
+  const all = 'p\r'.repeat(191), used = Array.from({ length: all.length + 1 }, (_, i) => (all[i] === '\r' || i === all.length ? i >> 1 : 1));
+  let w = writer({ files: { 'R.WRI': wri2(all, used, [0, 1], rulers) } }), d = w.d;
+  load(w, 'r.wri'); d.ctrl('e'); d.settle();
+  must([msg(d), d.attrs()[1] & 0x60], ['Too many paragraph styles', 0], 'refused, and said');
+  d.ctrl('s'); d.settle(); must(rawRulers(d.disk.get('R.WRI')).of(1), { r: 0, al: 0, left: 0 }, 'the paragraph keeps its ruler');
+  // most unused: one of them is taken, and the margin goes with it
+  const two = 'ab\rcd', a = [1, 1, 5, 1, 1, 0];
+  w = writer({ files: { 'R.WRI': wri2(two, a, [0, 1], rulers) } }); d = w.d;
+  load(w, 'r.wri'); d.ctrl('e'); d.settle();
+  must(d.attrs()[2] & 0x60, 0x20, 'centred');
+  d.ctrl('s'); d.settle();
+  const got = rawRulers(d.disk.get('R.WRI')).of(2);
+  must([got.al, got.left, got.r !== 0 && got.r !== 5], [1, 5, true], 'in a ruler nothing used, its margin kept');
+  d.ctrl('z'); d.settle(); must(d.attrs()[2] & 0x60, 0, 'Undo brings the old one back');
+  d.ctrl('s'); d.settle(); must(rawRulers(d.disk.get('R.WRI')).of(2), { r: 5, al: 0, left: 5 }, 'as it was');
+};
+
+sections.styletable = () => {                      // a file with a full style table: bold still works; reserved fields refused
+  const w = writer({ files: { 'F.WRI': wri2('hello', [200, 200, 200, 200, 200, 0], Array(255).fill(1), [[0, 0, 0]]), 'B5.WRI': wri2('abc', [1, 1, 1, 0], [0, 1], [[1, 0, 0]], { b5: 1 }), 'W10.WRI': wri2('abc', [1, 1, 1, 0], [0, 1], [[1, 0, 0]], { w10: 256 }) } }), { d } = w;
+  load(w, 'f.wri'); must(d.attrs(), [1, 1, 1, 1, 1, 1], 'read');
+  d.ctrl('a'); d.ctrl('b'); d.settle(); must(d.attrs().slice(0, 5), [5, 5, 5, 5, 5], 'bold');
+  d.ctrl('n'); d.arm(); d.press(['d']); d.settle();
+  for (const name of ['b5.wri', 'w10.wri']) { load(w, name); must([msg(d), d.wd(S.LEN)], ['Not a Write file', 0], name); alert(w, name); }
+};
+
+sections.truncated = () => {                       // past the lines that are shown: the last row is one line, inside the text's room
+  const shot = (tail) => {
+    const text = 'y\n'.repeat(6143) + tail;
+    const w = writer({ files: { 'T.TXT': Buffer.from(text) } }), { d } = w;
+    load(w, 't.txt');
+    const g = d.g(); placer(w).jump(2 * 6143 + 2);       // into the last line shown
+    const rows = [], p = d.picture();
+    for (let y = 2 * (g.y + TY); y < 2 * (g.y + g.h - 11); y++) rows.push(...p.slice(y * 256 + ((g.x + 1) >> 1), y * 256 + ((g.x + g.w - 1) >> 1)));
+    return { w, d, rows };
+  };
+  const exact = shot('wwww'), cut = shot('wwww\n' + 'WWWWWWWWWW\n'.repeat(60));
+  must(cut.d.wd(S.NL), 6144, 'truncated');
+  must([exact.d.wd(S.TOP) > 6100, cut.d.wd(S.TOP)], [true, exact.d.wd(S.TOP)], 'the last rows on the screen');
+  must(cut.rows.findIndex((v, i) => v !== exact.rows[i]), -1, 'the rows and the scroll bar as with nothing more');
+  must(msg(cut.d), 'Too many lines', 'said');
+  cut.d.ctrl('a'); cut.d.settle(); cut.d.press(['^', ' ']); cut.d.settle();
+  must(msg(cut.d), 'Too many lines', 'and it stays said');
+  cut.d.paintOk('truncated');
+};
+
+sections.pastecut = () => {                        // cut short is said even when CR LF makes what went in shorter than the room
+  const s = longText(31900), w = writer({ files: { 'P.WRI': wri(s, Array(s.length + 1).fill(1)) } }), { d } = w;
+  load(w, 'p.wri');
+  const clip = Buffer.from('ab\r\n'.repeat(40));
+  d.memory.ram.set(clip, (POOL - 1) * BANK);
+  d.poke16(sym.get('CLIPLEN'), clip.length);
+  d.ctrl('v'); d.settle();
+  must([d.wd(S.LEN), msg(d)], [31975, 'The text is full (32000)'], 'pasted as far as it went, and said');
+};
+
+sections.badmove = () => {                         // a refused K_MOVE is said
+  const w = writer(), { d } = w;
+  d.str('abc');
+  const at = PAGES + 16 * d.w + S.DOCP, was = d.peek(at);
+  d.poke(at, 0); d.chr('d'); d.poke(at, was);
+  must(msg(d), 'Memory error: save as a new file', 'said');
 };
 
 runSections();

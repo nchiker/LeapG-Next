@@ -1,5 +1,5 @@
 ; Write: the line table, layout, the selection and the style shown (resident).
-; A line: start (word), its size in bits 0-1 and alignment in bits 2-3, its paragraph's ruler. The table is in three
+; A line: start (word), its height in units, its paragraph's ruler (which has the alignment). The table is in three
 ; pages; 64 entries of it at a time are copied to LCACHE.
 
 ; DE = a size letter's... DE = a position: A = its advance. Keeps BC, DE, HL.
@@ -32,7 +32,8 @@ widths: ld hl,0
         ret z
         push de
         push bc
-.l:     push bc
+.l:     call busy
+        push bc
         call getc
         pop bc
         cp CR
@@ -124,26 +125,21 @@ start:  push hl
         ld d,(hl)
         pop hl
         ret
-; HL = a line: A = its size (0-3). Keeps HL, BC.
-linesize:
-        push hl
+; HL = a line: A = its height in units. Keeps HL, BC.
+lineh:  push hl
         call linerec
         inc hl
         inc hl
         ld a,(hl)
-        and 3
         pop hl
         ret
 ; A = its alignment (0 left, 1 centred, 2 right)
 linealign:
         push hl
-        call linerec
-        inc hl
-        inc hl
+        call linerul
+        ld l,a
+        ld h,RALN/256
         ld a,(hl)
-        rrca
-        rrca
-        and 3
         pop hl
         cp 3
         ret c
@@ -158,9 +154,6 @@ linerul:push hl
         ld a,(hl)
         pop hl
         ret
-; A = its height in units
-lineh:  call linesize
-        jp unitsof
 ; HL = a line: DE = where it starts, BC = its characters (not its return)
 extent: push hl
         inc hl
@@ -171,7 +164,17 @@ extent: push hl
         jr c,.mid
         pop hl
         call start
+        ld a,(LTRUNC)
+        or a
         ld hl,(LEN)
+        jr z,.len
+        push de                 ; more lines than the table holds: the last is what one line takes
+        push iy
+        call oneline            ; DE = the next one's start
+        ld h,d
+        ld l,e
+        pop iy
+        pop de
         jr .len
 .mid:   call start
         pop hl
@@ -233,7 +236,8 @@ lineof: ld (LNPOS),hl
 ; ---- paragraphs -----------------------------------------------------------------------------------------------------
 ; HL = a position: DE = the next return from it, or LEN
 paraend:ex de,hl
-.l:     push bc
+.l:     call pbusy
+        push bc
         call getc
         pop bc
         cp CR
@@ -247,6 +251,7 @@ parastart:
         ret z
         dec hl
         ex de,hl
+        call busy
         push bc
         call getc
         pop bc
@@ -358,17 +363,8 @@ keepline:
         inc hl
         ld (hl),d
         inc hl
-        push hl
-        ld a,(PRUL)
-        ld l,a
-        ld h,RALN/256
-        ld a,(hl)
-        add a,a
-        add a,a
-        ld e,a
-        pop hl
         ld a,(LSIZE)
-        or e
+        call unitsof
         ld (hl),a
         inc hl
         ld a,(PRUL)
@@ -381,7 +377,8 @@ keepline:
         pop de
         ret
 ; NEWBUF to the table (the last NBUF lines, ending at NL)
-flushl: ld a,(NBUF)
+flushl: call K_BUSY             ; (every 128 lines of a layout)
+        ld a,(NBUF)
         or a
         ret z
         push de
@@ -425,7 +422,8 @@ oneline:ld (LSTART),de
         ld hl,0
         ld (SPACEP),hl
         ld iy,(MAXW)            ; IY = the room left
-.c:     ld hl,(LEN)
+.c:     call busy
+        ld hl,(LEN)
         or a
         sbc hl,de
         jp z,.atend
@@ -926,7 +924,8 @@ effect: xor a
         and 3
         ld h,a                  ; H = the size
         ld l,$1C                ; L = what all have
-.l:     call getl
+.l:     call busy
+        call getl
         ld b,a
         and l
         ld l,a

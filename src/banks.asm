@@ -56,7 +56,8 @@ K_READ: ld (BUFP),de
 .done:  ld bc,(GOT)
         or a
         ret
-.some:  call piece              ; B = how many of them are wanted (0 = 256); the rest wait in the part
+.some:  call K_BUSY             ; (bytes are moving)
+        call piece              ; B = how many of them are wanted (0 = 256); the rest wait in the part
         ld a,$C7
         out (SELECT),a
         ld c,DATA

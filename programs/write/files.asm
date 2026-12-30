@@ -79,6 +79,22 @@ widthsinit:
 
 ; The tables as a new text has them: a style for each font byte (0-31: style = font), and ruler 0 with today's look.
 newtables:
+        call newstyles
+        ld hl,RBUF
+        ld de,RBUF+1
+        ld bc,31
+        ld (hl),0
+        ldir
+        ld a,DEFATT
+        ld (RBUF),a
+        xor a
+        ld (RCOK),a
+        call putrul
+        ld a,1
+        ld (NRUL),a
+        ret
+; the styles alone: style n = font byte n
+newstyles:
         ld hl,IOBUF
         ld b,0                  ; (256 entries of 4)
         ld c,0
@@ -129,18 +145,6 @@ newtables:
         call topage
         ld a,32
         ld (NSTY),a
-        ld hl,RBUF
-        ld de,RBUF+1
-        ld bc,31
-        ld (hl),0
-        ldir
-        ld a,DEFATT
-        ld (RBUF),a
-        xor a
-        ld (RCOK),a
-        call putrul
-        ld a,1
-        ld (NRUL),a
         ret
 
 ; an empty, unnamed text
@@ -373,6 +377,13 @@ checkwri:
         ld a,(ISWRI)
         dec a
         jr z,.len
+        ld a,(HEAD+5)           ; reserved
+        ld hl,HEAD+10
+        or (hl)
+        inc hl
+        or (hl)
+        jr nz,.bad
+        ld hl,8
         ld a,(HEAD+8)
         or a
         jr z,.bad
@@ -490,8 +501,11 @@ loadwri:ld de,HEAD
         ld de,(CRI)
         or a
         sbc hl,de
-        ret z                   ; (carry clear)
-        call upto256
+        jr nz,.a1
+        call newstyles          ; (the file's styles are gone from the text: each is its font byte now)
+        or a
+        ret
+.a1:    call upto256
         push bc
         ld de,RUNBUF
         call rd
@@ -531,12 +545,23 @@ loadwri:ld de,HEAD
         call rulfor
         pop hl
         jr .set
-.two:   ld a,(ix+0)             ; WRI2: an index, held to the table
+.two:   ld a,(ix+0)             ; WRI2: an index, held to the table; a style's becomes its font byte
         cp CR
+        jr z,.tworet
         ld a,(NSTY)
-        jr nz,.k
-        ld a,(NRUL)
-.k:     ld d,a
+        ld d,a
+        ld a,e
+        cp d
+        jr c,.tw1
+        xor a
+.tw1:   push hl
+        ld l,a
+        ld h,STYF/256
+        ld a,(hl)
+        pop hl
+        jr .set
+.tworet:ld a,(NRUL)
+        ld d,a
         ld a,e
         cp d
         jr c,.set
@@ -626,11 +651,20 @@ loadtabs:
         cp d
         jr c,.ok
         xor a
-.ok:    ld (hl),a
-        ld h,RALN/256
+.ok:    ld l,a
+        ld h,STYF/256
+        ld a,(hl)               ; the mark's font byte = its style from now on
+        ld (RBUF),a
         ld a,(RBUF+1)
         and 3
-        ld (hl),a
+        cp 3
+        jr c,.al3
+        xor a
+.al3:   ld (RBUF+1),a
+        push bc
+        ld a,b
+        call putrul
+        pop bc
         inc b
         ld a,b
         cp c
@@ -1166,7 +1200,12 @@ print:  call psname
         ld hl,$FFFF
         ld (STSIG+6),hl
         ret
-.fail:  ld hl,m_noprint
+.fail:  dec a                   ; 1: cancelled
+        jr nz,.failed
+        ld hl,m_cancel
+        ld (MSG),hl
+        ret
+.failed:ld hl,m_noprint
         ld (MSG),hl
         call update
         jp alert

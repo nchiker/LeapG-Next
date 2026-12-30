@@ -7,7 +7,8 @@
 hascr:  ld a,b
         or c
         ret z
-.l:     push bc
+.l:     call busy
+        push bc
         call getc
         pop bc
         cp CR

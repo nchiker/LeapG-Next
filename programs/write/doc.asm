@@ -12,12 +12,33 @@ kmove:  push bc
         push iy
         ld hl,MVB
         call K_MOVE
+        jr nc,.ok
+        ld a,1                  ; refused: said, and it stays said (status)
+        ld (MFAIL),a
+.ok:
         pop iy
         pop ix
         pop hl
         pop de
         pop bc
         ret
+
+; in a long loop that is certain to end: every 256th position in DE, say so. Keeps all but AF.
+busy:   ld a,e
+        or a
+        ret nz
+        jp K_BUSY
+; the same for a search with only the end's return to stop it: not past the text
+pbusy:  ld a,e
+        or a
+        ret nz
+        push hl
+        ld hl,(LEN)
+        or a
+        sbc hl,de
+        pop hl
+        ret c
+        jp K_BUSY
 
 ; HL = a position: A = its page, DE = its offset there. Keeps BC, HL.
 docaddr:ld a,h
@@ -307,71 +328,14 @@ putrul: ld c,a
         ld a,TABP
         jp topage
 
-; B = a font byte: A = a style with it (found, else added). Keeps BC, DE, HL.
-findsty:push hl
-        push de
-        ld l,b
-        ld h,STYF/256
-        ld a,(NSTY)
-        ld e,a
-        ld a,b
-        cp e
-        jr nc,.scan
-        ld a,(hl)
-        cp b
-        jr nz,.scan
-        ld a,b
-        jr .done
-.scan:  ld hl,STYF
-        ld a,(NSTY)
-        ld e,a
-        ld d,0
-.l:     ld a,(hl)
-        cp b
-        jr z,.got
-        inc hl
-        inc d
-        dec e
-        jr nz,.l
-        ld a,(NSTY)             ; a new one
-        cp MAXSTY
-        jr c,.add
-        ld a,b
-        and $1F
-        jr .done                ; (cannot happen with the fonts there are)
-.add:   ld e,a
-        ld (hl),b
-        inc a
-        ld (NSTY),a
-        push bc
-        ld a,b
-        ld hl,RBUF2             ; four bytes of scratch
-        ld (hl),a
-        inc hl
-        ld (hl),0
-        inc hl
-        ld (hl),0
-        inc hl
-        ld (hl),0
-        ld l,e
-        ld h,0
-        add hl,hl
-        add hl,hl
-        push de
-        ld de,RBUF2
-        ld bc,4
-        ld a,TABP
-        call topage
-        pop de
-        pop bc
-        ld a,e
-        jr .done
-.got:   ld a,d
-.done:  pop de
-        pop hl
+; B = a font byte: A = its style. A style is its font byte and nothing more (files are brought to that as they are
+; read), so the table is always styles 0-31 and never fills. Keeps BC, DE, HL.
+findsty:ld a,b
+        and STYMASK
         ret
 
-; RBUF = a ruler wanted: A = it in the table (found, else added; full: ruler 0). Keeps nothing.
+; RBUF = a ruler wanted: A = it in the table (found, else added; full: in the place of one nothing uses). Carry = there
+; is none. Keeps nothing.
 findrul:ld c,0
 .l:     ld a,(NRUL)
         cp c
@@ -412,6 +376,7 @@ findrul:ld c,0
         djnz .c
         pop bc
         ld a,c
+        or a
         ret
 .no:    pop bc
 .n:     inc c
@@ -419,14 +384,104 @@ findrul:ld c,0
 .add:   ld a,c
         cp MAXRUL
         jr c,.a
-        xor a
-        ret
-.a:     ld (NRUL),a
-        ld hl,NRUL
+        call freerul
+        ret c
+        jr .put
+.a:     ld hl,NRUL
         inc (hl)
-        push af
+.put:   push af
         call putrul
         pop af
+        or a
+        ret
+; A = a ruler nothing refers to (the text, what Undo holds, what is being changed). Carry = none. Keeps RBUF.
+freerul:ld hl,RUSED
+        ld de,RUSED+1
+        ld bc,MAXRUL-1
+        ld (hl),0
+        ldir
+        ld de,0
+        ld bc,(LEN)
+        inc bc                  ; (the end's)
+        call .text
+        ld a,(UKIND)
+        or a
+        jr z,.hand
+        cp 4
+        jr z,.runs
+        ld hl,CAP               ; what was taken away
+        ld de,(UDEL)
+        or a
+        sbc hl,de
+        ex de,hl
+        ld bc,(UDEL)
+        call .text
+        jr .hand
+.runs:  ld hl,0                 ; the old attributes, (count, attribute)
+.r:     ld de,(URUNS)
+        or a
+        sbc hl,de
+        add hl,de
+        jr nc,.hand
+        push hl
+        add hl,hl
+        ld de,RLEOFF
+        add hl,de
+        ld de,RBUF2
+        ld bc,2
+        ld a,SCRP
+        call frompage
+        ld a,(RBUF2+1)
+        call .mark
+        pop hl
+        inc hl
+        call K_BUSY
+        jr .r
+.hand:  ld hl,IOBUF+1           ; pairs on their way
+        ld b,0
+.h:     ld a,(hl)
+        call .mark2
+        inc hl
+        inc hl
+        djnz .h
+        ld a,(ONE+1)
+        call .mark
+        ld a,(PASTER)
+        call .mark
+        ld a,(PRUL)
+        call .mark
+        ld hl,RUSED
+        ld bc,MAXRUL
+        xor a
+        cpir
+        scf
+        ret nz
+        ld a,l
+        dec a
+        or a
+        ret
+.text:  ld a,b
+        or c
+        ret z
+        call busy
+        push bc
+        call getc
+        cp CR
+        ld a,c
+        call z,.mark
+        pop bc
+        inc de
+        dec bc
+        jr .text
+.mark2: push hl
+        call .mark
+        pop hl
+        ret
+.mark:  cp MAXRUL
+        ret nc
+        ld l,a
+        ld h,RUSED/256
+        ld (hl),1
         ret
 
 ; D = a ruler, E = a legacy byte (font and alignment) wanted on a return: A = the ruler with that mark and alignment and
@@ -465,7 +520,12 @@ rulfor: push bc
         rlca
         ld (RBUF+1),a
         call findrul
-        ld (RC+2),a
+        jr nc,.have
+        ld a,1                  ; no room for another: the paragraph keeps the one it has
+        ld (RFULL),a
+        ld a,(RC)
+        jr .done
+.have:  ld (RC+2),a
         push af
         ld a,1
         ld (RCOK),a
