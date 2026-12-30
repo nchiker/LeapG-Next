@@ -69,6 +69,9 @@ FUL     equ KV+181              ; 3
 FROW    equ KV+184
 FVB     equ KV+185
 FINK    equ KV+186
+FHOOK   equ KV+187              ; word: what draws a letter (ftext.asm, txt.asm)
+FSTRD   equ KV+189              ; word: from a row of a letter to the next (below GBUF: 190 is FPEN0)
+FPEN0   equ KV+190              ; word: the pen before the letter
 GBUF    equ KV+192              ; 64: a glyph's rows
         ASSERT RCODE+NROWS <= TBUF && RFLAG+NROWS <= RCODE && TBUF+NPMENU*(TMAX+1) <= OLDWHO && GBUF+64 <= KV+512
         ASSERT MBUF+NITEMS*32 <= KV && KV+512 <= $7000

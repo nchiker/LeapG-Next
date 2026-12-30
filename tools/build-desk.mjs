@@ -51,7 +51,7 @@ for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'cou
   writeFileSync(at(`build/lgp/${name}.LGP`), out);
 }
 // after them, from command bank 14 (tools/ffonts.mjs, FBANK0), the fonts of G_FTEXT: the loader does not copy those
-const fonts = readFileSync(at('build/ffont.bin'));
+const fonts = Buffer.concat([readFileSync(at('build/ffont.bin')), readFileSync(at('build/xfont.bin'))]);
 const banks = Buffer.concat([...['kernel', 'prog0', 'prog1', 'files'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))), fonts]);
 if (banks.length !== FBANK0 * 8192 + fonts.length) throw new Error('banks: ' + banks.length);
 writeFileSync(at('build/desk/BANKS.BIN'), banks);

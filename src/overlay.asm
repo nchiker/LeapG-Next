@@ -6,7 +6,8 @@ OVB_SYS equ 2                   ; command and added bank. Mapped by the loader, 
 OVB_BOX equ 4                   ; dialogs, the file list
 OVB_PRT equ 5                   ; printing
 OVB_PIC equ 6                   ; pictures: API 14 (src/pic.asm)
-OVBANKS equ 4                   ; banks 4-7 (7 spare)
+OVB_TXT equ 7                   ; the other faces: API 16 (src/txt.asm)
+OVBANKS equ 4                   ; banks 4-7
 
 OVBANK: db OVB_SYS              ; what slot 2 shows (the slot registers are not read)
 OVHL:   dw 0                    ; scratch of ovgo: the caller's HL, the inline word
@@ -25,6 +26,9 @@ ov_prt: ld (OVHL),hl
         jr ovgo
 ov_pic: ld (OVHL),hl
         ld h,OVB_PIC
+        jr ovgo
+ov_txt: ld (OVHL),hl
+        ld h,OVB_TXT
 ovgo:   ex (sp),hl              ; HL = where the target's address is; the stack: the bank wanted (high), the caller
         ld (OVPTR),hl
         pop hl
@@ -100,3 +104,6 @@ x_pattern:      OVER ov_pic, pict.K_PATTERN
 x_picput:       OVER ov_pic, pict.K_PICPUT
 x_picinfo:      OVER ov_pic, pict.K_PICINFO
 x_floatoff:     OVER ov_pic, pict.floatoff
+x_xtext:        OVER ov_txt, txt.G_XTEXT
+x_xtextw:       OVER ov_txt, txt.G_XTEXTW
+x_widths:       OVER ov_txt, txt.K_WIDTHS
