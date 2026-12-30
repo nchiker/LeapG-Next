@@ -257,6 +257,8 @@ PICOPEN equ $D115               ; byte: the file box up is for a picture
 NPICF   equ $D116               ; byte: pictures in the file being written or read
 SMAP    equ $D117               ; PICN_: writing: a slot's number in the file, from 1; reading: the file's k-th's slot
 CMATCH  equ $D123               ; byte: the clipboard is as Write put it
+SFULL   equ $D124               ; byte: a letter style was wanted and the table is full
+LSFULL  equ $D125               ; byte: SFULL as the file being opened left it
 PICT    equ $D1F0               ; PICN_ x 8: first page (0 free), pages, width (word), height (word), stride, rows a page
 HDR     equ $D140               ; HFSZ: the header, and after it the footer (the two go to the file together)
 FTR     equ HDR+HFSZ

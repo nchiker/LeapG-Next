@@ -1234,7 +1234,13 @@ _status: ld hl,(MSG)             ; what must be said whatever else was
         xor a
         ld (RFULL),a
         ld hl,m_rulers
-.n2:    ld a,h                  ; (a later message, "Not saved" say, goes first)
+.n2:    ld a,(SFULL)
+        or a
+        jr z,.n4
+        xor a
+        ld (SFULL),a
+        ld hl,m_styles
+.n4:    ld a,h                  ; (a later message, "Not saved" say, goes first)
         or l
         jr nz,.n3
         ld a,(MFAIL)

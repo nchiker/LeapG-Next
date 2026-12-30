@@ -356,8 +356,8 @@ findsty:ld a,c
         pop de
         pop hl
         ret
-.full:  ld hl,m_styles
-        ld (MSG),hl
+.full:  ld a,1                  ; no room for another: the letters are plain, and _status says so (MSG would be cleared
+        ld (SFULL),a            ; by what called: a restyle, a file being opened)
         ld a,d
         pop de
         pop hl

@@ -1974,4 +1974,17 @@ sections.pic_paint = () => {                         // Paint's own Copy, Paint 
   onScreen(d, 0, 0, 'on screen');
 };
 
+sections.fix_styles_full = () => {                 // the style table full: faces become plain, and that is said
+  const fill = (d) => { d.memory.ram[d.peek(PROGS + 16 * d.w + 2) * BANK + S.NSTY - 0xC000] = S.MAXSTY; };
+  const w = writer(), { d } = w;
+  d.pick(5, 1); d.settle(); d.str('faces'); d.ctrl('s'); d.press(['\n']); d.settle(); must(msg(d), 'Saved', 'a serif word saved');
+  const file = d.disk.get('DOC.WRI');
+  const v = writer({ files: { 'F.WRI': file } });
+  fill(v.d); load(v, 'f.wri'); v.d.settle();
+  must([v.d.text(), msg(v.d)], ['faces', 'Too many letter styles'], 'said on Open');
+  const u = writer(), e = u.d;
+  e.str('abc'); e.settle(); fill(e); e.ctrl('a'); e.pick(5, 2); e.settle();
+  must(msg(e), 'Too many letter styles', 'said on a change of face');
+};
+
 runSections();

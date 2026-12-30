@@ -77,6 +77,8 @@ newtables:
         ret
 ; the styles of a new program: 0-31 the font bytes in the system face
 newstyles:
+        xor a
+        ld (SFULL),a
         ld hl,STYF
         ld de,STYF+1
         ld bc,255
@@ -699,6 +701,8 @@ loadtabs:
         ld b,a
         ld hl,0
         ld (CRI),hl
+        xor a
+        ld (SFULL),a
 .s:     push bc                 ; the fonts to STYF
         ld hl,(CRI)
         add hl,hl
@@ -730,6 +734,8 @@ loadtabs:
         inc (hl)
         pop bc
         djnz .s
+        ld a,(SFULL)            ; (kept: the status line may be drawn, and take SFULL, before the file is open)
+        ld (LSFULL),a
         ld a,(HEAD+9)
         ld (NRUL),a
         ld l,a
@@ -1964,6 +1970,10 @@ opened: ld hl,NAME
         ld hl,STMSG
         ret
 .plain: ld hl,m_opened
+        ld a,(LSFULL)
+        or a
+        ret z
+        ld hl,m_styles          ; faces were lost: said instead
         ret
 
 c_print:call print
