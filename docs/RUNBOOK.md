@@ -21,8 +21,11 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | 7 | Pictures from Paint in Write documents | approved |
 
 ## Chip audit (owner: use the chip's features, do not redo them)
-Before stage 2: list where the processor draws, scrolls or fills what an SCLD 2 command does (starting with the letter
-drawing `G_FTEXT` and the editors' scrolling), with what the board really has, and change what can change.
+Done 2026-12-29: `CHIP_AUDIT.md`. In stage 2, in this order: editors scroll by chip copy; DMA for text moves and
+`G_IMAGE`; menu close restores by copy; Write typing copies the line's tail. The font drawing has no chip command that
+replaces it: measure before changing. Paint builds on the chip's line, box, circle, fill and copy.
+
+Not yet seen on the board, needed before Paint's contract: `FILL` in mode 5, and DMA video to video in mode 5.
 
 ## Send a build to the card (owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
