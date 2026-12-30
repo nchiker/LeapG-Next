@@ -19,7 +19,7 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | 5 | Font menu: serif, sans, typewriter; outline and shadow (`API16.md`) | built, lab only; Opus reviewed, fixes in |
 | 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only; Opus reviewed, fixes in |
 | 7 | Pictures from Paint in Write documents (`API7.md`, "Pictures"; API 17) | built, lab only; Opus reviewed, fixes in |
-| 8 | Files: every file on the card in a window; open by kind, duplicate, rename, delete, free space (`FILES.md`; API 18) | **next: not built** (asked 2026-12-30; hand-off in `HANDOFF.md`) |
+| 8 | Files: every file on the card in a window; open by kind, duplicate, rename, delete, free space (`FILES.md`; API 18) | built, lab only; not yet Opus reviewed |
 
 ## Before stage 2: room
 `MEMORY_PLAN.md` (Opus): kernel overlays, bigger programs, Write restructured. In that order, each reviewed.
@@ -185,7 +185,24 @@ list (Undo restores what a letter then replaces).
 7. The icons' see-through parts: nothing black or blue around any icon, also the chosen one.
    (New on the chip's side: a DMA from added memory to picture 1, then a see-through copy from it. Lab only so far.)
 
+### Stage 8 (Files; send the set and every `.LGP` together)
+**Erase, info (free space) and two open handles have not been tried on the board. Use a spare card first, or copies of
+files you do not mind losing.** Open `FILES` from "Programs" (CAPS SHIFT + `O`).
+
+| # | Do | Good if |
+|---|---|---|
+| F1 | Open Files; compare with the card in a PC | every file, right sizes; the free space is about right (on FAT16 it may read low at first); note the time to open |
+| F2 | Duplicate a small text (Ctrl D, Enter) | the copy is there and opens; the original too |
+| F3 | Delete the copy (Delete key); first press Enter at the question, then delete | Enter cancels; then it goes, and stays gone after "Read card again" |
+| F4 | Rename a copy; rename it onto another copy (Replace) | only the new name is left, with the right contents |
+| F5 | Duplicate a large file (100K or more); note the time. Again, and hold CAPS SHIFT + SPACE | the copy is whole; the second says "Stopped" and leaves no new file |
+| F6 | Open a `.WRI`, a `.TXT`, a `.PNT`, a `.LGP` by double click | each opens in its program |
+| F7 | Arrows, Page Up / Down, the scroll bar (drag it), Ctrl N, K, S | rows move cleanly, nothing left behind |
+| F8 | Take the card out; Ctrl A. Put it back; Ctrl A | "The card cannot be read", not an empty list; then the list |
+
 ## Decisions waiting for the owner
 - Write shows a picture in the desktop's colours; its own palette is used in the file and on paper. Showing it in its own
   colours would recolour the whole desktop while Write is in front. Want that?
 - In Notepad and Write the arrow keys move the text cursor, not the pointer, when a mouse is there. Keep?
+- Files: read the card again by itself when its window comes to the front (a file saved by another program shows only
+  after Ctrl A). It needs a small new kernel call. Want it?

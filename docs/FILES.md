@@ -1,6 +1,6 @@
 # Files: the card in a window (runbook stage 8)
 
-A contract to build from. The kernel part and the editors' part are built (lab only); the program is not. `DESIGN.md` section 7 asked for a Files program: list, open by type, copy, delete.
+A contract, built (lab only: kernel, editors and the program; "As built" at the end). `DESIGN.md` section 7 asked for a Files program: list, open by type, copy, delete.
 
 ## What the owner gets (`FILES.LGP`)
 - A window listing **every** file on `c:`, sorted by name: a small icon for the kind, name, size. Free space and the number
@@ -59,6 +59,16 @@ full card and a write failure part way (old file unharmed, nothing partial); a b
 ## Board check (added to `RUNBOOK.md` when built)
 Erase, info and two open handles have **not** been seen on the board from LeapG-Next, and Hardware-IDE's notes do not show
 writing and deleting as tried there. Try them first on a spare card or on copies.
+
+## As built (`programs/files-mgr.asm`, 2026-12-30)
+- The sort menu is called **Sort** (the desktop already has a "View"). By size is largest first. The column heads sort too
+  (the icons' column: by kind).
+- Up to 384 files; more are counted out in the status line. The scroll bar drags; rows move by the chip (`K_SCROLL`).
+- The card is read when the window opens, after every change, and on "Read card again" (not when the window comes back to
+  the front).
+- Duplicate offers the first free name (`NOTE.TXT`: `NOTE2.TXT`). A copy stopped with BREAK says so on the status line.
+- `.AS2`-`.AS9` count as `.ASV`.
+- Without a mouse the arrows move the pointer, as everywhere: letters and Page Up / Down still move in the list.
 
 ## Not in this stage
 Icons on the desktop and a trash can (a later stage if wanted), several files selected at once, drag and drop, `m:`, folders.

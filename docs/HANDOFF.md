@@ -1,21 +1,13 @@
-# Hand-off (2026-12-30): next is runbook stage 8, Files
+# Hand-off (2026-12-30): stage 8, Files, is built; review and the board are next
 
-Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md` and `docs/FILES.md`. Design: `docs/DESIGN.md`. Contracts:
-`docs/CONTEXTS.md` (window kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`; for program writers
-`PROGRAMS.md` and `src/api.inc` (API 17; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`).
+Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md`. Design: `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window
+kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.md`; for program writers `PROGRAMS.md` and
+`src/api.inc` (API 19; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
-**Build stage 8, the Files program, from `docs/FILES.md`.** Its kernel calls (API 18, step 1 and `K_RUNDOC`, `K_DOCGET`,
-`KEY_DOC`; `docs/PROGRAMS.md`, "Files and documents") are built, lab only. The editors' part (Notepad, Write, Paint take a document; `tests/docopen.mjs`) is built too, lab only. The Files program is not. The owner asked for it on 2026-12-30
-and said to start it in a new session.
-
-Suggested order, each built by Sonnet and reviewed by Opus:
-1. Kernel: `K_DELETE`, `K_FREE`, `K_FCOPY` with their tests (the card driver, `src/card.asm`).
-2. `programs/files-mgr.asm` to `FILES.LGP` (`programs/files.asm` is already the built-in "Programs", the icon launcher, `docs/LAUNCHER.md`; leave it. The document icons for Files are in `tools/icons.mjs`).
-3. `K_RUNDOC`, `K_DOCGET`, `KEY_DOC`, and Notepad, Write and Paint taking them. **Done** (lab).
-4. Docs (`api.inc` notes, `PROGRAMS.md`, runbook board tests), full suites, commit and push.
-
-Check the room first: `MEMORY_PLAN.md` says where kernel code can go (slot 2 overlays).
+Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program
+(`programs/files-mgr.asm` to `FILES.LGP`, `tests/files.mjs`; `programs/files.asm` is the other thing, the built-in
+"Programs"). **Open:** Opus review of the program; the owner's board checks (`RUNBOOK.md`, stage 8: spare card first).
 
 ## Rules for this work (owner)
 - Orchestrate with subagents: Haiku runs tests, Sonnet builds, **Opus reviews all code**. A problem not solved after two
@@ -26,7 +18,7 @@ Check the room first: `MEMORY_PLAN.md` says where kernel code can go (slot 2 ove
 - Never edit `~/Projects/2068-Hardware-IDE`, `~/Projects/LeapNext` or `~/Projects/LeapG`.
 
 ## Where it stands
-Stages 1-7 are built, Opus reviewed, fixed, pushed: windows and dialogs, Write (ruler, pages, Find and Change, faces,
+Stages 1-7 are built, Opus reviewed, fixed, pushed (8: built, not yet reviewed): windows and dialogs, Write (ruler, pages, Find and Change, faces,
 pictures), Paint, API 17, all 1,792K. All suites passed on the last code. **From these stages the board has run only the
 Paint probe** (all passed); the owner's board tests in `RUNBOOK.md` are still to report. A fault found there comes before
 new work, above all anything in saving to the card.

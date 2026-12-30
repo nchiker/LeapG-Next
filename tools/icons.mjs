@@ -31,6 +31,8 @@ const BIG = {
   paint: () => { disc(22, 28, 19, 0); disc(22, 28, 17, 4); [[13, 21, 9], [25, 18, 12], [11, 33, 8], [21, 40, 10], [33, 36, 11]].forEach(([x, y, c]) => { disc(x, y, 4, 0); disc(x, y, 3, c); }); disc(31, 28, 4, 0); disc(31, 28, 2, 15); line(46, 3, 32, 21, 0, 5); line(45, 4, 34, 18, 12, 2); disc(31, 23, 3, 9); },
   puzzle: () => { box(3, 3, 42, 42, 7); [9, 12, 13, 10, 5, 11, 9, 12, 13, 10, 5, 11, 9, 12, 13].forEach((col, i) => box(6 + (i % 4) * 9, 6 + (i / 4 | 0) * 9, 9, 9, col)); },
   write: () => { sheet(); lines(17, [20, 22, 18, 22, 10], 7); pencil(2, 6, 13); },
+  // Files: a folder with a sheet standing in it
+  files: () => { box(4, 8, 20, 10, 12); box(4, 13, 40, 31, 12); box(10, 4, 28, 30, 15); lines(10, [18, 22, 14, 20], 7); box(3, 22, 42, 23, 13); fill(8, 27, 16, 6, 0); fill(9, 28, 14, 4, 15); },
   // a program without one of its own
   generic: () => { box(5, 8, 38, 32, 15); fill(7, 10, 34, 7, 5); fill(9, 12, 3, 3, 15); fill(10, 23, 22, 2, 7); fill(10, 28, 26, 2, 7); fill(10, 33, 16, 2, 7); },
   // documents, by the file's ending: for Files

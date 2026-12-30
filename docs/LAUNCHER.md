@@ -40,8 +40,8 @@ and clears the bit: the program's memory is exactly what it was.
   not a file. For a file of your own: `withIcon(image, name, pixels)`.
 
 ## Icons (`tools/icons.mjs`)
-One source for all programs, written to `build/icons/*.bin` by the desktop build. 48x48: the seven programs, `generic`,
-and, **not used yet, for Files**, `doc-wri`, `doc-txt`, `doc-pnt`, `doc-ps`, `doc-unknown` (also together, in that order,
+One source for all programs, written to `build/icons/*.bin` by the desktop build. 48x48: the eight programs, `generic`,
+and, not used yet (Files uses the 16x16 ones), `doc-wri`, `doc-txt`, `doc-pnt`, `doc-ps`, `doc-unknown` (also together, in that order,
 as `docs.bin`). 16x16 for rows of a list: `generic-16`, `doc-*-16` and `docs-16.bin`.
 
 ## Kernel (API 19)
