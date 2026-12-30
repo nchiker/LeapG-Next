@@ -11,7 +11,10 @@ Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking docu
 kernel calls, editors, launcher and Files, and the findings are fixed. Opus also
 reviewed the last two fix commits (`a8c0b07`, `ee5381e`): nothing blocks a push. Two small faults it
 left in "Programs" (a late error from one program file stopped the icons of those after it; a failed card read could lose
-the chosen program) are **fixed, lab only, not yet Opus reviewed or on the board**. Stage 8 is pushed (not these fixes).
+the chosen program) are **fixed, Opus reviewed, lab only** (not sent to the board's card). Stage 8 and these fixes are pushed. Left, low, from that
+review: slow waits that add to 768 frames within one program still look like a silent card; a program that failed (card
+pulled between names and icons, say) keeps the plain icon until `R`; `tests/launcher.mjs` `late` would also pass with a
+512-frame limit.
 Sent to the
 board's card on 2026-12-30; the owner looked and said "everything looks good". Which checks of `RUNBOOK.md` (launcher,
 F1-F8) were done was not said, so none is marked passed.
