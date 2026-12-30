@@ -166,7 +166,8 @@ getl:   push hl
 rotl:   ld (ROTS),de
         ld (ROTE),hl
         ld (ROTD),bc
-.l:     call chunk              ; BC = ROTK = min(4096, what is left)
+.l:     call K_BUSY
+        call chunk              ; BC = ROTK = min(4096, what is left)
         ret z
         ld de,(ROTS)
         ld hl,0
@@ -280,7 +281,10 @@ getrul: ld l,a
         ld a,TABP
         jp frompage
 ; A = a ruler: RBUF written there, its caches set
-putrul: ld c,a
+putrul: ld c,$FF
+        ld hl,CRBN
+        ld (hl),c
+        ld c,a
         ld b,0
         ld hl,RMARK
         add hl,bc
@@ -385,6 +389,8 @@ freerul:ld hl,RUSED
         ld a,(UKIND)
         or a
         jr z,.hand
+        cp 5
+        jr z,.hand
         cp 4
         jr z,.runs
         ld hl,CAP               ; what was taken away
@@ -473,7 +479,9 @@ pfset:  ld a,(PFOFF)
         push bc
         push hl
         ld de,PFVAL
-        ld b,c
+        ld a,c
+        and $7F
+        ld b,a
 .c:     ld a,(de)
         cp (hl)
         jr nz,.ne
@@ -488,6 +496,8 @@ pfset:  ld a,(PFOFF)
         ld (PFOFF),a
         ld a,c
         ld (PFLEN),a
+        and $7F
+        ld c,a
         ld b,0
         ld de,PFVAL
         ldir
@@ -510,17 +520,7 @@ rulmod: push bc
 .new:   ld a,d
         ld (RC),a
         call getrul
-        ld a,(PFOFF)
-        ld l,a
-        ld h,0
-        ld de,RBUF
-        add hl,de
-        ex de,hl
-        ld hl,PFVAL
-        ld a,(PFLEN)
-        ld c,a
-        ld b,0
-        ldir
+        call pfapply
         call findrul
         jr nc,.have
         ld a,1                  ; no room for another: the paragraph keeps the one it has
@@ -536,6 +536,28 @@ rulmod: push bc
         pop af
 .done:  pop hl
         pop bc
+        ret
+; the change set, in RBUF
+pfapply:ld a,(PFLEN)
+        bit 7,a
+        jr nz,.tabs
+        ld c,a
+        ld b,0
+        ld a,(PFOFF)
+        ld e,a
+        ld d,0
+        ld hl,RBUF
+        add hl,de
+        ex de,hl
+        ld hl,PFVAL
+        ldir
+        ret
+.tabs:  ld a,(PFVAL)
+        ld (RBUF+3),a
+        ld hl,PFVAL+1
+        ld de,RBUF+12
+        ld bc,20
+        ldir
         ret
 ; D = a ruler, E = a style: A = the ruler with that mark style. Keeps BC, HL.
 rulmark:push bc

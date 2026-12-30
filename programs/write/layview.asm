@@ -74,9 +74,24 @@ keepline:
         inc hl
         ld (hl),d
         inc hl
+        ld a,(PRUL)
+        call currul
         ld a,(LSIZE)
         call unitsof
-        ld (hl),a
+        ld e,a
+        ld a,(CRB+2)            ; spacing: one, one and a half, two
+        or a
+        ld a,e
+        jr z,.sp1
+        ld a,(CRB+2)
+        cp 2
+        ld a,e
+        jr z,.sp2
+        srl a
+        add a,e
+        jr .sp1
+.sp2:   add a,a
+.sp1:   ld (hl),a
         inc hl
         ld a,(PRUL)
         ld (hl),a
@@ -132,7 +147,14 @@ _oneline:ld (LSTART),de
         ld (ONER),a
         ld hl,0
         ld (SPACEP),hl
-        ld iy,(MAXW)            ; IY = the room left
+        ld a,(PRUL)
+        call lgeom
+        ld hl,(LEND)
+        ld bc,(LMARG)
+        or a
+        sbc hl,bc
+        push hl
+        pop iy                  ; IY = the room left
 .c:     call busy
         ld hl,(LEN)
         or a
@@ -143,6 +165,8 @@ _oneline:ld (LSTART),de
         ld a,c
         cp CR
         jp z,.ret
+        cp 9
+        jr z,.tab
         cp 127                  ; its advance
         jr nc,.nc
         cp 32
@@ -187,6 +211,29 @@ _oneline:ld (LSTART),de
         ld a,(LSIZE)
         ld (SPSIZE),a
         jr .c
+; a tab: to the next stop, and like a blank it can hang over the edge and be broken after
+.tab:   push de
+        ld hl,(LEND)
+        push iy
+        pop de
+        or a
+        sbc hl,de               ; where it stands
+        push hl
+        call tabstop
+        pop de
+        or a
+        sbc hl,de               ; its width
+        ex de,hl
+        push iy
+        pop hl
+        or a
+        sbc hl,de
+        jr nc,.tab1
+        ld hl,0
+.tab1:  push hl
+        pop iy
+        pop de
+        jr .sp2
 ; the line's size grows to the letter whose font is B
 .size:  ld a,b
         and 3
@@ -454,7 +501,8 @@ _effect: xor a
         pop af
         or (hl)
         ld (EFF),a
-        ret
+        ld hl,(CUR)
+        jr .spc
 .sel:   ld de,(SELA)
         ld hl,(SELB)
         or a
@@ -494,6 +542,11 @@ _effect: xor a
         or h
         or l
         ld (EFF),a
+        ld hl,(SELA)
+.spc:   call rulat
+        call currul
+        ld a,(CRB+2)
+        ld (ESPC),a
         ret
 
 ; CURSTY from the letter before the caret, or, first in its paragraph, the one after
@@ -519,7 +572,13 @@ _cursty: ld hl,(CUR)
         ret
 
 ; Write: the rows on the screen, what changed on them, what the chip can move, and the rows' painting (resident).
-_findcl: ld hl,(CUR)
+_findcl: ld hl,(DROPP)          ; where the caret shows: dragged text's new place, or the caret
+        ld a,h
+        and l
+        inc a
+        jr nz,.d
+        ld hl,(CUR)
+.d:     ld (CARET),hl
         call lineof
         ld (CL),hl
         ret
@@ -551,7 +610,7 @@ rowsig: ld hl,NEW
         sbc hl,de
         pop hl
         jr nz,.c
-        ld hl,(CUR)
+        ld hl,(CARET)
         ld de,(RST)
         or a
         sbc hl,de
@@ -559,6 +618,10 @@ rowsig: ld hl,NEW
         ld hl,(RLINE)
         call xstart
         ld (NEW+8),bc
+        ld a,(LRUL)
+        ld (NEW+14),a
+        ld a,(LJP)
+        ld (NEW+15),a
         ; a hash of the text and the attributes, the return with them
         ld hl,(RLINE)
         inc hl
@@ -740,13 +803,9 @@ _lasttop:ld hl,(NL)
 sigat:  ld l,a
         ld h,0
         add hl,hl
-        ld d,h
-        ld e,l                  ; x2
         add hl,hl
         add hl,hl
         add hl,hl               ; x16
-        or a
-        sbc hl,de               ; x14
         ld de,SIGS
         add hl,de
         push hl
@@ -838,7 +897,11 @@ _update: ld a,(MODE)
         call c,ui_band
         ; the toolbar
         ld hl,(EFF)             ; EFF, EFFMIX
+        ld a,(ESPC)
+        add a,a
+        ld d,a
         ld a,(PAGE)
+        or d
         add a,a
         or h
         ld h,a
@@ -849,10 +912,18 @@ _update: ld a,(MODE)
         add hl,de
         ld (TBSIG),hl
         ld b,TBY
-        ld c,TY-1
+        ld c,RULY
         call ui_band
         FARC 0, flags
-.sb:    call _lasttop            ; (line heights move the thumb too)
+.sb:    call curpara            ; another paragraph's ruler: the ruler again
+        ld hl,RSHOWN
+        cp (hl)
+        jr z,.sb2
+        ld (hl),a
+        ld b,RULY
+        ld c,TY
+        call ui_band
+.sb2:    call _lasttop            ; (line heights move the thumb too)
         ld (TMP),hl
         ld de,(SBSIG+4)
         or a
@@ -1243,34 +1314,36 @@ _visible:call _findcl
 ; row RI
 drawrow:call rowinfo
         ld hl,(RLINE)
-        call xstart
-        ld (RX),bc
+        call lsetup
+        ; the letters' height without the spacing (the room it adds is above them)
+        ld a,(CRB+2)
+        ld c,a
+        ld a,(RH)
+        dec c
+        jr z,.three
+        dec c
+        jr nz,.base
+        srl a
+        jr .base
+.three: add a,a                 ; h * 2 / 3
+        ld b,0
+.d3:    sub 3
+        jr c,.d3e
+        inc b
+        jr .d3
+.d3e:   ld a,b
+.base:  ld (RBASE),a
         ; the selection's ground
         ld hl,(RBB)
         ld de,(RAA)
         or a
         sbc hl,de
         jr z,.text
-        ld de,(RST)
-        ld bc,(RAA)
-        ld a,b                  ; (a return counts no width)
-        or c
-        ld hl,0
-        jr z,.a
-        call widths
-.a:     ld bc,(RX)
-        add hl,bc
+        ld hl,(RAA)
+        call xat
         push hl                 ; its left
-        ld de,(RST)
-        ld bc,(RBB)
-        ld hl,(RLN)             ; to the text's end at most
-        or a
-        sbc hl,bc
-        jr nc,.in
-        ld bc,(RLN)
-.in:    call widths
-        ld bc,(RX)
-        add hl,bc
+        ld hl,(RBB)
+        call xat
         ld de,(RBB)             ; the return chosen too: a small box for it
         push hl
         ld hl,(RLN)
@@ -1284,6 +1357,7 @@ drawrow:call rowinfo
         or a
         sbc hl,de
         jr z,.text
+        jr c,.text
         push hl                 ; width
         ld hl,TX
         add hl,de
@@ -1296,18 +1370,45 @@ drawrow:call rowinfo
         call ui_fill
 .text:  ld hl,0
         ld (RK),hl
-        ; runs of one style, in or out of the selection
+        call xreset
+        ; runs of one style, in or out of the selection; a tab ends one, and a widened blank
 .run:   ld hl,(RK)
         ld de,(RLN)
         or a
         sbc hl,de
-        jp nc,.caret
-        ld hl,(RK)
+        jp nc,.marks
+        ld hl,(RST)
+        ld de,(RK)
+        add hl,de
+        ex de,hl
+        call getc
+        cp 9
+        jr nz,.ink
+        call xstep
+        ld hl,RK
+        call incw
+        jr .run
+.ink:   ld hl,(RK)
         call .style             ; A = style and F_INVERSE
         ld (RF),a
+        call xcur
+        ld (RX),hl
         ld a,1
         ld (RN),a
-.more:  ld hl,(RK)
+        ld hl,(RST)
+        ld de,(RK)
+        add hl,de
+        ex de,hl
+        call getc
+        ld c,a
+        call xstep
+.more:  ld a,c                  ; C = the run's last character
+        cp " "
+        jr nz,.m1
+        ld a,(LJ)
+        or a
+        jr nz,.go
+.m1:    ld hl,(RK)
         ld a,(RN)
         ld e,a
         ld d,0
@@ -1317,10 +1418,21 @@ drawrow:call rowinfo
         sbc hl,de
         add hl,de
         jr nc,.go
+        push hl
         call .style
-        ld hl,RF
-        cp (hl)
+        pop hl
+        ld e,a
+        ld a,(RF)
+        cp e
         jr nz,.go
+        ld de,(RST)
+        add hl,de
+        ex de,hl
+        call getc
+        cp 9
+        jr z,.go
+        ld c,a
+        call xstep
         ld hl,RN
         inc (hl)
         ld a,(hl)
@@ -1351,7 +1463,7 @@ drawrow:call rowinfo
         add hl,de
         ld (GA),hl
         ; the letters' foot on the line's: down by (line's ascent - theirs + 1) / 2 units
-        ld a,(RH)               ; (units to size: 6 8 12 16)
+        ld a,(RBASE)            ; (units to size: 6 8 12 16)
         cp 8
         ld c,0
         jr c,.s0
@@ -1374,6 +1486,10 @@ drawrow:call rowinfo
         sub (hl)
         inc a
         srl a
+        ld hl,RBASE
+        sub (hl)
+        ld hl,RH
+        add a,(hl)              ; + what the spacing adds
         ld hl,RY
         add a,(hl)
         add a,(ix+WIN_Y)
@@ -1382,15 +1498,7 @@ drawrow:call rowinfo
         ld (GA+2),hl
         ld a,(RF)
         or F_BARE
-        call G_FTEXT            ; HL = the x after
-        ld ix,(WINP)
-        ld e,(ix+WIN_X)
-        ld d,(ix+WIN_X+1)
-        or a
-        sbc hl,de
-        ld de,-TX
-        add hl,de
-        ld (RX),hl
+        call G_FTEXT
         ld hl,(RK)
         ld a,(RN)
         ld e,a
@@ -1398,13 +1506,21 @@ drawrow:call rowinfo
         add hl,de
         ld (RK),hl
         jp .run
+.marks: ld a,(MARKS)
+        or a
+        call nz,marks
 .caret: ld hl,(RLINE)
         ld de,(CL)
         or a
         sbc hl,de
         ret nz
-        ld hl,(CUR)
-        call xof
+        ld hl,(CARET)
+        ld de,(RST)
+        or a
+        sbc hl,de
+        jr nc,.ci
+        ld hl,0
+.ci:    call xat
         ld a,(LTRUNC)           ; (past the lines that are shown: not past the text's edge)
         or a
         jr z,.cx
@@ -1419,13 +1535,20 @@ drawrow:call rowinfo
         ld de,2
         ld a,0
         jp ui_fill
-; HL = a character of the row: A = its style, with F_INVERSE if it is chosen
-.style: push hl
+; HL = a character of the row: A = its style, with F_INVERSE if it is chosen. Keeps BC.
+.style: push bc
+        push hl
         ld de,(RST)
         add hl,de
         ex de,hl
-        call getl
-        and STYMASK
+        call getc
+        cp CR
+        ld a,c
+        jr nz,.st
+        ld h,RMARK/256
+        ld l,c
+        ld a,(hl)
+.st:    and STYMASK
         ld c,a
         pop hl
         ld de,(RAA)
@@ -1439,10 +1562,121 @@ drawrow:call rowinfo
         jr nc,.no
         ld a,c
         or F_INVERSE
+        pop bc
         ret
 .no:    ld a,c
+        pop bc
         ret
 
+; the row's tabs (arrows) and its paragraph mark, where Show marks asks
+marks:  ld a,8
+        call G_SETCOL
+        ld a,(RY)
+        ld hl,RH
+        add a,(hl)
+        ld l,a
+        ld h,0
+        ld ix,(WINP)
+        ld e,(ix+WIN_Y)
+        ld d,h
+        add hl,de
+        add hl,hl               ; screen lines: the row's foot
+        ld de,-12
+        add hl,de
+        ld (MKY),hl
+        call xreset
+        ld bc,0
+.t:     ld hl,(RLN)
+        or a
+        sbc hl,bc
+        jr z,.end
+        ld hl,(RST)
+        add hl,bc
+        ex de,hl
+        push bc
+        call getc
+        pop bc
+        cp 9
+        jr nz,.n
+        push bc
+        push de
+        call xcur
+        ld (MKX),hl
+        call mbox
+        dw 1,6,7,1
+        call mbox
+        dw 5,4,2,5
+        pop de
+        pop bc
+.n:     push bc
+        call xstep
+        pop bc
+        inc bc
+        jr .t
+.end:   ld hl,(RST)             ; a paragraph's end: a return after the line, or the text's end
+        ld de,(RLN)
+        add hl,de
+        ld de,(LEN)
+        or a
+        sbc hl,de
+        add hl,de
+        jr nc,.mark
+        ex de,hl
+        call getc
+        cp CR
+        ret nz
+.mark:  call xcur
+        ld (MKX),hl
+        call mbox
+        dw 2,1,3,4
+        call mbox
+        dw 4,1,1,10
+        call mbox
+        dw 6,1,1,10
+        call mbox
+        dw 4,1,3,1
+        ret
+; inline: dw x, y, width, height, from (MKX + TX, MKY) in the window's x and screen lines; filled in the colour set
+mbox:   pop hl
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        push hl
+        ld hl,(MKX)
+        add hl,de
+        ld de,TX
+        add hl,de
+        ld ix,(WINP)
+        ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        add hl,de
+        ld (GA),hl
+        pop hl
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        push hl
+        ld hl,(MKY)
+        add hl,de
+        ld (GA+2),hl
+        pop hl
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld (GA+4),de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld (GA+6),de
+        push hl
+        jp G_FILLN
+MKX:    dw 0
+MKY:    dw 0
+RBASE:  db 0
 
 ; Carry = only the scroll bar's own columns are being painted, within its height: no row need be drawn (the bar lies over
 ; whatever a row would put there)

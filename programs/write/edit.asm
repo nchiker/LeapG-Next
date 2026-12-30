@@ -266,6 +266,8 @@ remove: ld (E_KIND),a
         jp cursty
 
 setdirty:
+        ld a,1
+        ld (CHANGED),a
         ld a,(DIRTY)
         or a
         ret nz

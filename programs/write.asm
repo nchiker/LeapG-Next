@@ -153,6 +153,7 @@ measure:ld ix,(WINP)
 
         INCLUDE "write/doc.asm"
         INCLUDE "write/layout.asm"
+        INCLUDE "write/geom.asm"
         INCLUDE "write/edit.asm"
 ; ---- drawing --------------------------------------------------------------------------------------------------------
 draw:   ld (WINP),ix
@@ -185,7 +186,19 @@ key:    ld (WINP),ix
         FARC 255, closing
         jp .flags
 .open:
+        ld b,a                  ; (idle again)
+        xor a
+        ld (IDLE),a
+        ld a,(RKEY)             ; the ruler has the keys
+        or a
+        ld a,b
+        jr z,.nr
         cp 2
+        jr z,.nr
+        FARC 0, rkey
+        ret c
+        ld a,c
+.nr:    cp 2
         jp nz,.nc
         FARC 0, click
         ret
@@ -257,7 +270,8 @@ key.cmd:call do_cmd
         jr key.flags
 ; right Ctrl + letter: the menu's code
 ctrls:  db "n"-96,1, "o"-96,2, "s"-96,3, "p"-96,5, "z"-96,8, "x"-96,9, "c"-96,10, "v"-96,11, "a"-96,12
-        db "b"-96,13, "i"-96,14, "u"-96,15, "l"-96,16, "e"-96,17, "r"-96,18, "g"-96,23, "k"-96,24, 0
+        db "b"-96,13, "i"-96,14, "u"-96,15, "l"-96,16, "e"-96,17, "r"-96,18, "g"-96,23, "k"-96,24
+        db "j"-96,25, "m"-96,29, "t"-96,30, "y"-96,31, 0
 
 
 ; A = a command (a menu's code)
@@ -298,6 +312,8 @@ cmds:   CM 255,do_new : CM 255,do_open : CM 255,do_save : CM 255,do_saveas : CM 
         CM 255,c_a4 : CM 0,c_undo : CM 0,c_cut : CM 0,c_copy : CM 0,c_paste : CM 0,c_all
         CM 0,c_bold : CM 0,c_ital : CM 0,c_uline : CM 0,c_left : CM 0,c_centre : CM 0,c_right
         CM 0,c_s0 : CM 0,c_s1 : CM 0,c_s2 : CM 0,c_s3 : CM 0,c_bigger : CM 0,c_smaller
+        CM 0,c_just : CM 0,c_single : CM 0,c_half : CM 0,c_double : CM 0,c_marks : CM 0,c_tabkey : CM 0,c_rkeys
+        CM 255,c_revert : CM 255,c_auto : CM 255,c_about
 
 ; all of the window again, and what it shows remembered
 repaint:ld hl,$FFFF
@@ -307,10 +323,16 @@ repaint:ld hl,$FFFF
         ld a,(MODE)
         or a
         jr nz,.all
+        ld a,$FF
+        ld (RSHOWN),a
         call keeptop
         call effect
         ld hl,(EFF)
+        ld a,(ESPC)
+        add a,a
+        ld d,a
         ld a,(PAGE)
+        or d
         add a,a
         or h
         ld h,a
@@ -334,6 +356,11 @@ keeptop:ld hl,(NL)              ; TOP inside the text
 ; ---- every turn -----------------------------------------------------------------------------------------------------
 tick:   ld (WINP),ix
         ld (UI_WIN),ix
+        ld hl,IDLE              ; A = seconds since the last
+        add a,(hl)
+        jr nc,.i
+        ld a,255
+.i:     ld (hl),a
         call enter
         ld l,(ix+WIN_W)
         ld h,(ix+WIN_W+1)
@@ -351,7 +378,9 @@ tick:   ld (WINP),ix
         call layout0
         ld a,(MODE)
         or a
-        call z,visible
+        jr nz,.r
+        call keeptop            ; (a top past the new end goes to the start, before the caret is looked for)
+        call visible
 .r:     call repaint
 .same:  ld a,(CLICKT)
         inc a
@@ -392,6 +421,27 @@ tick:   ld (WINP),ix
         inc a
         call nz,count
 .f:     FARC 0, flags
+        ld a,(IDLE)             ; idle, changed since it was last kept: a copy to the card
+        cp ASECS
+        ret c
+        ld a,(CHANGED)
+        or a
+        ret z
+        ld a,(AUTO)
+        or a
+        ret z
+        ld a,(DIRTY)
+        or a
+        ret z
+        ld hl,MODE
+        ld a,(DRAGON)
+        or (hl)
+        ld hl,RKEY
+        or (hl)
+        ret nz
+        xor a                   ; (once: again only after another change)
+        ld (CHANGED),a
+        FARC 255, autosave
         ret
 
 ; up to 4000 characters more, from WPOS
@@ -492,7 +542,7 @@ flag:   db 0, .e-.s
         ENDM
 
 menus:  db 4
-        db 4,"File" : db 8
+        db 4,"File" : db 12
         MI 1, f_new, "New   (Ctrl N)"
         MI 2, f_open, "Open...   (Ctrl O)"
         MI 3, f_save, "Save   (Ctrl S)"
@@ -501,14 +551,21 @@ menus:  db 4
         MD
         MI 6, f_letter, "Letter paper"
         MI 7, f_a4, "A4 paper"
-        db 4,"Edit" : db 6
+        MD
+        MI 32, f_revert, "Revert to Saved"
+        MI 33, f_auto, "Autosave copy"
+        MI 34, f_about, "About Write..."
+        db 4,"Edit" : db 9
         MI 8, f_undo, "Undo   (Ctrl Z)"
         MD
         MI 9, f_cut, "Cut   (Ctrl X)"
         MI 10, f_copy, "Copy   (Ctrl C)"
         MI 11, f_paste, "Paste   (Ctrl V)"
         MI 12, f_all, "Select All   (Ctrl A)"
-        db 5,"Style" : db 7
+        MD
+        MI 30, f_tab, "Insert tab   (Ctrl T)"
+        MI 31, f_rkeys, "Ruler keys   (Ctrl Y)"
+        db 5,"Style" : db 14
         MI 13, f_bold, "Bold   (Ctrl B)"
         MI 14, f_ital, "Italic   (Ctrl I)"
         MI 15, f_uline, "Underline   (Ctrl U)"
@@ -516,6 +573,13 @@ menus:  db 4
         MI 16, f_left, "Left   (Ctrl L)"
         MI 17, f_centre, "Centred   (Ctrl E)"
         MI 18, f_right, "Right   (Ctrl R)"
+        MI 25, f_just, "Justified   (Ctrl J)"
+        MD
+        MI 26, f_single, "Single space"
+        MI 27, f_half, "One and a half"
+        MI 28, f_double, "Double space"
+        MD
+        MI 29, f_marks, "Show marks   (Ctrl M)"
         db 4,"Size" : db 4
         MI 19, f_s0, "Small  12   (Ctrl K smaller)"
         MI 20, f_s1, "Medium  16"
@@ -552,6 +616,21 @@ s_printto:  db "Print to ",0
 s_bprint:   db "Print",0
 s_pletter:  db "Letter paper",0
 s_pa4:      db "A4 paper",0
+s_asv:      db "ASV",0
+s_brevert:  db "Revert",0
+s_revert:   db "Revert to the saved ",0
+s_a1:       db "Write",0
+s_a2:       db "A word processor for LeapNext",0
+s_a3:       db "4 sizes, rulers, tabs, justified text",0
+s_a4about:  db "Up to 32,000 characters",0
+aboutbox:   dw 340
+            db 4 : dw s_a1,s_a2,s_a3,s_a4about
+            db 1,0,0 : dw s_bok
+            db 0, 0
+revbox:     dw 340
+            db 2+128 : dw QBUF, s_lost
+            db 2,0,0 : dw s_bcancel, s_brevert
+            db 0, 0
 ; the boxes (docs/PROGRAMS.md)
 askbox:     dw 360
             db 2+128 : dw QBUF, s_lost
@@ -577,6 +656,8 @@ al_line:    dw 0
             db 0, 0
 s_printed:  db "Printed to ",0
 m_saved:    db "Saved",0
+m_autosaved:db "Autosaved copy (.ASV)",0
+m_rkeys:    db "Ruler: q a pick, o p move, t tab, Del, Enter",0
 m_opened:   db "Opened",0
 m_copied:   db "Copied",0
 m_full:     db "The text is full (32000)",0
@@ -612,6 +693,7 @@ BASE_END:
         org $C000
         DISP $A000
         INCLUDE "write/cmds.asm"
+        INCLUDE "write/ruler.asm"
 ov1end:
         ASSERT ov1end <= $C000
         DISPLAY "write: code page 1 ", /D, $C000-ov1end, " bytes free"

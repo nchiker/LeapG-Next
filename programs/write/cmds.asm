@@ -3,6 +3,7 @@
 
 ; the toolbar and the status line, from draw
 chrome: call toolbar
+        call ruler
         ; the status line
         ld ix,(WINP)
         ld a,(ix+WIN_H)
@@ -130,7 +131,7 @@ flags:  ld a,(MODE)
         or a
         jr z,.edit
         ld hl,t_all
-        ld b,NCMD-2
+        ld b,NFLAG
 .g:     ld e,(hl)
         inc hl
         ld d,(hl)
@@ -140,7 +141,7 @@ flags:  ld a,(MODE)
         djnz .g
         ret
 .edit:  ld hl,t_all
-        ld b,NCMD-2
+        ld b,NFLAG
 .z:     ld e,(hl)
         inc hl
         ld d,(hl)
@@ -154,6 +155,34 @@ flags:  ld a,(MODE)
         jr z,.u
         xor a
 .u:     ld (f_undo),a
+        ld a,(NAME)             ; Revert: only with a file, and changed
+        or a
+        jr z,.nr
+        ld a,(DIRTY)
+        or a
+        jr nz,.rv
+.nr:    ld a,1
+        ld (f_revert),a
+.rv:    ld a,(AUTO)
+        add a,a
+        ld (f_auto),a
+        ld a,(MARKS)
+        add a,a
+        ld (f_marks),a
+        ld a,(RKEY)
+        or a
+        jr z,.nk
+        ld a,2
+        ld (f_rkeys),a
+.nk:    ld hl,f_single
+        ld a,(ESPC)
+        or a
+        jr z,.es
+        ld hl,f_half
+        dec a
+        jr z,.es
+        ld hl,f_double
+.es:    ld (hl),2
         call range
         ld a,1
         jr z,.s
@@ -194,7 +223,10 @@ flags:  ld a,(MODE)
         cp $20
         ld hl,f_centre
         jr z,.al
+        cp $40
         ld hl,f_right
+        jr z,.al
+        ld hl,f_just
 .al:    ld (hl),2
         ld a,(EFFMIX)
         or a
@@ -215,31 +247,51 @@ flags:  ld a,(MODE)
         ret
 t_all:  dw f_new, f_open, f_save, f_as, f_print, f_letter, f_a4, f_undo, f_cut, f_copy, f_paste, f_all
         dw f_bold, f_ital, f_uline, f_left, f_centre, f_right, f_s0, f_s1, f_s2, f_s3
+        dw f_just, f_single, f_half, f_double, f_marks, f_tab, f_rkeys, f_revert, f_auto, f_about
+NFLAG   equ ($-t_all)/2
 
 ; ---- the toolbar ----------------------------------------------------------------------------------------------------
 ; the buttons: x, width, command, kind (0 size, 1 bold/italic/underline, 2 alignment), its value
-NTOOL   equ 10
-tools_: db 6,22,19,0,0,  29,22,20,0,1,  52,22,21,0,2,  75,22,22,0,3
-        db 105,18,13,1,F_BOLD,  124,18,14,1,F_ITALIC,  143,18,15,1,F_ULINE
-        db 169,24,16,2,0,  194,24,17,2,$20,  219,24,18,2,$40
-toolclick:
-        ld a,h
-        or a
-        ret nz
+NTOOL   equ 14
+tools_: dw 6 : db 22,19,0,0
+        dw 29 : db 22,20,0,1
+        dw 52 : db 22,21,0,2
+        dw 75 : db 22,22,0,3
+        dw 105 : db 18,13,1,F_BOLD
+        dw 124 : db 18,14,1,F_ITALIC
+        dw 143 : db 18,15,1,F_ULINE
+        dw 169 : db 24,16,2,0
+        dw 194 : db 24,17,2,$20
+        dw 219 : db 24,18,2,$40
+        dw 244 : db 24,25,2,$60
+        dw 275 : db 18,26,3,0
+        dw 295 : db 18,27,3,1
+        dw 315 : db 18,28,3,2
+toolclick:                      ; HL = x
         ld ix,tools_
         ld b,NTOOL
-.l:     ld a,l
-        sub (ix+0)
+.l:     ld e,(ix+0)
+        ld d,(ix+1)
+        push hl
+        or a
+        sbc hl,de
         jr c,.n
-        cp (ix+1)
-        jr c,.hit
-.n:     ld de,5
+        ld a,h
+        or a
+        jr nz,.n
+        ld a,l
+        cp (ix+2)
+        jr nc,.n
+        pop hl
+        ld a,(ix+3)
+        call do_cmd
+        jp flags
+.n:     pop hl
+        ld de,6
         add ix,de
         djnz .l
         ret
-.hit:   ld a,(ix+2)
-        call do_cmd
-        jp flags
+TBX:    dw 0                    ; the button being drawn: its x
 
 toolbar:ld ix,(WINP)            ; its ground
         ld e,(ix+WIN_W)
@@ -248,7 +300,7 @@ toolbar:ld ix,(WINP)            ; its ground
         dec de
         ld hl,1
         ld c,TBY
-        ld b,TY-TBY-1
+        ld b,RULY-TBY-1
         ld a,14
         call ui_fill
         ld ix,(WINP)
@@ -257,7 +309,7 @@ toolbar:ld ix,(WINP)            ; its ground
         dec de
         dec de
         ld hl,1
-        ld c,TY-1
+        ld c,RULY-1
         ld b,1
         ld a,5
         call ui_fill
@@ -273,11 +325,11 @@ toolbar:ld ix,(WINP)            ; its ground
         ld ix,(WINP)            ; the paper's name at the right, where there is room
         ld l,(ix+WIN_W)
         ld h,(ix+WIN_W+1)
-        ld de,300
+        ld de,390
         or a
         sbc hl,de
         ret c
-        ld de,300-48
+        ld de,390-48
         add hl,de
         ld a,(PAGE)
         or a
@@ -307,16 +359,18 @@ tooltext:
         jp G_FTEXT
 
 ; A = a button
-toolone:ld l,a
+toolone:add a,a
+        ld l,a
         add a,a
-        add a,a
-        add a,l
+        add a,l                 ; x6
         ld l,a
         ld h,0
         ld de,tools_
         add hl,de
-        ld a,(hl)               ; x
-        ld (RN),a
+        ld e,(hl)               ; x
+        inc hl
+        ld d,(hl)
+        ld (TBX),de
         inc hl
         ld a,(hl)
         ld (RF),a               ; width
@@ -344,8 +398,14 @@ toolone:ld l,a
         and b
         jr z,.draw
         jr .on
-.k2:    ld a,(EFF)
+.k2:    dec a
+        jr nz,.k3
+        ld a,(EFF)
         and ALMASK
+        cp b
+        jr nz,.draw
+        jr .on
+.k3:    ld a,(ESPC)
         cp b
         jr nz,.draw
 .on:    ld a,F_INVERSE
@@ -357,9 +417,7 @@ toolone:ld l,a
         jr z,.bg
         ld a,8
 .bg:    ld (RH),a
-        ld a,(RN)
-        ld l,a
-        ld h,0
+        ld hl,(TBX)
         ld a,(RF)
         ld e,a
         ld d,0
@@ -367,9 +425,7 @@ toolone:ld l,a
         ld b,9
         ld a,(RH)
         call ui_fill
-        ld a,(RN)
-        ld l,a
-        ld h,0
+        ld hl,(TBX)
         ld a,(RF)
         ld e,a
         ld d,0
@@ -381,6 +437,8 @@ toolone:ld l,a
         ld a,c
         cp 2
         jr z,.lines
+        cp 3
+        jp z,.space
         or a
         jr nz,.letter
         ld a,b                  ; a size: its points
@@ -391,10 +449,12 @@ toolone:ld l,a
         ld de,s_sizes
         add hl,de
         ex de,hl
-        ld a,(RN)
-        add a,5
-        ld l,a
-        ld h,0
+        ld hl,(TBX)
+        inc hl
+        inc hl
+        inc hl
+        inc hl
+        inc hl
         ld c,TBY+3
         ld a,(RSEL)
         or F_BARE
@@ -408,10 +468,13 @@ toolone:ld l,a
         jr z,.lt
         ld de,s_u
 .lt:    ld c,a
-        ld a,(RN)
-        add a,6
-        ld l,a
-        ld h,0
+        ld hl,(TBX)
+        inc hl
+        inc hl
+        inc hl
+        inc hl
+        inc hl
+        inc hl
         ld a,(RSEL)
         or F_BARE
         or c
@@ -438,6 +501,10 @@ toolone:ld l,a
         jr z,.x
         cp $20
         jr z,.mid
+        cp $60
+        ld c,14
+        ld e,5
+        jr z,.x
         ld a,19
         sub c
         ld e,a
@@ -447,10 +514,9 @@ toolone:ld l,a
         rrca
         and 127
         ld e,a
-.x:     ld a,(RN)
-        add a,e
-        ld l,a
-        ld h,0
+.x:     ld hl,(TBX)
+        ld d,0
+        add hl,de
         ld a,c
         ld (GA+4),a
         xor a
@@ -481,6 +547,53 @@ toolone:ld l,a
         cp 4
         jr c,.ln
         ret
+; spacing: lines 3, 5 or 9 screen lines apart (B = 0, 1, 2)
+.space: ld a,b
+        ld hl,t_gap
+        add a,l
+        ld l,a
+        jr nc,.sg
+        inc h
+.sg:    ld a,(hl)
+        ld (RK),a               ; apart
+        ld a,(RSEL)
+        or a
+        ld a,0
+        jr z,.sc
+        ld a,15
+.sc:    call G_SETCOL
+        ld a,3                  ; from the button's 3rd line to its 15th
+.sl:    ld (RF),a
+        ld ix,(WINP)
+        ld hl,(TBX)
+        ld de,3
+        add hl,de
+        ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        add hl,de
+        ld (GA),hl
+        ld a,(ix+WIN_Y)
+        add a,TBY+1
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld a,(RF)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld (GA+2),hl
+        ld hl,12
+        ld (GA+4),hl
+        ld hl,1
+        ld (GA+6),hl
+        call G_FILLN
+        ld a,(RF)
+        ld hl,RK
+        add a,(hl)
+        cp 16
+        jr c,.sl
+        ret
+t_gap:  db 3,5,9
 
 c_undo: call undo
         jp update
@@ -515,6 +628,33 @@ toggle: push bc
         cpl
         ld c,a
         call setsty
+        jp update
+c_just: ld a,$60
+        jr c_align
+c_single:
+        xor a
+        jr c_spacing
+c_half: ld a,1
+        jr c_spacing
+c_double:
+        ld a,2
+c_spacing:
+        ld (PFTMP),a
+        ld hl,PFTMP
+        ld bc,$0201
+        call pfset
+        xor a
+        ld (RCOAL),a
+        call setpara
+        jp update
+c_marks:ld a,(MARKS)
+        xor 1
+        ld (MARKS),a
+        call repaint
+        jp update
+c_tabkey:
+        ld a,9
+        call insert
         jp update
 c_left: xor a
         jr c_align
@@ -1122,18 +1262,23 @@ endrun: ld a,(UKIND)
         or a
         ret z
         cp 4
-        ret z
+        ret nc
         ld a,3
         ld (UKIND),a
         ret
 
 ; ---- the pointer ----------------------------------------------------------------------------------------------------
-click:  call K_MOUSE            ; HL = x, B = y in the window
+click:  ld a,(RKEY)             ; a click ends the ruler's keys
+        or a
+        call nz,rend
+        call K_MOUSE            ; HL = x, B = y in the window
         ld a,b
         cp TBY
         ret c
-        cp TY-1
+        cp RULY
         jp c,toolclick
+        cp TY-1
+        jp c,rulclick
         cp TY
         ret c
         ld c,a
@@ -1187,26 +1332,80 @@ click:  call K_MOUSE            ; HL = x, B = y in the window
 .ext:   ld (CUR),de
         ld a,1
         ld (SELON),a
-        jr .end
-.plain: ld a,(CLICKT)           ; a second click in the same place: the word
+        jp .end
+.plain: ld a,(CLICKT)           ; a second click in the same place: the word; a third: the paragraph
         cp 40
-        jr nc,.one
+        jr nc,.inside
         ld hl,(CLICKP)
         or a
         sbc hl,de
-        jr nz,.one
+        jr nz,.inside
+        ld a,(CLICKN)
+        cp 2
+        jr nc,.para
         call word
-        xor a
+        ld a,2
+        ld (CLICKN),a
+        jr .multi
+.para:  ex de,hl
+        push hl
+        call parastart
+        ld (ANCH),hl
+        pop hl
+        call paraend
+        ld hl,(LEN)
+        ex de,hl                ; HL = the return, DE = the length
+        inc hl
+        call umin
+        ld (CUR),hl
+        ld a,1
+        ld (SELON),a
+        ld a,3
+        ld (CLICKN),a
+.multi: xor a
         ld (DRAGON),a
-        ld a,255
         ld (CLICKT),a
         jr .end
+.inside:push de                 ; pressed on the selection: wait and see
+        call range
+        pop de
+        jr z,.one
+        ld hl,(SELA)
+        ex de,hl
+        or a
+        sbc hl,de               ; HL = the press - SELA
+        add hl,de
+        ex de,hl
+        jr c,.one
+        push de
+        ld hl,(SELB)
+        ex de,hl
+        or a
+        sbc hl,de               ; press - SELB
+        add hl,de
+        ex de,hl
+        pop de
+        jr nc,.one
+        ld (DPOS),de
+        ld (CLICKP),de
+        xor a
+        ld (CLICKT),a
+        ld (DMOVED),a
+        inc a
+        ld (CLICKN),a
+        ld a,4
+        ld (DRAGON),a
+        call K_POINTER
+        ld (DPX),hl
+        ld (DPY),de
+        jp flags
 .one:   ld (CUR),de
         ld (ANCH),de
         ld (CLICKP),de
         xor a
         ld (CLICKT),a
         inc a
+        ld (CLICKN),a
         ld (SELON),a            ; (empty until the pointer moves)
 .end:   call cursty
         jp done
@@ -1310,16 +1509,24 @@ scrollto:
         ld (TOP),hl
         ret
 
-; the button held: the selection, or the bar, follows the pointer
-drag:   call K_POINTER          ; HL = x, DE = y
+; the button held: the selection, the bar, a ruler's marker or the dragged text follows the pointer
+drag:   ld a,(DRAGON)
+        cp 3
+        jp z,rdrag
+        call K_POINTER          ; HL = x, DE = y
         rra
         jr c,.held
+        ld a,(DRAGON)
+        cp 4
+        jp z,.drop
         xor a
         ld (DRAGON),a
         jp flags
 .held:  ld a,(DRAGON)
         dec a
         jr z,.text
+        cp 3
+        jr z,.moved
         ld a,d                  ; the bar
         or a
         ld a,0
@@ -1330,6 +1537,41 @@ drag:   call K_POINTER          ; HL = x, DE = y
         xor a
 .sc:    call scrollto
         jp update
+.moved: ld a,(DMOVED)           ; dragged text: once the pointer has gone a little way
+        or a
+        jr nz,.text
+        push hl
+        push de
+        ld bc,(DPX)
+        or a
+        sbc hl,bc
+        ld bc,4
+        add hl,bc
+        ld a,h
+        or a
+        jr nz,.far
+        ld a,l
+        cp 9
+        jr nc,.far
+        ex de,hl
+        ld bc,(DPY)
+        or a
+        sbc hl,bc
+        inc hl
+        inc hl
+        ld a,h
+        or a
+        jr nz,.far
+        ld a,l
+        cp 5
+        jr nc,.far
+        pop de
+        pop hl
+        ret
+.far:   pop de
+        pop hl
+        ld a,1
+        ld (DMOVED),a
 .text:  bit 7,h
         jr z,.x
         ld hl,0
@@ -1376,6 +1618,9 @@ drag:   call K_POINTER          ; HL = x, DE = y
         pop bc
         pop hl
         call click.pos
+        ld a,(DRAGON)
+        cp 4
+        jr z,.place
         ld hl,(CUR)
         or a
         sbc hl,de
@@ -1387,6 +1632,96 @@ drag:   call K_POINTER          ; HL = x, DE = y
         ld (CLICKT),a
         call cursty
 .same:  jp update
+.place: ld (DROPP),de
+        jp update
+; dragged text let go: where the pointer got to, or (not moved) just a click
+.drop:  xor a
+        ld (DRAGON),a
+        ld a,(DMOVED)
+        or a
+        jr nz,.put
+        ld hl,(DPOS)
+        ld (CUR),hl
+        ld (ANCH),hl
+        call cursty
+        jp done
+.put:   ld de,(DROPP)
+        ld hl,$FFFF
+        ld (DROPP),hl
+        ld a,255
+        ld (CLICKT),a
+        ld a,d
+        and e
+        inc a
+        jr z,.same
+        call movesel
+        jp done
+
+; DE = a position: the selection moved there (not if it is inside it). By turning the stretch between them round, so
+; nothing is put aside, and each return keeps its ruler.
+movesel:push de
+        call range              ; (uses DE)
+        pop de
+        ret z
+        ld hl,(SELB)
+        ld bc,(SELA)
+        or a
+        sbc hl,bc
+        ld b,h
+        ld c,l                  ; BC = its length
+        ld hl,(SELA)
+        ex de,hl
+        or a
+        sbc hl,de               ; to - SELA
+        add hl,de
+        jr c,.back              ; to < SELA
+        ex de,hl                ; DE = to
+        ld hl,(SELB)
+        or a
+        sbc hl,de
+        ret nc                  ; to <= SELB
+        push de                 ; after it: [SELA, to) turned left by the length
+        ld hl,(SELA)
+        ex de,hl
+        or a
+        sbc hl,de               ; HL = the stretch
+        ld (UDEL),hl
+        ld (UPOS),de
+        ld (UINS),bc
+        pop hl
+        or a
+        sbc hl,bc               ; to - length = where it lands
+        ld (ANCH),hl
+        add hl,bc
+        ld (CUR),hl
+        jr .turn
+.back:  push hl                 ; before it: HL = to, DE = SELA
+        ex de,hl
+        or a
+        sbc hl,de               ; SELA - to
+        ld (UINS),hl            ; turned left by it
+        add hl,bc
+        ld (UDEL),hl            ; the stretch [to, SELB)
+        pop hl
+        ld (UPOS),hl
+        ld (ANCH),hl
+        add hl,bc
+        ld (CUR),hl
+.turn:  ld a,5
+        ld (UKIND),a
+        ld a,1
+        ld (SELON),a
+        ld hl,(UPOS)
+        ld d,h
+        ld e,l
+        ld bc,(UDEL)
+        add hl,bc
+        ld bc,(UINS)
+        call rotl
+        ld hl,(UPOS)
+        ld bc,(UDEL)
+        call restyle
+        jp cursty
 
 ; ---- Undo and styles ------------------------------------------------------------------------------------------------
 undo:   ld a,(UKIND)
@@ -1394,6 +1729,8 @@ undo:   ld a,(UKIND)
         ret z
         cp 4
         jp z,.attr
+        cp 5
+        jp z,.turned
         ld hl,(UPOS)            ; what was put in goes, what was put aside comes back
         ld (E_POS),hl
         ld hl,(UINS)
@@ -1461,6 +1798,24 @@ undo:   ld a,(UKIND)
 .done:  xor a
         ld (UKIND),a
         call relay
+        jp cursty
+.turned:xor a
+        ld (UKIND),a
+        ld (SELON),a
+        ld hl,(UPOS)
+        ld d,h
+        ld e,l
+        ld bc,(UDEL)
+        add hl,bc
+        ld bc,(UINS)
+        call rotr
+        ld hl,(UPOS)
+        ld de,(UINS)
+        add hl,de
+        ld (CUR),hl
+        ld hl,(UPOS)
+        ld bc,(UDEL)
+        call restyle
         jp cursty
 .attr:  ld hl,0
         ld (RREAD),hl
@@ -1796,13 +2151,6 @@ stychg: ld bc,(SPROF)
 
 ; A = an alignment (bits 5-6): the paragraphs of the selection, or the caret's
 setalign:
-        ld (PALIGN),a
-        call range
-        jr nz,.sel
-        ld hl,(CUR)
-        ld (SELA),hl
-        ld (SELB),hl
-.sel:   ld a,(PALIGN)
         rlca
         rlca
         rlca
@@ -1811,7 +2159,15 @@ setalign:
         ld hl,PFTMP
         ld bc,$0101             ; (the alignment's byte)
         call pfset
-        ld hl,(SELA)
+        xor a
+        ld (RCOAL),a
+; pfset's change to the ruler of every paragraph of the selection, or the caret's
+setpara:call range
+        jr nz,.sel
+        ld hl,(CUR)
+        ld (SELA),hl
+        ld (SELB),hl
+.sel:   ld hl,(SELA)
         call parastart
         ld (SELA),hl            ; the first paragraph's start
         ld hl,(SELB)
@@ -1825,9 +2181,24 @@ setalign:
         ld b,h
         ld c,l                  ; BC = attributes from there to it
         push bc
-        ld hl,(SELA)
+        ld a,(RCOAL)            ; the ruler's keys: one Undo for all of them together
+        or a
+        jr z,.keep
+        ld a,(UKIND)
+        cp 4
+        jr nz,.keep
+        ld hl,(UPOS)
+        ld de,(SELA)
+        or a
+        sbc hl,de
+        jr nz,.keep
+        ld hl,(UDEL)
+        or a
+        sbc hl,bc
+        jr z,.kept
+.keep:  ld hl,(SELA)
         call keepattr
-        ld hl,(SELA)
+.kept:  ld hl,(SELA)
 .l:     call paraend            ; DE = this paragraph's terminator
         push de
         call getc               ; C = its ruler
@@ -1842,6 +2213,7 @@ setalign:
         push de
         call dput
         pop de
+        call K_BUSY
         ld hl,(PENDP)
         or a
         sbc hl,de

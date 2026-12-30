@@ -16,7 +16,8 @@ export function docReaders(d, S, win) {
   d.pairAt = pair;
   d.lines = () => {
     const x = data(S.NL, 2), n = x[0] | (x[1] << 8);
-    return Array.from({ length: n }, (_, i) => { const p = page(S.LINEP + (i >> 11)), o = (i & 2047) * 4, f = p[o + 2]; return { s: p[o] | (p[o + 1] << 8), size: [6, 8, 12, 16].indexOf(f), al: data(S.RALN + p[o + 3], 1)[0] }; });
+    return Array.from({ length: n }, (_, i) => { const p = page(S.LINEP + (i >> 11)), o = (i & 2047) * 4, f = p[o + 2]; const sp = page(S.TABP)[S.TABRUL + 32 * p[o + 3] + 2];
+      return { s: p[o] | (p[o + 1] << 8), size: [6, 8, 12, 16].indexOf(f * 2 / (2 + sp)), al: data(S.RALN + p[o + 3], 1)[0] }; });
   };
 }
 

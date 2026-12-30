@@ -2,18 +2,20 @@
 MAX     equ 32000               ; characters in a text
 CAP     equ 32768               ; places in the document's pages (the last MAX-CAP hold what Undo took away)
 TX      equ 12                  ; the text's left, in the window
-TY      equ 25                  ; and top
+TY      equ 35                  ; and top
+RULY    equ 25                  ; the ruler: from here to the line above the text
+ASECS   equ 15                  ; seconds without a key before the autosave copy
 TBY     equ 12                  ; the toolbar's top
 STH     equ 11                  ; the status line's height at the bottom
 NLMAX   equ 6144                ; lines: 3 pages of 4-byte entries
 MAXR    equ 24                  ; rows on the screen
-SIGLEN  equ 14
+SIGLEN  equ 16
 DEFATT  equ 1                   ; style 1: size 1, nothing else; ruler 0 carries the same mark
 STYMASK equ $1F
 ALMASK  equ $60
 CR      equ 13
 LF      equ 10
-NCMD    equ 24
+NCMD    equ 34
 MAXSTY  equ 255
 MAXRUL  equ 192
 CLIPCAP equ 4096                ; the kernel's clipboard
@@ -102,7 +104,7 @@ RSEL    equ V+88
 CNT     equ V+90
 H1      equ V+92
 H2      equ V+94
-NEW     equ V+96                ; 14: a row's signature
+NEW     equ $D100               ; 16: a row's signature
 ONE     equ V+110               ; 2: a character and its attribute
 PALIGN  equ V+112
 LSTART  equ V+114
@@ -131,7 +133,7 @@ WWAIT   equ V+234
 SEOL    equ V+235               ; the line ends of the file being written
 PY0     equ V+250               ; the window's units being painted
 PY1     equ V+251
-SIGS    equ $D100               ; MAXR x SIGLEN = 336
+SIGS    equ $D680               ; MAXR x SIGLEN = 384, up to $D800
 PBLOCK  equ $D250               ; K_PRINT's: name, first page, styles, length, paper
 STBUF   equ $D260               ; 96
 CRLE    equ $D2C0               ; CRMAX x (count, attribute)
@@ -210,5 +212,5 @@ CLIPN   equ $D61A               ; how many rulers the clipboard keeps, and which
 CLIPRN  equ $D61B               ; CLIPR
 PMAP    equ $D63B               ; CLIPR: their numbers in this text ($FF not yet)
 ENDV    equ $D660
-        ASSERT ENDV <= $D800
-        ASSERT SIGS+MAXR*SIGLEN <= PBLOCK && PBLOCK+9 <= STBUF && CRLE+CRMAX*2 <= PSB && PSB+PSBN <= RBUF
+        ASSERT ENDV <= SIGS && SIGS+MAXR*SIGLEN <= $D800
+        ASSERT PBLOCK+9 <= STBUF && CRLE+CRMAX*2 <= PSB && PSB+PSBN <= RBUF

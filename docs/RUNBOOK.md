@@ -13,7 +13,7 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | # | Stage | State |
 |---|---|---|
 | 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | built, lab only; Opus review next |
-| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | after 1 |
+| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | built, lab only; Opus review next |
 | 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | approved |
 | 4 | Find and Change | approved |
 | 5 | Font menu: serif, sans, typewriter; outline and shadow | approved |
@@ -82,6 +82,17 @@ screen (stage 1). The tests below were not reported one by one.
 | 21 | Ctrl + O and Save As | a centred file box; list, scroll bar, names, "Replace?" |
 | 22 | In WRITE, Ctrl + P | the box with two round buttons; the circles look round on the monitor |
 | 23 | Long documents (send the set and the `.LGP` files again): in WRITE open a long `.TXT` (20-30K), type at the start, middle and end, Save As `.WRI`, open it again, print | typing keeps up; the text is all there |
+
+### Stage 2 (Write; send the set, the `.LGP` files and `build/lgp/WELCOME.WRI`)
+| # | Do | Good if |
+|---|---|---|
+| 24 | Open `WELCOME.WRI` in WRITE | ruler, justified paragraph and tab columns show; no leftovers on the screen |
+| 25 | Drag each ruler triangle; click the ruler for a tab, drag it, pull it off | the text follows when the button is let go |
+| 26 | Ctrl+Y, then q a o p t, Delete, Enter | the same by keys |
+| 27 | Ctrl+J, Style > Double space, Ctrl+M | justified; spaced; marks show |
+| 28 | Triple click a paragraph, drag it elsewhere, Ctrl+Z | it moves and comes back |
+| 29 | Type in a long document, then leave it 20 s; note how long the card is busy | "Autosaved copy (.ASV)"; typing just before and after is not lost. Say the time |
+| 30 | Change, then File > Revert to Saved | the saved text is back |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 

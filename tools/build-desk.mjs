@@ -65,4 +65,5 @@ writeFileSync(card + 'BANKS.BIN', set);
 writeFileSync(card + 'NAME.TXT', 'LeapG desktop\n');
 writeFileSync(card + 'NEEDS.TXT', '512K SCLD2 DMA SPEED STORAGE\n');
 writeFileSync(card + 'SPEED.TXT', '8\n');
+run('node', ['tools/sample-doc.mjs']);
 console.log('built', card);

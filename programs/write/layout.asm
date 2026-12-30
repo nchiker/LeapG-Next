@@ -26,33 +26,6 @@ charw:  push hl
         pop hl
         ret
 
-; DE = the first position, BC = how many: HL = their width
-widths: ld hl,0
-        ld a,b
-        or c
-        ret z
-        push de
-        push bc
-.l:     call busy
-        push bc
-        call getc
-        pop bc
-        cp CR
-        jr z,.n
-        call charw
-        add a,l
-        ld l,a
-        jr nc,.n
-        inc h
-.n:     inc de
-        dec bc
-        ld a,b
-        or c
-        jr nz,.l
-        pop bc
-        pop de
-        ret
-
 ; A = size: A = its height in units
 unitsof:push hl
         push bc
@@ -142,9 +115,6 @@ linealign:
         ld h,RALN/256
         ld a,(hl)
         pop hl
-        cp 3
-        ret c
-        xor a
         ret
 ; A = its paragraph's ruler
 linerul:push hl
@@ -305,133 +275,6 @@ incw:   inc (hl)
         inc hl
         inc (hl)
         ret
-
-; HL = a line: BC = the x where its text starts (from the text's left)
-xstart: push hl
-        call linealign
-        pop hl
-        ld bc,0
-        or a
-        ret z
-        push af
-        call extent             ; DE = start, BC = characters
-.trim:  ld a,b
-        or c
-        jr z,.w
-        ld h,d
-        ld l,e
-        add hl,bc
-        dec hl
-        push de
-        push bc
-        ex de,hl
-        call getc
-        pop bc
-        pop de
-        cp " "
-        jr nz,.w
-        dec bc
-        jr .trim
-.w:     call widths
-        ex de,hl
-        ld hl,(MAXW)
-        or a
-        sbc hl,de
-        jr nc,.pos
-        ld hl,0
-.pos:   pop af
-        dec a
-        jr nz,.r
-        srl h
-        rr l
-.r:     ld b,h
-        ld c,l
-        ret
-
-; HL = a position on line CL: HL = its x from the text's left
-xof:    push hl
-        ld hl,(CL)
-        call xstart
-        ld hl,(CL)
-        push bc
-        call start              ; DE = the line's start
-        pop bc
-        pop hl
-        push bc
-        or a
-        sbc hl,de
-        ld b,h
-        ld c,l
-        call widths
-        pop bc
-        add hl,bc
-        ret
-
-; HL = a line, BC = x from the text's left: DE = the position there (the nearest; on the line)
-posat:  push bc
-        push hl
-        call xstart             ; BC = its left
-        pop hl
-        ex (sp),hl              ; HL = x, (sp) = line
-        or a
-        sbc hl,bc
-        jr nc,.x
-        ld hl,0
-.x:     ex (sp),hl              ; HL = line, (sp) = x
-        push hl
-        call extent             ; DE = start, BC = characters
-        pop hl
-        inc hl                  ; a wrapped line ends before the next one's first
-        push de
-        ld de,(NL)
-        or a
-        sbc hl,de
-        pop de
-        jr nc,.last
-        ld h,d                  ; the one after the line's characters
-        ld l,e
-        add hl,bc
-        push de
-        push bc
-        ex de,hl
-        call getc
-        pop bc
-        pop de
-        cp CR
-        jr z,.last
-        ld a,b
-        or c
-        jr z,.last
-        dec bc
-.last:  pop hl                  ; x
-.w:     ld a,b
-        or c
-        ret z
-        call charw
-        push af
-        srl a
-        ld (TMP),a
-        ld a,h
-        or a
-        jr nz,.on
-        ld a,(TMP)
-        cp l
-        jr c,.on
-        jr z,.on
-        pop af
-        ret                     ; left of its middle
-.on:    pop af
-        push bc
-        ld c,a
-        ld b,0
-        or a
-        sbc hl,bc
-        jr nc,.p
-        ld hl,0
-.p:     pop bc
-        inc de
-        dec bc
-        jr .w
 
 ; ---- the selection and the style shown ------------------------------------------------------------------------------
 ; SELA, SELB = it, sorted; Z = there is none

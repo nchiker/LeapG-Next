@@ -30,6 +30,10 @@ Lab, speed 8: a keystroke takes about 3-5 frames in a short text and 3-13 at 31,
 reach half a second, and far more (1.6 s) if the whole 31,000 are one paragraph. Opening 31,000 takes 1.5 s, printing
 30,000 about 5 s. Board check: type in a long document, open, save, print.
 
+**Write stage 2 (2026-12-30; lab only, Opus review still to do):** ruler, tabs, justified, spacing, marks, triple click,
+drag of text, Revert, autosave copy, About, `WELCOME.WRI` (`API7.md`). Write is 15 pages now. Not done: printing the
+ruler's margins, tabs, spacing and justifying. Board check: `RUNBOOK.md` 24-30.
+
 ## Board check (the owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
     cd ~/Projects/2068-Hardware-IDE

@@ -14,6 +14,8 @@ init:   ld (WINP),ix
         call newtables
         ld a,DEFATT
         ld (CURSTY),a
+        ld hl,$FFFF
+        ld (DROPP),hl
         ld hl,ONE
         ld (hl),CR
         inc hl
@@ -170,6 +172,8 @@ fresh:  ld hl,0
         ld (UKIND),a
         ld (GOALON),a
         ld (MFAIL),a
+        ld (RKEY),a
+        ld (CHANGED),a
         inc a
         ld (WDIRTY),a
         call cursty
@@ -381,7 +385,10 @@ checkwri:
         ld a,(ISWRI)
         dec a
         jr z,.len
-        ld a,(HEAD+5)           ; reserved
+        ld a,(HEAD+5)           ; 0, or 1: rulers an older Write would not lay out
+        cp 2
+        jr nc,.bad
+        xor a
         ld hl,HEAD+10
         or (hl)
         inc hl
@@ -684,12 +691,7 @@ loadtabs:
         ld h,STYF/256
         ld a,(hl)               ; the mark's font byte = its style from now on
         ld (RBUF),a
-        ld a,(RBUF+1)
-        and 3
-        cp 3
-        jr c,.al3
-        xor a
-.al3:   ld (RBUF+1),a
+        call sane
         push bc
         ld a,b
         call putrul
@@ -738,6 +740,23 @@ loadtabs:
         sbc hl,bc
         jr .block
 
+; RBUF's alignment, spacing and tabs held to what there is
+sane:   ld hl,RBUF+1
+        ld a,(hl)
+        cp 4
+        jr c,.a
+        ld (hl),0
+.a:     inc hl
+        ld a,(hl)
+        cp 3
+        jr c,.s
+        ld (hl),0
+.s:     inc hl
+        ld a,(hl)
+        cp 11
+        ret c
+        ld (hl),10
+        ret
 ; ---- a text file: its line ends made returns ------------------------------------------------------------------------
 txstart:ld hl,0
         ld (TXLEN),hl
@@ -928,6 +947,104 @@ ostr:   ld a,(hl)
         inc hl
         jr ostr
 
+; the document as a Write file to the name HL. Carry = failed
+writewri:
+        push hl
+        ld hl,s_magic2
+        ld de,HEAD
+        ld bc,4
+        ldir
+        ld a,(PAGE)
+        ld (HEAD+4),a
+        call extended
+        ld (HEAD+5),a
+        ld hl,(LEN)
+        ld (HEAD+6),hl
+        ld a,(NSTY)
+        ld (HEAD+8),a
+        ld a,(NRUL)
+        ld (HEAD+9),a
+        ld hl,0
+        ld (HEAD+10),hl
+        pop hl
+        call K_WOPEN
+        ret c
+        ld de,HEAD
+        ld bc,12
+        call kwrite
+        ret c
+        ld a,(NSTY)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        ld de,0
+        call wtable
+        ret c
+        ld a,(NRUL)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,TABRUL
+        call wtable
+        ret c
+        ld bc,(LEN)
+        ld a,0
+        call wpairs
+        ret c
+        ld bc,(LEN)
+        inc bc
+        ld a,1
+        call wpairs
+        ret c
+        jp K_WCLOSE
+
+; A = 1 if a paragraph is justified or has spacing, margins, an indent or tabs
+extended:
+        ld hl,(LEN)
+        inc hl
+        ld b,h
+        ld c,l
+        ld de,0
+.l:     call busy
+        push bc
+        call getc
+        cp CR
+        ld a,c
+        pop bc
+        jr nz,.n
+        push bc
+        push de
+        call getrul
+        pop de
+        pop bc
+        ld a,(RBUF+1)
+        cp 3
+        jr z,.yes
+        push bc
+        ld hl,RBUF+2
+        ld b,30
+        xor a
+.z:     or (hl)
+        inc hl
+        djnz .z
+        pop bc
+        or a
+        jr nz,.yes
+.n:     inc de
+        dec bc
+        ld a,b
+        or c
+        jr nz,.l
+        xor a
+        ret
+.yes:   ld a,1
+        ret
+
 ; the document to NAME. Z = saved, with everything in it
 save:   ld hl,NAME
         call fd_find
@@ -940,58 +1057,8 @@ save:   ld hl,NAME
         ld de,s_wri
         call isext
         jp nz,.txt
-        ld hl,s_magic2
-        ld de,HEAD
-        ld bc,4
-        ldir
-        ld a,(PAGE)
-        ld (HEAD+4),a
-        xor a
-        ld (HEAD+5),a
-        ld hl,(LEN)
-        ld (HEAD+6),hl
-        ld a,(NSTY)
-        ld (HEAD+8),a
-        ld a,(NRUL)
-        ld (HEAD+9),a
-        ld hl,0
-        ld (HEAD+10),hl
         ld hl,NAME
-        call K_WOPEN
-        jp c,.fail
-        ld de,HEAD
-        ld bc,12
-        call kwrite
-        jp c,.fail
-        ld a,(NSTY)
-        ld l,a
-        ld h,0
-        add hl,hl
-        add hl,hl
-        ld de,0
-        call wtable
-        jp c,.fail
-        ld a,(NRUL)
-        ld l,a
-        ld h,0
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        ld de,TABRUL
-        call wtable
-        jp c,.fail
-        ld bc,(LEN)
-        ld a,0
-        call wpairs
-        jp c,.fail
-        ld bc,(LEN)
-        inc bc
-        ld a,1
-        call wpairs
-        jp c,.fail
-        call K_WCLOSE
+        call writewri
         jp c,.fail
         jr .saved
 .txt:   ld hl,NAME
@@ -1045,6 +1112,7 @@ save:   ld hl,NAME
         jr .say
 .saved: xor a
         ld (DIRTY),a
+        ld (CHANGED),a
         call retitle
         ld hl,m_saved
         ld (MSG),hl
@@ -1340,6 +1408,10 @@ openlist:
 do_save:ld a,(NAME)
         or a
         jr z,do_saveas
+        ld hl,NAME              ; an autosave copy is not saved over: give it a name
+        ld de,s_asv
+        call isext
+        jr z,do_saveas
         ld hl,NAME              ; styles in a file that is not .WRI would be lost: ask for a name
         ld de,s_wri
         call isext
@@ -1362,9 +1434,13 @@ do_saveas:
         ld de,PSNAME
         ld bc,13
         ldir
+        ld hl,NAME
+        ld de,s_asv
+        call isext
+        jr z,.styled
         call plaindoc
         jr z,.asis
-        ld hl,PSNAME
+.styled:ld hl,PSNAME
         ld de,s_wri
         call isext
         jr z,.asis
@@ -1447,6 +1523,101 @@ closing:ld a,(DIRTY)
         ld a,3
         jp ask
 
+c_revert:
+        ld a,(NAME)
+        or a
+        ret z
+        ld a,(DIRTY)
+        or a
+        ret z
+        ld hl,s_revert
+        ld de,QBUF
+        call ui_cat
+        ld hl,NAME
+        call ui_cat
+        ld hl,s_q
+        call ui_cat
+        ld a,6
+        ld hl,revbox
+        jp box
+c_auto: ld a,(AUTO)
+        xor 1
+        ld (AUTO),a
+        FARC 0, flags
+        ret
+c_about:ld a,7
+        ld hl,aboutbox
+        jp box
+revert: ld hl,NAME
+        ld de,FD_NAME
+        ld bc,13
+        ldir
+        xor a
+        ld (CHANGED),a
+        call load
+        call repaint
+        jp alert
+; the autosave copy: NAME.ASV (never the text's own file, and only over an earlier Write file)
+autosave:
+        ld hl,NAME
+        ld de,s_asv
+        call isext
+        ret z
+        ld hl,NAME
+        ld a,(hl)
+        or a
+        jr nz,.n
+        ld hl,s_untitled8
+.n:     ld de,PSNAME
+        ld b,8
+.c:     ld a,(hl)
+        or a
+        jr z,.e
+        cp "."
+        jr z,.e
+        ld (de),a
+        inc hl
+        inc de
+        djnz .c
+.e:     ex de,hl
+        ld (hl),"."
+        inc hl
+        ex de,hl
+        ld hl,s_asv
+        ld bc,4
+        ldir
+        ld hl,PSNAME
+        call fd_find
+        cp 1
+        ret z                   ; no card
+        or a
+        jr nz,.go
+        ld hl,PSNAME            ; one is there: only over a Write file
+        call K_ROPEN
+        ret c
+        ld de,HEAD
+        ld bc,4
+        call K_READ
+        push af
+        call K_RCLOSE
+        pop af
+        ret c
+        ld a,(HEAD)
+        cp "W"
+        ret nz
+        ld a,(HEAD+1)
+        cp "R"
+        ret nz
+        ld a,(HEAD+2)
+        cp "I"
+        ret nz
+.go:    ld hl,PSNAME
+        call writewri
+        ret c
+        ld hl,m_autosaved
+        ld (MSG),hl
+        jp status
+
 c_print:call print
         jp update
 c_letter:
@@ -1482,7 +1653,11 @@ dialog: call K_DLGSEL
         dec a                   ; the second button: Replace, Print
         jr nz,.done
         ld a,b
-        cp 3
+        cp 6
+        jr nz,.n3
+        call revert
+        jr .done
+.n3:    cp 3
         jr z,.rep
         cp 4
         jr nz,.done

@@ -55,17 +55,37 @@ The close box and "Close window" ask too when there are changes (**API 9**, `K_A
 It needed two additions (**API 8**, `PROGRAMS.md`): `K_POINTER` and `K_GRAB` 2.
 
 ## Write (`programs/write.asm`, `programs/write/`, `WRITE.LGP`; built 2026-12-29, lab only; API 14)
-Word wrap; per character: four sizes, bold, italic, underline; per paragraph: left, centred, right. Menus File (New,
-Open..., Save, Save As..., Print, Letter, A4), Edit (Undo, Cut, Copy, Paste, Select All), Style, Size (with Bigger and
+Word wrap; per character: four sizes, bold, italic, underline; per paragraph: left, centred, right, justified, line
+spacing 1, 1 1/2 or 2, margins, first-line indent and up to 10 tabs. Menus File (New, Open..., Save, Save As..., Print,
+Letter, A4, Revert to Saved, Autosave copy, About Write), Edit (Undo, Cut, Copy, Paste, Select All, Insert tab, Ruler
+keys), Style (with Show marks), Size (with Bigger and
 Smaller), ticked to match the caret or selection. A toolbar with the same. Status line: line, column, words, messages.
-Right Ctrl + N O S P Z X C V A B I U L E R G K. Selection, arrows, pages and scroll bar as in Notepad. Title: the file
+Right Ctrl + N O S P Z X C V A B I U L E R J G K M T Y, shown in the menus. Selection, arrows, pages and scroll bar as
+in Notepad; a third click takes the paragraph; a selection dragged with the button held moves where it is dropped (one
+Undo; a press on it without moving is a click).
+
+**Ruler:** above the text, for the caret's paragraph (Return carries it on). Drag the two left triangles (the upper is the
+first line's indent, the lower the left margin) or the right one; places go by 8 pixels. Click the ruler for a new tab,
+drag a tab to move it, pull it off the ruler to remove it. By keys (Ctrl+Y): `q`/`a` or up/down pick, `o`/`p` or
+left/right move 8 pixels (with CAPS 2), `t` new tab, Delete removes it, Enter, Esc or Ctrl+Y done. A change to the ruler
+applies to the selected paragraphs; one Undo takes back a whole visit by keys. A tab goes to the paragraph's next tab,
+past the last to the next multiple of 40 pixels. Justified lines are widened at their blanks, after the last tab only;
+a paragraph's last line is not.
+
+**Revert to Saved** asks, then reads the file again. **Autosave copy** (ticked at the start, not remembered): after about
+15 seconds without a key, a changed text is written beside the file as `NAME.ASV` (`UNTITLED.ASV` with no name). The
+file itself is never written by it, nor a `NAME.ASV` that is not a Write file. A `.ASV` opens like any document; Save
+then asks for a `.WRI` name. The copy is not removed by Save.
+
+**Sample:** `build/lgp/WELCOME.WRI` (`tools/sample-doc.mjs`, built with the desktop); send it to the card with the rest. Title: the file
 name, ` *` when changed; New, Open and closing ask. The clipboard gets plain text; styles are kept within one Write.
 **Files:** `NAME.WRI` is `WRI2`: `WRI2`, paper (0 Letter, 1 A4), 0, length (word), number of styles (byte), number of
-rulers (byte), 0 (word); the styles, 4 bytes each (font byte: the `G_FTEXT` font, size, bold, underline, italic; typeface 0;
-flags 0; 0); the rulers, 32 bytes each (return mark style, alignment 0-2, line spacing, number of tabs, left, right,
+rulers (byte), 0 (word) (header byte 5 is 1 when a paragraph is justified or has spacing, margins, an indent or tabs,
+so that an older Write refuses the file); the styles, 4 bytes each (font byte: the `G_FTEXT` font, size, bold, underline, italic; typeface 0;
+flags 0; 0); the rulers, 32 bytes each (return mark style, alignment (0 left, 1 centre, 2 right, 3 justified), line spacing (0 single, 1 one and a half, 2 double), number of tabs, left, right,
 first-line indent (words), 0 (word), 10 tab words); the text (returns are 13); length + 1 attribute bytes. A character's
-attribute is a style's number; a return's (and the last byte's) is a ruler's number. Margins, indent, tabs and spacing are
-0 and not yet used. A file with a reserved byte or word set (header byte 5, the word at 10) is refused. Styles are
+attribute is a style's number; a return's (and the last byte's) is a ruler's number. Out of range values are held
+to what there is. A file with header byte 5 above 1, or the word at 10 set, is refused. Styles are
 brought to their font bytes as a file is read. A new ruler in a full table (192) takes the place of one nothing uses; if
 there is none the paragraph keeps its own and Write says "Too many paragraph styles". `WRI1` (paper, 0, length, text, length + 1 font bytes with alignment in bits 5-6) still opens; it is
 saved as `WRI2`.
@@ -77,7 +97,8 @@ A failed Open leaves the text, unless the card stops while a Write file is being
 18 and 24 point, 72 point margins, on Letter or A4, as many pages as needed. A computer or PostScript printer prints it.
 Print opens a box first: the file it will write, Letter or A4 (kept in the document), Cancel and Print. Print never
 writes over the text's own file, and asks before replacing a `.PS`.
-The printer wraps the lines with its own font, so line breaks differ from the window's.
+The printer wraps the lines with its own font, so line breaks differ from the window's. Printing does not yet know the
+ruler: margins, indent, tabs and spacing are left out and justified prints as left (stage 3, the page view).
 
 **Limits:** 32,000 characters. 6,144 lines are laid out and shown; a text with more says "Too many lines", and all of it
 is kept and saved. BREAK/Esc held does not stop a long operation; during printing it cancels ("Not printed"). One level of Undo, for any deletion or paste however large. Undo of a change of style or alignment

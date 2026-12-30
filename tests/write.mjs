@@ -21,7 +21,7 @@ const planted = new Set();
 const plant = () => PLANT && !planted.has(current()) && !!planted.add(current());
 const must = (got, want, what) => eq(got, plant() ? [want, 'planted'] : want, what);
 
-const TX = 12, TY = 25, UNITS = [6, 8, 12, 16], MAX = 32000, B = 4, U = 8, I = 16;
+const TX = 12, TY = 35, UNITS = [6, 8, 12, 16], MAX = 32000, B = 4, U = 8, I = 16;
 const adv = (c, a) => { const n = c.charCodeAt(0); return c === '\r' ? 0 : WIDTHS[((a & 3) * 2 + ((a >> 2) & 1)) * 96 + (n >= 32 && n < 127 ? n - 32 : 0)]; };
 
 // ---- the model ----------------------------------------------------------------------------------------------------
@@ -114,7 +114,7 @@ function open({ files = {}, programs = ['WRITE'], seed = SEED } = {}) {
 function writer(opts = {}) {
   const d = open(opts), m = new Model();
   const maxw = () => Math.max(32, d.g().w - 30);
-  const area = () => Math.max(6, d.g().h - 36);
+  const area = () => Math.max(6, d.g().h - 46);
   const lines = () => m.lines(maxw());
   const lineOf = (ls, p) => { let l = ls.length - 1; while (ls[l].s > p) l--; return l; };
   const count = (ls, l) => { const e = l + 1 < ls.length ? ls[l + 1].s : m.s.length; return e - ls[l].s - (m.s[e - 1] === '\r' && e > ls[l].s ? 1 : 0); };
@@ -570,7 +570,7 @@ sections.close = () => {
   w.str('unsaved');
   d.closeBox(); ok(d.isOpen(), 'changed: it stays'); must(d.b(S.MODE), 2, 'and asks'); d.paintOk('the question');
   d.press([' ', '^']); d.settle(); ok(d.isOpen() && !d.b(S.MODE), 'Esc: still there'); w.check('text kept');
-  d.pick(1, 9); ok(d.isOpen(), 'File > Close window asks too'); must(d.b(S.MODE), 2, 'asking');
+  d.pick(1, 13); ok(d.isOpen(), 'File > Close window asks too'); must(d.b(S.MODE), 2, 'asking');
   d.dlgClick(1); ok(d.isOpen() && !d.b(S.MODE), 'Cancel'); w.check('still there');
   d.closeBox(); d.press(['\n']); must(d.b(S.MODE), 1, 'Save of an unnamed text: Save As'); d.paintOk('the list');
   d.esc(); d.settle(); ok(d.isOpen() && !d.b(S.MODE), 'cancelled: the window stays'); w.check('kept', { paint: false });
@@ -963,7 +963,7 @@ sections.rulers = () => {
 };
 
 sections.styletable = () => {                      // a file with a full style table: bold still works; reserved fields refused
-  const w = writer({ files: { 'F.WRI': wri2('hello', [200, 200, 200, 200, 200, 0], Array(255).fill(1), [[0, 0, 0]]), 'B5.WRI': wri2('abc', [1, 1, 1, 0], [0, 1], [[1, 0, 0]], { b5: 1 }), 'W10.WRI': wri2('abc', [1, 1, 1, 0], [0, 1], [[1, 0, 0]], { w10: 256 }) } }), { d } = w;
+  const w = writer({ files: { 'F.WRI': wri2('hello', [200, 200, 200, 200, 200, 0], Array(255).fill(1), [[0, 0, 0]]), 'B5.WRI': wri2('abc', [1, 1, 1, 0], [0, 1], [[1, 0, 0]], { b5: 2 }), 'W10.WRI': wri2('abc', [1, 1, 1, 0], [0, 1], [[1, 0, 0]], { w10: 256 }) } }), { d } = w;
   load(w, 'f.wri'); must(d.attrs(), [1, 1, 1, 1, 1, 1], 'read');
   d.ctrl('a'); d.ctrl('b'); d.settle(); must(d.attrs().slice(0, 5), [5, 5, 5, 5, 5], 'bold');
   d.ctrl('n'); d.arm(); d.press(['d']); d.settle();
@@ -1079,6 +1079,136 @@ sections.noend = () => {                           // the search for a paragraph
   d.memory.ram[d.peek(PROGS + 16 * d.w + 2) * BANK + S.CHI - 0xC000] = 0xFF;
   d.ctrl('e'); d.settle();
   must([d.pairAt(3)[0], d.attrs()[3] & 0x60], [13, 0x20], 'centred, the end where it belongs');
+};
+
+// ---- stage 2: rulers, justifying, spacing, tabs, marks, clicks, dragging text, Revert, the autosave copy ------------------
+const RULY = 25;
+const rulerAt = (w, pos) => {                      // the ruler of the paragraph at pos, from the table page
+  const { d } = w, s = d.text();
+  let t = s.indexOf('\r', pos); if (t < 0) t = s.length;
+  const n = d.pairAt(t)[1];
+  const page = d.memory.ram.subarray(d.peek(PAGES + 16 * d.w + S.TABP) * BANK);
+  const r = page.subarray(S.TABRUL + 32 * n, S.TABRUL + 32 * n + 32), w16 = (i) => r[i] | (r[i + 1] << 8);
+  return { align: r[1], spacing: r[2], left: w16(4), right: w16(6), indent: (w16(8) << 16) >> 16, tabs: Array.from({ length: r[3] }, (_, i) => w16(12 + 2 * i)) };
+};
+const onRuler = (w, place, upper = false) => { const g = w.d.g(); return [g.x + TX + place, 2 * (g.y + RULY + (upper ? 2 : 6))]; };
+const para = 'The quick brown fox jumps over the lazy dog, and then it does so again and again until the line has wrapped a few times.';
+
+sections.s2_ruler = () => {
+  const w = writer(), { d } = w;
+  d.str(para); d.settle();
+  const plain = rulerAt(w, 0);
+  must(plain, { align: 0, spacing: 0, left: 0, right: 0, indent: 0, tabs: [] }, 'the usual ruler');
+  d.drag(...onRuler(w, 0), ...onRuler(w, 48)); d.settle();
+  must(rulerAt(w, 0).left, 48, 'the left margin dragged'); d.paintOk('after it');
+  d.ctrl('z'); d.settle(); must(rulerAt(w, 0), plain, 'and Undo'); d.paintOk('undone');
+  d.drag(...onRuler(w, 0, true), ...onRuler(w, 32, true)); d.settle();
+  must([rulerAt(w, 0).indent, rulerAt(w, 0).left], [32, 0], 'the first line indent dragged'); d.paintOk('indented');
+  const maxw = w.maxw();
+  d.drag(...onRuler(w, maxw), ...onRuler(w, maxw - 100)); d.settle();
+  must(rulerAt(w, 0).right, maxw - Math.round((maxw - 100) / 8) * 8, 'the right margin dragged, to the nearest eighth of an inch'); d.paintOk('narrower');
+  d.click(...onRuler(w, 120)); d.settle(); d.click(...onRuler(w, 200)); d.settle();
+  must(rulerAt(w, 0).tabs, [120, 200], 'two tabs by clicking'); d.paintOk('tabs');
+  d.drag(...onRuler(w, 120), ...onRuler(w, 240)); d.settle();
+  must(rulerAt(w, 0).tabs, [200, 240], 'a tab dragged past the other, in order');
+  d.drag(...onRuler(w, 200), onRuler(w, 200)[0], onRuler(w, 200)[1] + 60); d.settle();
+  must(rulerAt(w, 0).tabs, [240], 'a tab pulled off the ruler'); d.paintOk('one tab');
+  d.ctrl('z'); d.settle(); must(rulerAt(w, 0).tabs, [200, 240], 'Undo of that');
+  must(d.text(), para, 'the text is as typed');
+};
+
+sections.s2_keys = () => {
+  const w = writer(), { d } = w;
+  d.str(para); d.settle();
+  d.ctrl('y'); must(d.b(S.RKEY), 2, 'the ruler has the keys'); d.paintOk('the left margin chosen');
+  d.str('pp'); must(rulerAt(w, 0).left, 16, 'o p move it'); d.str('o'); must(rulerAt(w, 0).left, 8, 'back');
+  d.str('t'); must(rulerAt(w, 0).tabs.length, 1, 't: a tab');
+  d.str('p'); must(rulerAt(w, 0).tabs.length, 1, 'moved, still one');
+  d.str('q'); d.str('q'); must(d.b(S.RKEY), 1, 'q: to the indent'); d.str('pp'); must(rulerAt(w, 0).indent, 16, 'the indent');
+  d.str('a'); d.str('a'); d.str('a'); must(d.b(S.RKEY), 3, 'a: to the right margin'); d.str('oo'); must(rulerAt(w, 0).right, 16, 'the right margin');
+  d.paintOk('in the mode');
+  d.press(['\n']); d.settle(); must(d.b(S.RKEY), 0, 'Enter ends it'); must(d.text(), para, 'no key went to the text');
+  d.ctrl('z'); d.settle(); must(rulerAt(w, 0), { align: 0, spacing: 0, left: 0, right: 0, indent: 0, tabs: [] }, 'one Undo for the lot');
+  d.str('!'); must(d.text().includes('!'), true, 'and typing again');
+};
+
+sections.s2_justify = () => {
+  const w = writer(), { d } = w;
+  d.str(para + '\rshort'); d.settle(); d.press(['^', ' ']);
+  w.m.cur = 0;
+  d.ctrl('a'); d.ctrl('j'); d.settle();
+  must([rulerAt(w, 0).align, rulerAt(w, para.length + 2).align], [3, 3], 'justified'); d.paintOk('justified');
+  const lines = d.lines();
+  ok(lines.length >= 3, 'several lines');
+  // a click past the right edge of a wrapped line lands at its end, past the last line of a paragraph likewise
+  d.press(['^', ' ']); d.settle();
+  d.run(60); d.clickIn(TX + w.maxw() - 1, TY + 3); d.settle();
+  must(d.wd(S.CUR), lines[1].s - 1, 'the first line ends at the edge');
+  d.ctrl('m'); d.settle(); must(d.b(S.MARKS), 1, 'marks on'); d.paintOk('marks');
+  d.ctrl('m'); d.settle(); d.paintOk('marks off');
+  d.pick(3, 10); d.settle(); must(rulerAt(w, 0).spacing, 1, 'Style > One and a half'); must(d.lines()[0].size, 1, 'size as before'); d.paintOk('one and a half');
+  d.pick(3, 11); d.settle(); must(rulerAt(w, 0).spacing, 2, 'double'); d.paintOk('double');
+  d.pick(3, 9); d.settle(); must(rulerAt(w, 0).spacing, 0, 'single'); d.paintOk('single');
+  d.ctrl('s'); d.press(['\n']); d.settle();
+  const f = d.disk.get('DOC.WRI');
+  must([String.fromCharCode(...f.slice(0, 4)), f[5]], ['WRI2', 1], 'a justified file says so');
+  d.ctrl('n'); d.settle(); load(w, 'doc.wri'); d.settle();
+  must(rulerAt(w, 0).align, 3, 'and it comes back');
+};
+
+sections.s2_clicks = () => {
+  const w = writer(), { d } = w;
+  d.str('one two three\rfour five six\rseven'); d.settle();
+  d.run(60); const at = [TX + 3, TY + 3 + 8];          // the second line
+  d.clickIn(...at); d.clickIn(...at); d.settle(); must([d.wd(S.ANCH), d.wd(S.CUR)], [14, 18], 'the word');
+  d.clickIn(...at); d.settle(); must([d.wd(S.ANCH), d.wd(S.CUR)], [14, 28], 'the paragraph'); d.paintOk('selected');
+  // drag it to the start
+  d.run(60); const g = d.g();
+  d.drag(g.x + TX + 30, 2 * (g.y + TY + 11), g.x + TX, 2 * (g.y + TY + 3)); d.settle();
+  must(d.text(), 'four five six\rone two three\rseven', 'moved up'); must([d.wd(S.ANCH), d.wd(S.CUR)], [0, 14], 'still selected'); d.paintOk('moved');
+  d.ctrl('z'); d.settle(); must(d.text(), 'one two three\rfour five six\rseven', 'and back'); d.paintOk('back');
+  // drag down
+  d.run(60); d.clickIn(TX + 3, TY + 3); d.clickIn(TX + 3, TY + 3); d.settle(); must([d.wd(S.ANCH), d.wd(S.CUR)], [0, 3], 'word one');
+  d.run(60); const g2 = d.g();
+  d.drag(g2.x + TX + 6, 2 * (g2.y + TY + 3), g2.x + TX + 200, 2 * (g2.y + TY + 19)); d.settle();
+  must(d.text(), ' two three\rfour five six\rsevenone', 'moved to the end');
+  d.ctrl('z'); d.settle(); must(d.text(), 'one two three\rfour five six\rseven', 'undone'); d.paintOk('end');
+  // a press on the selection without moving is a click
+  d.run(60); d.clickIn(TX + 3, TY + 3); d.clickIn(TX + 3, TY + 3); d.run(60); d.clickIn(TX + 8, TY + 3); d.settle();
+  must(d.wd(S.ANCH), d.wd(S.CUR), 'the caret');
+  must(d.text(), 'one two three\rfour five six\rseven', 'nothing changed');
+};
+
+sections.s2_paste = () => {                         // a paragraph keeps its margins into another document
+  const w = writer(), { d } = w;
+  d.str('indented one\r'); d.settle(); d.press(['^', ' ']);
+  d.clickIn(TX + 3, TY + 3); d.settle();
+  d.drag(...onRuler(w, 0), ...onRuler(w, 64)); d.settle();
+  d.ctrl('a'); d.ctrl('c'); d.settle(); d.ctrl('n'); d.arm(); d.press(['d']); d.settle();
+  d.ctrl('v'); d.settle();
+  must([d.text(), rulerAt(w, 0).left, rulerAt(w, d.text().length).left], ['indented one\r', 64, 0], 'pasted with its margin'); d.paintOk('pasted');
+};
+
+sections.s2_files = () => {
+  const w = writer({ files: { 'MINE.ASV': Buffer.from('not a Write file') } }), { d } = w;
+  const wait = () => { d.run(1300); d.settle(); };
+  d.str('first'); wait();
+  must(String.fromCharCode(...(d.disk.get('UNTITLED.ASV') ?? []).slice(0, 4)), 'WRI2', 'an unnamed text is kept as UNTITLED.ASV');
+  must(msg(d), 'Autosaved copy (.ASV)', 'said'); must(!!d.b(S.DIRTY), true, 'still changed');
+  d.ctrl('s'); d.press(['\n']); d.settle();
+  const saved = Array.from(d.disk.get('DOC.WRI'));
+  d.str(' and more'); wait();
+  must(unwri(d.disk.get('DOC.ASV'))?.s, 'first and more', 'DOC.ASV');
+  must(Array.from(d.disk.get('DOC.WRI')), saved, 'DOC.WRI untouched');
+  d.ctrl('s'); d.settle(); must(unwri(d.disk.get('DOC.WRI')).s, 'first and more', 'Save writes the file itself');
+  d.str(' lost'); d.pick(1, 9); d.settle(); must(d.b(S.MODE), 6, 'Revert asks'); d.paintOk('the question');
+  d.press(['\n']); d.settle(); must(d.text(), 'first and more lost', 'Enter is Cancel');
+  d.pick(1, 9); d.settle(); d.dlgClick(1); d.settle(); must([d.text(), !!d.b(S.DIRTY)], ['first and more', false], 'reverted'); d.paintOk('reverted');
+  d.pick(1, 11); d.settle(); must(d.b(S.MODE), 7, 'About'); d.paintOk('the About box'); d.press(['\n']); d.settle(); must(d.b(S.MODE), 0, 'gone');
+  // another's file with that name is never written over
+  d.ctrl('n'); d.str('x'); d.ctrl('s'); for (const c of 'mine.wri') d.chr(c); d.press(['\n']); d.settle();
+  d.str('y'); wait();
+  must(chars(d.disk.get('MINE.ASV')), 'not a Write file', 'MINE.ASV kept');
 };
 
 runSections();
