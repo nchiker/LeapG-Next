@@ -72,6 +72,9 @@ MSGLEN  equ $E718
 LBANKS  equ $E719               ; three banks being taken
 BOOTING equ $E71C               ; 1 while the desktop is being put back, 2 if a program was stopped in that
 RIDX    equ $E71D               ; the entry of the settings being put back
+RAWK    equ $E724               ; the key scan found, whatever the modifiers: 0 none
+RAWWAS  equ $E725               ; RAWK and the code, as they last were
+CODEWAS equ $E726
 CFG     equ $EE00               ; the settings file, to $EEFF
         ASSERT (WINS&255) == 0 && NWIN*16 <= ZLIST-WINS && NWIN <= PROGS-ZLIST && NWIN*16 <= BMAP-PROGS && NBANK <= TITLES-BMAP && NWIN*32 <= $1E0
 WIN_X   equ 0
@@ -1871,6 +1874,20 @@ sizeto: ld a,(ZCNT)
 keys:   call edmode
         call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         call edkey
+        ld c,a
+        ld a,(RAWK)             ; the same key still down with another code: CAPS SHIFT or Ctrl was let go (or
+        or a                    ; pressed). Not a new press, and nothing happens until the key is up
+        jr z,.new
+        ld hl,RAWWAS
+        cp (hl)
+        jr nz,.new
+        ld a,(CODEWAS)
+        cp c
+        ret nz
+.new:   ld a,(RAWK)
+        ld (RAWWAS),a
+        ld a,c
+        ld (CODEWAS),a
         ld hl,LASTKEY
         ld b,(hl)
         ld (hl),a
@@ -2021,6 +2038,7 @@ scan:   ld hl,keytab
         rlc b
         jr c,.row
         ld a,d
+        ld (RAWK),a
         or a
         jr z,newkey
         bit 0,e
@@ -2046,7 +2064,11 @@ newkey: ld a,(HASKEYS)
         call creg
         ld d,12
         and 4                   ; n 10: Delete
-        jr nz,.one
+        jr z,.nodel
+        ld a,d
+        ld (RAWK),a
+        ret
+.nodel:
         ld hl,newtab
         ld a,$22
         call creg
@@ -2068,11 +2090,13 @@ newkey: ld a,(HASKEYS)
         djnz .find
         xor a
         ret
-.got:   bit 7,e
+.got:   ld a,(hl)
+        ld (RAWK),a
+        bit 7,e
         jr z,.u
         inc hl
 .u:     ld d,(hl)
-.one:   ld a,d
+        ld a,d
         ret
 keytab: db 1,"zxcv", "asdfg", "qwert", "12345", "09876", "poiuy", 13,"lkjh", " ",2,"mnb"
 symtab: db "1!2@3#4$5%6&7'8(9)0_", "r<t>o;p", 34, "h^j-k+l=z:c?v/b*n,m.", 0
@@ -2166,7 +2190,12 @@ edkey:  ld c,a
         ld a,c
         add a,6
         ld c,a
-.caps:  ld a,$FE
+.caps:  ld a,c                  ; (the key, for RAWK: with or without Ctrl)
+        cp 22
+        jr c,.raw
+        sub 6
+.raw:   ld (RAWK),a
+        ld a,$FE
         in a,($FE)
         rra
         ld a,c

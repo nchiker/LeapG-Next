@@ -5,7 +5,8 @@
 ;   Page Up / Down, right Ctrl + left / right (the line's ends). Delete and these repeat.
 ; - Scroll bar: click or drag. A status line: line, column, words, characters, and what happened last.
 ; - Open / Save As: programs/filedlg.inc. 7,600 characters, wrapped at words. Lines end LF, CR or CR LF, kept as found
-;   (a new file: LF).
+;   (a new file: LF; a mixed one: the commonest). A CR LF text that has grown too big for that is saved as LF, and
+;   says so. A file that cannot be opened leaves the text (its Undo goes).
         DEVICE NOSLOT64K
         INCLUDE "api.inc"
 
@@ -88,15 +89,20 @@ LSTART  equ $C0A4
 CNT     equ $C0A6
 ONE     equ $C0A8
 CANU    equ $C0B0
+LOSTU   equ $C0B9               ; an Undo had to be given up: say so
+LCUT    equ $C0BA               ; the text has more lines than are laid out
+LNAME   equ $C0C0               ; 13: the name being read
 CLIPT   equ $C0E0               ; one byte of the clipboard
 BLINE   equ $C0E2
 WIDTH   equ $C100               ; by character: its advance (a page)
 LINES   equ $C200               ; MAXL words: where each line starts
+STASH   equ LINES               ; while a file is read, the text it may replace: over LINES to STBUF, all made again
 FD_RAM  equ $CA00               ; filedlg.inc: 2K
 UNDO    equ $D200               ; UMAX
 SIGS    equ $DE00               ; 24 ROWs
 STBUF   equ $DF00               ; 96
         ASSERT UNDO+UMAX <= SIGS && SIGS+24*ROW <= $E000
+        ASSERT STASH+MAX <= $E000
 
         org $8000
         jp init
@@ -110,53 +116,6 @@ title:  db "Untitled"
 title_:
 
         INCLUDE "filedlg.inc"
-
-init:   ld (WINP),ix
-        ld (UI_WIN),ix
-        ld a,2
-        call K_GRAB
-        ld a," "                ; the widths, once
-.w:     ld (ONE),a
-        push af
-        ld hl,ONE
-        ld (GA+4),hl
-        ld a,1
-        ld (GA+6),a
-        call G_TEXTW
-        pop af
-        push af
-        ld e,a
-        ld d,0
-        ld a,l
-        ld hl,WIDTH
-        add hl,de
-        ld (hl),a
-        pop af
-        inc a
-        cp 127
-        jr c,.w
-        ld hl,WIDTH             ; what is no character draws as a space
-        ld b,32
-        ld a,(WIDTH+32)
-.lo:    ld (hl),a
-        inc hl
-        djnz .lo
-        ld hl,WIDTH+127
-        ld b,129
-.hi:    ld (hl),a
-        inc hl
-        djnz .hi
-        ld hl,$FFFF
-        ld (R_POS),hl
-        ld a,255
-        ld (CLICKT),a
-        call measure
-        call layout0
-        call allsigs
-        call flags
-        ld ix,(WINP)
-        ld hl,menus
-        jp K_MENU
 
 ; (WINP): what fits in the window
 measure:ld ix,(WINP)
@@ -191,6 +150,8 @@ layout: ld a,h
         ld e,l
         inc de
         ld (NL),de
+        xor a
+        ld (LCUT),a
         call start              ; DE = where it starts
         ld hl,BUF
         add hl,de
@@ -266,7 +227,11 @@ layout: ld a,h
 .new:   ld hl,(NL)              ; a line starts at DE
         ld a,h
         cp MAXL/256
-        ret nc
+        jr c,.room
+        ld a,1
+        ld (LCUT),a
+        ret
+.room:
         add hl,hl
         ld bc,LINES
         add hl,bc
@@ -451,8 +416,16 @@ posat:  push bc
         jr .w
 
 ; ---- the selection --------------------------------------------------------------------------------------------------
-; SELA, SELB = it, sorted; Z = there is none
-range:  ld a,(SELON)
+; SELA, SELB = it, sorted; Z = there is none. The caret and the other end are kept inside the text.
+range:  ld hl,(ANCH)
+        ld de,(LEN)
+        call umin
+        ld (ANCH),hl
+        ld hl,(CUR)
+        ld de,(LEN)
+        call umin
+        ld (CUR),hl
+        ld a,(SELON)
         or a
         jr z,.none
         ld hl,(ANCH)
@@ -880,8 +853,17 @@ replace:ld (E_POS),hl
         ldir
         ret
 
-; E_POS, E_DEL, E_SRC, E_INS, E_KIND: the edit, with everything that follows from it. Carry = no room.
-edit:   ld hl,(LEN)
+; E_POS, E_DEL, E_SRC, E_INS, E_KIND: the edit, with everything that follows from it. Carry = no room, or what
+; goes is not all in the text.
+edit:   ld hl,(E_POS)
+        ld de,(E_DEL)
+        add hl,de
+        ex de,hl
+        ld hl,(LEN)
+        or a
+        sbc hl,de
+        ret c
+        ld hl,(LEN)
         ld de,(E_DEL)
         or a
         sbc hl,de
@@ -896,13 +878,20 @@ edit:   ld hl,(LEN)
         ld (MSG),hl
         scf
         ret
-.room:  call record
+.room:  xor a
+        ld (LOSTU),a
+        call record
         call relfrom
         ld hl,(E_POS)
         ld de,(E_DEL)
         ld bc,(E_INS)
         call replace
         call relay
+        ld a,(LOSTU)
+        or a
+        ret z
+        ld hl,m_noundo
+        ld (MSG),hl
         or a
         ret
 ; the line to lay out again from: the one before the change's
@@ -936,6 +925,8 @@ relay:  ld hl,(BLINE)
         ld (MSG),hl
         inc a
         ld (WDIRTY),a
+        xor a
+        ld (DRAGON),a           ; the positions a drag held are no longer the text's
         call setdirty
         jp visible
 
@@ -1002,8 +993,10 @@ record: ld a,(E_KIND)
         or a
         sbc hl,de
         jr c,.fits
-        xor a                   ; too much to keep
+        xor a                   ; too much to keep: say so
         ld (UKIND),a
+        inc a
+        ld (LOSTU),a
         ret
 .fits:  ld a,(E_KIND)
         ld (UKIND),a
@@ -1221,52 +1214,60 @@ paste:  ld hl,CLIPT             ; anything there?
         ld (E_DEL),hl
         call relay
         pop hl
-        ld (MSG),hl
+        ld a,(CANU)
+        or a
+        jr nz,.msg
+        ld a,h
+        or l
+        jr nz,.msg
+        ld hl,m_noundo
+.msg:   ld (MSG),hl
         ret
 
-; HL = text, BC = length: CR LF and LF to CR, in place. BC = the new length; A = the kind found (EOL), 0 if none
+; HL = text, BC = length: CR LF and LF to CR, in place. BC = the new length; A = the commonest kind (EOL); of
+; kinds as common as each other, LF before CR LF before CR.
 endings:ld a,b
         or c
         ret z
         push hl
+        exx
+        ld hl,0                 ; HL' = LF, DE' = CR, BC' = CR LF
         ld d,h
         ld e,l
-        xor a
-        ld (ONE),a
+        ld b,h
+        ld c,l
+        exx
+        ld d,h
+        ld e,l
 .l:     ld a,(hl)
         cp LF
         jr nz,.n
-        ld a,(ONE)
-        and 2
-        jr nz,.was              ; (a CR LF file already)
-        ld a,(ONE)
-        or 4
-        ld (ONE),a
-.was:   ld a,CR
+        exx
+        inc hl
+        exx
+        ld a,CR
         jr .put
 .n:     cp CR
         jr nz,.put
-        push hl
-        inc hl
         ld a,c
         dec a
         or b
         jr z,.lone              ; the last one
+        inc hl
         ld a,(hl)
+        dec hl
         cp LF
         jr nz,.lone
-        pop hl
         inc hl                  ; CR LF: one CR
         dec bc
-        ld a,(ONE)
-        or 2
-        ld (ONE),a
+        exx
+        inc bc
+        exx
         ld a,CR
         jr .put
-.lone:  pop hl
-        ld a,(ONE)
-        or 1
-        ld (ONE),a
+.lone:  exx
+        inc de
+        exx
         ld a,CR
 .put:   ld (de),a
         inc de
@@ -1279,17 +1280,29 @@ endings:ld a,b
         pop de
         or a
         sbc hl,de
-        ld b,h
-        ld c,l
-        ld a,(ONE)
-        bit 1,a
+        push hl                 ; the new length
+        exx
+        push bc
+        push de
+        push hl
+        exx
+        pop de                  ; DE = LF
+        pop bc                  ; BC = CR
+        pop hl                  ; HL = CR LF
         ld a,2
-        ret nz
-        ld a,(ONE)
-        bit 0,a
+        or a
+        sbc hl,bc
+        add hl,bc
+        jr nc,.two              ; CR LF no fewer than CR
+        ld h,b
+        ld l,c
         ld a,1
-        ret nz
+.two:   ex de,hl                ; HL = LF, DE = the other's most
+        or a
+        sbc hl,de
+        jr c,.k
         xor a
+.k:     pop bc
         ret
 
 ; ---- words ----------------------------------------------------------------------------------------------------------
@@ -1361,6 +1374,7 @@ fresh:  ld hl,0
         ld (DIRTY),a
         ld (UKIND),a
         ld (GOALON),a
+        ld (DRAGON),a
         inc a
         ld (WDIRTY),a
         call layout0
@@ -1378,46 +1392,76 @@ load:   ld hl,FD_NAME
         call fd_find
         dec a
         ld hl,m_nocard
-        jr z,.no
+        jp z,.no
         dec a
         ld hl,m_notfound
-        jr z,.no
+        jp z,.no
         ld a,(FD_SIZE+2)
         ld hl,FD_SIZE+3
         or (hl)
         ld hl,m_big
-        jr nz,.no
+        jp nz,.no
         ld hl,ROOM
         ld de,(FD_SIZE)
         or a
         sbc hl,de
         ld hl,m_big
-        jr c,.no
-        ld hl,FD_NAME
+        jp c,.no
+        ld hl,FD_NAME           ; reading uses BUF: the text is put by first, over FD_RAM too
+        ld de,LNAME
+        ld bc,13
+        ldir
+        ld hl,BUF
+        ld de,STASH
+        call movetext
+        xor a
+        ld (UKIND),a            ; (UNDO is under it)
+        ld hl,LNAME
         ld de,BUF
         ld bc,ROOM
         call K_LOAD
         jr c,.bad
         ld hl,BUF
         call endings
-        ld (EOL),a
-        ld (LEN),bc
+        ld d,a
         ld hl,MAX
         or a
         sbc hl,bc
         jr c,.toobig
-        ld hl,FD_NAME
+        ld a,d
+        ld (EOL),a
+        ld (LEN),bc
+        ld ix,(WINP)
+        ld (UI_WIN),ix
+        ld hl,LNAME
         call setname
         call fresh
+        ld a,(LCUT)
+        or a
         ld hl,m_opened
-        jr .no
-.toobig:ld hl,m_big             ; (the buffer was used: an empty text)
-        jr .lost
+        jp z,.no
+        ld hl,m_lines
+        jp .no
+.toobig:ld hl,m_big
+        jr .back
 .bad:   ld hl,m_read
-.lost:  push hl
-        call newdoc
+.back:  push hl                 ; the text as it was
+        ld hl,STASH
+        ld de,BUF
+        call movetext
+        ld ix,(WINP)
+        ld (UI_WIN),ix
+        call layout0
         pop hl
 .no:    ld (MSG),hl
+        ret
+; LEN characters from HL to DE
+movetext:
+        ld bc,(LEN)
+        ld a,b
+        or c
+        ret z
+        ldir
         ret
 
 ; the text to NAME. Z = saved
@@ -1432,7 +1476,7 @@ save:   ld hl,NAME
         jr z,.write
         or a
         jr nz,.crlf
-        ld d,CR                 ; LF: in place, and back after
+.aslf:  ld d,CR                 ; LF: in place, and back after
         ld e,LF
         call swap
         ld bc,(LEN)
@@ -1450,9 +1494,14 @@ save:   ld hl,NAME
         ld bc,ROOM+1
         or a
         sbc hl,bc
-        ld hl,m_bigsave
-        jr nc,.say
-        call spread
+        jr c,.fits
+        call .aslf              ; CR LF does not fit: LF, and say so
+        ret nz
+        ld hl,m_lfsave
+        ld (MSG),hl
+        xor a
+        ret
+.fits:  call spread
         ld bc,(CNT)
         call .write
         push af
@@ -1567,7 +1616,10 @@ do_saveas:
         ld a,1
         jp nz,fd_open
         ld de,s_newname
-        jp fd_open
+        call fd_open
+        xor a                   ; only a suggestion: a file of that name is asked about
+        ld (FD_OLD),a
+        ret
 
 ; A = the answer: 0 Save, 1 Don't, 2 Cancel
 answer: cp 1
@@ -2705,8 +2757,59 @@ m_notfound: db "Not found",0
 m_big:      db "Too big to open (7600)",0
 m_read:     db "Cannot read the card",0
 m_nosave:   db "Not saved: card full or locked",0
-m_bigsave:  db "Not saved: too big with CR LF",0
+m_lfsave:   db "Saved with LF: CR LF too big",0
+m_noundo:   db "Too long to Undo",0
+m_lines:    db "Only 1024 lines shown",0
 
         ASSERT $ <= BUF
+; What runs once lies where the text will be. (Not at BUF itself: the first layout writes the end's mark there.)
+        ds BUF+1-$,0
+init:   ld (WINP),ix
+        ld (UI_WIN),ix
+        ld a,2
+        call K_GRAB
+        ld a," "                ; the widths, once
+.w:     ld (ONE),a
+        push af
+        ld hl,ONE
+        ld (GA+4),hl
+        ld a,1
+        ld (GA+6),a
+        call G_TEXTW
+        pop af
+        push af
+        ld e,a
+        ld d,0
+        ld a,l
+        ld hl,WIDTH
+        add hl,de
+        ld (hl),a
+        pop af
+        inc a
+        cp 127
+        jr c,.w
+        ld hl,WIDTH             ; what is no character draws as a space
+        ld b,32
+        ld a,(WIDTH+32)
+.lo:    ld (hl),a
+        inc hl
+        djnz .lo
+        ld hl,WIDTH+127
+        ld b,129
+.hi:    ld (hl),a
+        inc hl
+        djnz .hi
+        ld hl,$FFFF
+        ld (R_POS),hl
+        ld a,255
+        ld (CLICKT),a
+        call measure
+        call layout0
+        call allsigs
+        call flags
+        ld ix,(WINP)
+        ld hl,menus
+        jp K_MENU
+        ASSERT $ <= $C000
         ds $C000-$,0
         SAVEBIN OUT,$8000,$4000

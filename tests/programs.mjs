@@ -693,7 +693,7 @@ sections.note_undo = () => {
   n.type('abcdefgh'); n.key('del'); n.key('del'); n.key('del'); n.undo(); n.check('a run of Delete'); 
   n.type('xy'); n.move('left'); n.type('123'); n.undo(); n.check('a move ends the run');
   n.selectAll(); n.key('n'); n.type('ew'); n.undo(); n.check('typing over a selection');
-  n.openFile('U.TXT', 'z'.repeat(3073)); n.selectAll(); n.key('a'); n.check('too much to keep'); n.undo(); n.check('so no Undo');
+  n.openFile('U.TXT', 'z'.repeat(3073)); n.selectAll(); n.key('a'); n.check('too much to keep'); must(n.msg(), 'Too long to Undo', 'and says so'); n.undo(); n.check('so no Undo');
   n.openFile('V.TXT', 'z'.repeat(3072)); n.selectAll(); n.key('a'); n.undo(); n.check('3072 can be put back');
 };
 
@@ -749,13 +749,16 @@ sections.note_failures = () => {
   n.ctrlKey('s'); d.press(['\n']); n.m.name = 'NOTE.TXT'; n.m.dirty = 0;
   n.openDialog(); n.typeName('huge'); d.press(['\n']); n.check('a file too big for the buffer: the text is kept'); must(n.msg(), 'Too big to open (7600)', 'why');
   n.openDialog(); n.typeName('full'); d.press(['\n']); n.loaded('FULL.TXT', 'y'.repeat(MAX)); n.check('7600 characters open');
-  n.openDialog(); n.typeName('over'); d.press(['\n']); n.loaded('', ''); n.check('one more does not'); must(n.msg(), 'Too big to open (7600)', 'why');
+  n.openDialog(); n.typeName('over'); d.press(['\n']); n.check('one more does not: the text is kept'); must(n.msg(), 'Too big to open (7600)', 'why');
+  n.ctrlKey('n'); n.loaded('', ''); n.check('new');
   // the card gone
   n.type('abc'); d.disk.setMedia(false);
   n.openDialog(); must(d.b(N.MODE), 2, 'changed: asked first'); d.press(['d']); must(n.fmsg(), 'No card in the machine', 'the list says why'); d.paintOk('no card');
   d.press([' ', '^']); n.check('cancelled');
   n.ctrlKey('s'); must(d.b(N.MODE), 1, 'Save As with no card'); d.press(['\n']); must(n.fmsg(), 'No card in the machine', 'says so'); d.press([' ', '^']); n.check('text kept');
-  d.disk.setMedia(true); n.ctrlKey('s'); d.press(['\n']); n.m.name = 'NOTE.TXT'; n.m.dirty = 0; n.d.press(['y']); n.insert('y'); n.check('with the card back it saves');
+  d.disk.setMedia(true); n.ctrlKey('s'); d.press(['\n']); must(n.fmsg(), 'That file is there. Replace it?', 'the name offered is another file: asked');
+  must(n.file('NOTE.TXT'), 'keep me', 'and not yet written'); d.press(['y']); n.m.name = 'NOTE.TXT'; n.m.dirty = 0; n.check('with the card back it saves'); must(n.file('NOTE.TXT'), 'abc', 'replaced');
+  n.key('y'); n.check('changed again');
   d.disk.setMedia(false); n.ctrlKey('s'); n.check('Save with no card'); must(n.msg(), 'No card', 'why');
   d.disk.setMedia(true); d.disk.setReadOnly(true); n.ctrlKey('s'); n.check('Save to a locked card'); must(n.msg(), 'Not saved: card full or locked', 'why');
 };
@@ -853,6 +856,95 @@ sections.note_random = () => {
     else { n.resize(r.rnd(-150, 150) & ~1, r.rnd(-60, 60)); done('resize'); }
   }
   console.log(`     notepad: ${ops} checked operations, ${n.m.s.length} bytes, ${n.lines().length} lines`);
+};
+
+// CAPS SHIFT or right Ctrl let go before the letter is no second press
+sections.note_modifiers = () => {
+  const n = notepad(), d = n.d, nk = d.m.keyboard.newKeys;
+  const ctrl = (on) => { if (on) nk[NK.ctrl >> 3] |= 1 << (NK.ctrl & 7); else nk[NK.ctrl >> 3] &= ~(1 << (NK.ctrl & 7)); };
+  const turns = (k = 3) => { for (let i = 0; i < k; i++) d.turn(); };
+  // Ctrl first, then the letter; Ctrl let go first
+  const early = (c) => { ctrl(true); turns(); d.down([c]); turns(); ctrl(false); turns(60); d.up([c]); d.settle(); };
+  n.type('some words here');
+  early('a'); n.m.anch = 0; n.m.cur = n.m.s.length; n.m.selon = 1; n.check('Ctrl + A, Ctrl let go first: all still there');
+  early('c'); n.clip = n.m.s; n.check('Ctrl + C');
+  n.move('right'); early('v'); n.m.s += n.clip; n.m.cur = n.m.s.length; n.m.ukind = 3; n.m.upos = n.m.s.length - n.clip.length; n.m.uins = n.clip.length; n.m.gone = ''; n.check('Ctrl + V: once');
+  // CAPS SHIFT + a letter, CAPS SHIFT let go first
+  d.down(['^', 'h']); turns(); d.up(['^']); turns(); d.up(['h']); d.settle(); n.insert('H'); n.check('one capital');
+  // the letter first, then a modifier pressed
+  d.down(['j']); turns(); d.down(['^']); turns(); ctrl(true); turns(); d.up(['^']); ctrl(false); turns(); d.up(['j']); d.settle(); n.insert('j'); n.check('one j');
+  // SYMBOL SHIFT let go first
+  d.down(['$', 'k']); turns(); d.up(['$']); turns(); d.up(['k']); d.settle(); n.insert('+'); n.check('one plus');
+  // CAPS SHIFT + 0 is Delete: letting go of CAPS SHIFT types no 0
+  d.down(['^', '0']); turns(); d.up(['^']); turns(); d.up(['0']); d.settle(); n.back(); n.check('one Delete');
+  // and a held Delete still repeats
+  const len = d.wd(N.LEN); d.down(['^', '0']); turns(80); d.up(['^', '0']); d.settle(); ok(d.wd(N.LEN) < len - 4, `Delete held repeats: ${len} -> ${d.wd(N.LEN)}`);
+};
+
+// an edit while the pointer's button is held
+sections.note_held = () => {
+  const n = notepad(), d = n.d, nk = d.m.keyboard.newKeys;
+  const del = () => { nk[NK.del >> 3] |= 1 << (NK.del & 7); d.turn(); d.turn(); nk[NK.del >> 3] &= ~(1 << (NK.del & 7)); d.turn(); };
+  const s = 'abcdefghijklmnopqrst';
+  n.type(s);
+  const g = d.g(), y = 2 * (g.y + TY), x = (p) => g.x + TX + [...s.slice(0, p)].reduce((a, c) => a + n.width[c.charCodeAt(0)], 0);
+  d.warp(g.x + 300, y); d.buttonDown(); d.warp(x(17), y); d.turn(); d.turn();
+  del(); d.warp(x(10), y); d.turn(); d.turn();
+  ok(d.wd(N.ANCH) <= d.wd(N.LEN) && d.wd(N.CUR) <= d.wd(N.LEN), `inside the text: anchor ${d.wd(N.ANCH)}, caret ${d.wd(N.CUR)}, length ${d.wd(N.LEN)}`);
+  del(); d.buttonUp();
+  n.m.s = s.slice(0, 16); n.m.cur = 16; n.m.anch = 16; n.m.ukind = 3; n.m.upos = 17; n.m.uins = 0; n.m.gone = s.slice(17);
+  must(n.text(), s.slice(0, 16), 'both Deletes, and no more'); d.paintOk('after');
+  d.warp(x(0), y); d.buttonDown(); for (const c of 'xy') { d.down([c]); d.turn(); d.turn(); d.up([c]); d.turn(); d.warp(x(9), y); d.turn(); } d.buttonUp();
+  must(n.text(), 'xy' + s.slice(0, 16), 'typed with the button held: nothing selected over'); d.paintOk('typed');
+};
+
+// the name offered to an unnamed text is not its file; the Replace question under a double click
+sections.note_overwrite = () => {
+  const n = notepad(), d = n.d;
+  d.disk.put('NOTE.TXT', Buffer.from('PRECIOUS')); d.disk.put('KEEP.TXT', Buffer.from('KEEP ME'));
+  n.type('new'); n.ctrlKey('s'); d.press(['\n']); must(n.fmsg(), 'That file is there. Replace it?', 'asked'); must(n.file('NOTE.TXT'), 'PRECIOUS', 'untouched');
+  d.press([' ', '^']); d.press([' ', '^']);
+  n.menu(0, 3); n.typeName('keep');
+  const y = d.g().h - 7;
+  d.clickIn(30, y); must(d.b(F.ON), 2, 'a click on Save asks'); d.paintOk('asking');
+  d.clickIn(30, y); must(d.b(F.ON), 1, 'the second is on Cancel'); must(n.file('KEEP.TXT'), 'KEEP ME', 'untouched');
+  d.clickIn(30, y); d.clickIn(100, y); must(n.file('KEEP.TXT'), 'new', 'the Replace button'); must(d.b(N.MODE), 0, 'and the list is gone');
+};
+
+// a CR LF file grown past what CR LF can be saved as
+sections.note_crlf = () => {
+  const n = notepad(), d = n.d;
+  n.openFile('BIG.TXT', ('x'.repeat(28) + '\r\n').repeat(250));
+  for (let i = 0; i < 95; i++) n.key('\r');
+  n.ctrlKey('s'); must(n.msg(), 'Saved with LF: CR LF too big', 'says so'); n.m.dirty = 0; n.check('saved'); must(n.file('BIG.TXT'), n.m.s.replace(/\r/g, '\n'), 'as LF');
+  for (let i = 0; i < 20; i++) n.key('del');
+  n.ctrlKey('s'); n.m.dirty = 0; must(n.msg(), 'Saved', 'fits again'); must(n.file('BIG.TXT'), n.m.s.replace(/\r/g, '\r\n'), 'CR LF again');
+};
+
+// a failed open, mixed line ends, more lines than are laid out, a long paste
+sections.note_open = () => {
+  const n = notepad(), d = n.d;
+  d.disk.put('OVER.TXT', Buffer.alloc(7650, 'y')); n.type('unsaved work');
+  n.openDialog(); d.press(['d']); n.typeName('over'); d.press(['\n']); n.m.ukind = 0; n.check('too big after Don\'t save: kept'); must(n.msg(), 'Too big to open (7600)', 'why');
+  for (const [name, raw, out] of [['A.TXT', 'a\nb\rc\nd\n', 'a\nb\nc\nd\n'], ['B.TXT', 'a\nb\r\nc\r\nd\r\n', 'a\r\nb\r\nc\r\nd\r\n'], ['C.TXT', 'a\rb\rc\nd', 'a\rb\rc\rd']]) {
+    n.openFile(name, raw); n.ctrlKey('s'); must(n.file(name), out, name + ': the commonest line end');
+  }
+  d.disk.put('LINES.TXT', Buffer.from('a\n'.repeat(1400))); n.openDialog(); n.typeName('lines'); d.press(['\n']); must(n.msg(), 'Only 1024 lines shown', 'says so'); must(d.wd(N.LEN), 2800, 'all of it is there');
+  n.ctrlKey('a'); n.ctrlKey('c'); d.press(['z']); must(n.msg(), '', 'a short deletion: nothing to say'); 
+  d.disk.put('P.TXT', Buffer.from('q'.repeat(3100))); n.openDialog(); d.press(['d']); n.typeName('p'); d.press(['\n']); n.ctrlKey('a'); n.ctrlKey('v'); must(n.msg(), 'Too long to Undo', 'a paste over a long selection');
+};
+
+// more files than the list; a name that is the start of another; "ABC."
+sections.note_names = () => {
+  const n = notepad(), d = n.d;
+  for (let i = 0; i < 120; i++) d.disk.put('F' + String(i).padStart(3, '0') + '.TXT', Buffer.from('file ' + i));
+  n.openDialog(); must(d.b(F.COUNT), 96, 'the list'); must(n.fmsg(), 'List cut at 96: type a name', 'says so'); d.paintOk('cut');
+  n.typeName('zz'); d.press(['\n']); must(n.fmsg(), 'Not found', 'no such file'); must(d.b(F.LEN), 2, 'the box as typed');
+  d.press(['0', '^']); d.press(['0', '^']); n.typeName('f110'); d.press(['\n']); n.loaded('F110.TXT', 'file 110'); n.check('a file past the list');
+  const m = notepad(), e = m.d;
+  e.disk.put('NOTE.TXT', Buffer.from('note')); e.disk.put('NOTE-1.TXT', Buffer.from('one'));
+  m.openDialog(); m.typeName('note'); e.press(['\n']); m.loaded('NOTE.TXT', 'note'); m.check('NOTE is NOTE.TXT, not NOTE-1.TXT');
+  m.menu(0, 3); m.typeName('abc.'); e.press(['\n']); m.m.name = 'ABC.TXT'; m.check('"ABC." is ABC'); must(m.file('ABC.TXT'), 'note', 'saved');
 };
 
 runSections();

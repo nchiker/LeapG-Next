@@ -6,7 +6,9 @@
 ;       FD_RAM  equ addr            ; 2K of its own data ($C000-$DFFF)
 ; and uses
 ;   fd_open   IX = window, A = 0 Open / 1 Save As, HL = the extension ("TXT",0), DE = the name now (may be empty).
-;             Reads the card; paints the window.
+;             Reads the card; paints the window. In Save As a name in DE is taken to be the
+;                             text's own file and is written over without a question: if it is only a suggestion,
+;                             put 0 at FD_OLD after the call.
 ;   fd_draw   IX = window: from the program's draw, while FD_ON is not 0
 ;   fd_key    IX = window, A = the key (every key, clicks included). A = 0 still up; 1 a name was chosen: FD_NAME (zero
 ;             ended, with its extension, capitals); 2 cancelled. After 1 or 2 FD_ON is 0 and the program repaints.
@@ -37,6 +39,9 @@ FD_COLW  equ FD_V+48            ; word
 FD_FROM  equ FD_V+50            ; word: the directory entry to read next
 FD_NUM   equ FD_V+52            ; 8
 FD_WANT  equ FD_V+60            ; word: the name fd_find looks for
+FD_CUT   equ FD_V+91            ; 1: more files than the list holds
+FD_ALT   equ FD_V+92            ; fd_match: the entry that is the name with the extension
+FD_KEEP  equ FD_V+93            ; the box's length before a look on the card
 
 LISTY    equ 35                 ; the first row of the list, units
 
@@ -324,6 +329,7 @@ fd_find:ld (FD_WANT),hl
 fd_read:xor a
         ld (FD_COUNT),a
         ld (FD_TOP),a
+        ld (FD_CUT),a
         ld a,255
         ld (FD_SEL),a
         ld hl,0
@@ -354,7 +360,13 @@ fd_read:xor a
         add hl,de
         ld (FD_FROM),hl
         jr .more
-.done:  ld a,(FD_COUNT)
+.done:  ld a,(FD_CUT)
+        or a
+        ld hl,fd_s_cut
+        jr z,.whole
+        ld (FD_MSG),hl
+        ret
+.whole: ld a,(FD_COUNT)
         or a
         ret nz
         ld hl,fd_s_none
@@ -390,7 +402,11 @@ fd_add: ld a,(FD_ALL)
         pop hl
 .take:  ld a,(FD_COUNT)
         cp FD_MAX
-        ret nc
+        jr c,.fit
+        ld a,1
+        ld (FD_CUT),a
+        ret
+.fit:
         ld (FD_WANT),hl
         ld c,0                  ; C = its place: before the first greater
 .p:     ld a,(FD_COUNT)
@@ -545,12 +561,14 @@ fd_measure:
 .s:     ld (FD_ROWS),a
         ret
 
-; FD_SEL: the file of the name in the box, else the first that begins with it (none: 255)
+; FD_SEL: the file of the name in the box, else that name with the extension, else the first that begins with it
+; (none: 255)
 fd_match:
         ld a,(FD_LEN)
         or a
         ld a,255
         ld (FD_SEL),a
+        ld (FD_ALT),a
         ret z
         ld c,0
         ld a,255
@@ -572,15 +590,51 @@ fd_match:
 .begins:ld a,(hl)
         or a
         jr z,.exact
-        ld a,b
+        call fd_isext
+        jr nz,.first
+        ld a,c
+        ld (FD_ALT),a
+.first: ld a,b
         inc a
         jr nz,.no
         ld b,c
 .no:    inc c
         jr .l
 .exact: ld b,c
-.done:  ld a,b
+        jr .put
+.done:  ld a,(FD_ALT)
+        cp 255
+        jr z,.put
+        ld b,a
+.put:   ld a,b
         ld (FD_SEL),a
+        ret
+; HL = what is left of an entry after the typed name: Z = it is "." and the extension
+fd_isext:
+        ld a,(hl)
+        cp "."
+        ret nz
+        push hl
+        push bc
+        inc hl
+        ld de,FD_EXT
+        ld b,3
+.x:     ld a,(de)
+        cp (hl)
+        jr nz,.no
+        or a
+        jr z,.yes
+        inc de
+        inc hl
+        djnz .x
+        ld a,(FD_LEN)           ; (twelve characters have no zero after them)
+        cp 8
+        jr nc,.yes
+        ld a,(hl)
+        or a
+.no:
+.yes:   pop bc
+        pop hl
         ret
 
 ; the chosen row shown
@@ -759,8 +813,17 @@ fd_draw:ld (UI_WIN),ix
         call G_SETPAIR
         ld a,(FD_ON)
         cp 2
+        jr nz,.plain
+        ld de,fd_s_cancel       ; asking: Cancel is where Save was, so a double click does not write over
+        ld hl,4
+        ld b,64
+        call fd_button
         ld de,fd_s_replace
-        jr z,.b1
+        ld hl,70
+        ld b,62
+        call fd_button
+        jr .msg
+.plain:
         ld de,fd_s_bopen
         ld a,(FD_MODE)
         or a
@@ -778,10 +841,7 @@ fd_draw:ld (UI_WIN),ix
         or a
         jr z,.b3
         ld de,fd_s_showkind
-.b3:    ld a,(FD_ON)
-        cp 2
-        jr z,.msg
-        ld hl,132
+.b3:    ld hl,132
         ld b,72
         call fd_button
 .msg:   ld hl,(FD_MSG)
@@ -915,6 +975,7 @@ fd_s_showall:  db "All files",0
 fd_s_showkind: db "One kind",0
 fd_s_nocard:   db "No card in the machine",0
 fd_s_none:     db "No files of this kind",0
+fd_s_cut:      db "List cut at 96: type a name",0
 fd_s_notfound: db "Not found",0
 fd_s_badname:  db "Not a name: 8 letters, dot, 3",0
 fd_s_exists:   db "That file is there. Replace it?",0
@@ -1148,7 +1209,15 @@ fd_click:
         jr c,.first
         cp 70
         jp c,fd_none
-        cp 126
+        ld e,a
+        ld a,(FD_ON)
+        cp 2
+        ld a,e
+        jr nz,.second
+        cp 132
+        jp c,fd_yes
+        jp fd_none
+.second:cp 126
         jp c,fd_cancel
         cp 132
         jp c,fd_none
@@ -1166,7 +1235,7 @@ fd_click:
         jp fd_stay
 .first: ld a,(FD_ON)
         cp 2
-        jp z,fd_yes
+        jp z,fd_cancel          ; (back to the list)
         jp fd_accept
 .list:  ld a,(FD_ON)
         cp 2
@@ -1232,7 +1301,34 @@ fd_accept:
         ld a,(FD_MODE)
         or a
         jr nz,.save
-        ld a,(FD_SEL)           ; open: the name typed, or the one chosen
+        ld a,(FD_LEN)           ; open: the name typed, or the one chosen
+        or a
+        jr z,.listed
+        ld a,(FD_SEL)
+        cp 255
+        jr z,.look              ; nothing listed matches: the card may still have it
+        ld a,(FD_FRESH)         ; typed, and the list is not the whole card
+        or a
+        jr nz,.listed
+        ld a,(FD_CUT)
+        or a
+        jr z,.listed
+.look:  ld a,(FD_LEN)
+        ld (FD_KEEP),a
+        call fd_complete
+        jr nz,.unlook
+        ld hl,FD_NAME
+        call fd_find
+        or a
+        jp z,fd_chosen
+.unlook:ld a,(FD_KEEP)          ; the box as it was
+        ld (FD_LEN),a
+        ld e,a
+        ld d,0
+        ld hl,FD_NAME
+        add hl,de
+        ld (hl),d
+.listed:ld a,(FD_SEL)
         cp 255
         jr nz,.sel
         ld a,(FD_LEN)
@@ -1321,7 +1417,12 @@ fd_complete:
         inc b
         jr .x
 .end:   ld a,b
-        cp 4
+        or a
+        jr nz,.some
+        dec hl                  ; "ABC.": the dot goes, and the extension is added
+        ld (hl),0
+        jr fd_complete
+.some:  cp 4
         jr nc,.bad
         cp a
         ret
