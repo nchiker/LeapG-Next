@@ -110,7 +110,7 @@ No printer port: File > Print writes `NAME.PS`, as Write does, on Letter or A4. 
 `/RunLengthDecode` (the file's PackBits rows, without row types 1 and 2). Scaled to the page width inside 72 point margins
 (512 dots = 468 points on Letter). Typical 5-40K, worst 125K (about 16 s).
 
-## 7. Kernel additions (API 12; added at the end of the table)
+## 7. Kernel additions (API 13; added at the end of the table)
 | Call | Does |
 |---|---|
 | `K_POINTERL` | `K_POINTER` with y in screen lines. Without it only every other line can be drawn |

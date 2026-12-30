@@ -4,7 +4,7 @@
 SELECT  equ $27
 DATA    equ $2F
         IFNDEF NBANKS
-        DEFINE NBANKS 4         ; command banks to copy (the desktop: 8)
+        DEFINE NBANKS 4         ; command banks to copy (the desktop: 14)
         ENDIF
 
         MACRO REG r, v
@@ -67,8 +67,8 @@ present:xor a
         ld a,4
         out (SELECT),a
         in a,(DATA)
-        and 3                   ; added memory, new video
-        cp 3
+        and $13                 ; added memory, new video, the DMA (part bit 4)
+        cp $13
         ret nz
         ld a,$35                ; command banks in the set
         out (SELECT),a
@@ -118,7 +118,7 @@ absent: ld hl,nohw
 .stop:  di
         halt
 nohw:   db "LeapG: hardware not found.",0
-        db "Needs the video chip and memory:",0
+        db "Needs video, memory and DMA:",0
         db "the set must have BANKS.BIN.",0,0
 
 setreg: ld a,b

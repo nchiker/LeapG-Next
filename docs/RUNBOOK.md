@@ -48,6 +48,16 @@ Start "Paint probe" from the board's menu; press a key when test 4 asks. Report 
 report after about 2 minutes, note the border colour (blue 1, red 2, magenta 3, green 4, cyan 5) and reset.
 If tests 3 and 4 both fail, trust test 3. "0 cells done" in test 4 is normal.
 
+## Bigger programs check (API 12: `PROBE12.LGP`)
+    cd ~/Projects/LeapG-Next && node tools/build-desk.mjs && node tools/probe12.mjs
+    cd ~/Projects/2068-Hardware-IDE
+    node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/card/ROMS/LEAPG/* --to ROMS/LEAPG
+    node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/lgp/PROBE12.LGP
+
+Open `PROBE12` (CAPS SHIFT + O). Wait a few seconds for the window. Close it and open it again (this checks that used
+pages come back zeroed). Report the whole window. Good: `ALL PASS`. Lab times in ms, lines 1-7: 29, 117, 3.3, 3.3, 0.7,
+220, 5.0 (a time over 4 s wraps). If no window appears after 30 s, hold CAPS SHIFT + SPACE and say so.
+
 ## Board results
 Owner, 2026-12-29: the build with Notepad and Write "looks good"; a window could not be made to reach the bottom of the
 screen (stage 1). The tests below were not reported one by one.

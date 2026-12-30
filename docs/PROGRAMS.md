@@ -71,7 +71,7 @@ letter). `G_FTEXTW` with the same A and `GA` string and count gives the width. F
   (add `F_INVERSE` for white ink), left to right. Widths add up: width("ab") = width("a") + width("b") in one style.
 - Speed (lab, 8x): about 25-30 ms for a full line at sizes 0-2. Repaint only the lines that changed (`K_INVWIN`): a
   line wholly outside what is being painted costs almost nothing. Not yet measured on the board.
-- The glyphs are in command banks 10-13 of the set (`tools/ffonts.mjs`), so the set is needed whole.
+- The glyphs are in command banks 14-17 of the set (`tools/ffonts.mjs`), so the set is needed whole.
 
 ## Dragging, editor keys (API 8)
 **Dragging.** A click still arrives as key 2. From `tick`, `K_POINTER` gives HL = x, DE = y (units, signed) from your

@@ -353,9 +353,7 @@ recover:ld sp,$FF00
         REG $48,0               ; (a picture may have been half copied)
         call sprites_off
         ei
-        ld a,(FOPEN)
-        or a
-        call nz,fdrop
+        call fdrop              ; always: BREAK may have cut in between an open and FOPEN's being set
         ld a,(PWHO)
         push af
         call winrec
