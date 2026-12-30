@@ -89,6 +89,12 @@ WIN_GRAB equ 11
 WIN_MENU equ 12                 ; word: the program's menu block, 0 = none
 WIN_ASK equ 14                  ; not 0: the program is asked before its window closes (K_ASKCLOSE)
 CLOSEME equ $F07E               ; a window + 1 that asked for itself to be closed (K_CLOSE)
+ZOOMT   equ $E580               ; NWIN x 6: where a zoomed window was (x, y, h, w), w = 0 not zoomed
+LTWIN   equ $E5D8               ; the last press on a title: window + 1, the frame, the place
+LTAT    equ $E5D9
+LTX     equ $E5DB
+LTY     equ $E5DD
+        ASSERT ZOOMT+NWIN*6 <= LTWIN && LTY+2 <= $E600
 
         MACRO REG r, v
         ld bc,r*256+v
@@ -221,6 +227,9 @@ isr:    push af
         ENTRY api.K_FDFIND, fd_find
         ENTRY api.K_ENDINGS, K_ENDINGS
         ENTRY api.K_ROOM, K_ROOM
+        ENTRY api.K_DIALOG, K_DIALOG
+        ENTRY api.K_FILEBOX, K_FILEBOX
+        ENTRY api.K_DLGSEL, K_DLGSEL
 
 K_VERSION:
         ld a,api.API_VER
@@ -249,6 +258,11 @@ start:  di
         ld hl,PEND
         ld de,PEND+1
         ld bc,$FF
+        ld (hl),a
+        ldir
+        ld hl,DLG               ; the dialog's, the zoom's
+        ld de,DLG+1
+        ld bc,$E600-DLG-1
         ld (hl),a
         ldir
         ld hl,KV                ; API 7's variables
@@ -317,10 +331,16 @@ IDLE:   halt
         ld a,(MENU)             ; a menu is modal
         or a
         jr nz,IDLE
-        call closeme
+        ld a,(DLG)              ; and so is a dialog that is up
+        cp 3
+        jr c,.run
+        call dlgflush
+        jr IDLE
+.run:   call closeme
         call pending
         call ticks
         call flush
+        call dlgopen
         jr IDLE
 
 setreg: ld a,b
@@ -397,6 +417,7 @@ recover:ld sp,$FF00
         ld (DCNT),a
         ld (DRAG),a
         ld (CLICK),a
+        ld (DLG),a              ; (a box it had asked for)
         call G_NOCLIP
         REG $48,0               ; (a picture may have been half copied)
         call sprites_off
@@ -760,7 +781,31 @@ umax:   or a
 ; An entry is a rectangle of a window, front first: 3 to a window (body, shadow right, shadow below).
 ; paint: HL = x0, DE = x1, B = y0, C = y1, A = the first entry to look at. Draws the rectangle: where the first entry
 ; overlaps it, that; then the rest of it, cut into up to four, from the next entry on. Each pixel once.
-paint:  push hl
+; The screen's edges cut what is asked (a shadow, or a window at the right or bottom edge); the kernel's line, while there
+; is one, is over everything.
+paint:  push af
+        push hl
+        ld hl,512
+        call umin
+        ex de,hl
+        ld a,c
+        cp 193
+        jr c,.c1
+        ld c,192
+.c1:    ld hl,(MSG)
+        ld a,h
+        or l
+        jr z,.c2
+        ld a,c
+        cp 185
+        jr c,.c2
+        pop hl
+        push hl
+        call msgstrip
+        ld c,184
+.c2:    pop hl
+        pop af
+        push hl
         or a
         sbc hl,de
         pop hl
@@ -926,7 +971,7 @@ entryrect:
         ld (EY1),a
         ld a,c
         or a
-        ret z
+        jr z,edges
         dec a
         jr nz,.below
         ld (EX0),hl             ; right of it: x + w to x + w + 8, from y + 4
@@ -941,7 +986,7 @@ entryrect:
         ld a,(hl)
         add a,4
         ld (hl),a
-        ret
+        jr edges
 .below: ld hl,(EX0)             ; below it: x + 8 to x + w, four units
         ld de,8
         add hl,de
@@ -950,6 +995,22 @@ entryrect:
         ld (EY0),a
         add a,4
         ld (EY1),a
+; EX0.. cut to the screen
+edges:  ld hl,(EX0)
+        ld de,512
+        call umin
+        ld (EX0),hl
+        ld hl,(EX1)
+        ld de,512
+        call umin
+        ld (EX1),hl
+        ld hl,EY0
+        call .y
+        inc hl
+.y:     ld a,(hl)
+        cp 193
+        ret c
+        ld (hl),192
         ret
 
 ; A = entry, IY = the overlap: draw that much of it
@@ -1092,6 +1153,32 @@ drawwin:ld (WNUM),a
         COL 0
         call ga_close
         call G_FRAME
+        COL 6                   ; the zoom box, its partner at the right, with a small box in its corner
+        call ga_zoom
+        ld hl,(GA)
+        ld de,-4
+        add hl,de
+        ld (GA),hl
+        ld hl,24
+        ld (GA+4),hl
+        ld hl,GA+2
+        dec (hl)
+        ld hl,8
+        ld (GA+6),hl
+        call G_FILL
+        COL 15
+        call ga_zoom
+        call G_FILL
+        COL 0
+        call ga_zoom
+        call G_FRAME
+        COL 0
+        call ga_zoom
+        ld hl,9
+        ld (GA+4),hl
+        ld hl,4
+        ld (GA+6),hl
+        call G_FRAME
 .title: ld ix,(CUR)
         ld l,(ix+WIN_TTL)
         ld h,(ix+WIN_TTL+1)
@@ -1120,7 +1207,11 @@ drawwin:ld (WNUM),a
         ld de,(WW)
         add hl,de
         ld de,-4
-        add hl,de
+        ld a,(WNUM)
+        or a
+        jr nz,.r4
+        ld de,-32
+.r4:    add hl,de
         ld de,(CX1)
         call umin
         ld (CX1),hl
@@ -1353,6 +1444,14 @@ ga_close:
         ld hl,6
         ld (GA+6),hl
         ret
+ga_zoom:call ga_close
+        ld hl,(WX)
+        ld de,(WW)
+        add hl,de
+        ld de,-28
+        add hl,de
+        ld (GA),hl
+        ret
 ga_grow:ld hl,(WX)
         ld de,(WW)
         add hl,de
@@ -1387,7 +1486,7 @@ deskdraw:
         ld de,16
         or a
         sbc hl,de
-        jr nc,.strip
+        ret nc
         call barbuild
         COL 4
         call .full
@@ -1413,37 +1512,56 @@ deskdraw:
         ld hl,1
         ld (GA+6),hl
         call G_FILLN
-.strip: ld hl,(CY1)
-        ld de,369
-        or a
-        sbc hl,de
-        ret c
-        ld hl,(MSG)             ; a line from the kernel, on its own strip
-        ld a,h
-        or l
-        ret z
+        ret
+.full:  ld hl,0
+        ld (GA),hl
+        ld hl,512
+        ld (GA+4),hl
+        ret
+
+; HL = x0, DE = x1, B = y0 (the strip starts at 184 at least), C = y1: the kernel's line there
+msgstrip:
+        push bc
+        push de
+        push hl
+        ld (CX0),hl
+        ld (CX1),de
+        ld a,b
+        cp 184
+        jr nc,.y
+        ld a,184
+.y:     cp c
+        jr nc,.x
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld (CY0),hl
+        ld l,c
+        ld h,0
+        add hl,hl
+        ld (CY1),hl
         COL 4
-        call .full
+        ld hl,0
+        ld (GA),hl
         ld hl,184
         ld (GA+2),hl
+        ld hl,512
+        ld (GA+4),hl
         ld hl,8
         ld (GA+6),hl
         call G_FILL
         ld hl,16
         ld (GA),hl
-        ld hl,184
-        ld (GA+2),hl
         ld a,3
         call G_SETPAIR
         ld hl,(MSG)
         ld (GA+4),hl
         ld a,(MSGLEN)
         ld (GA+6),a
-        jp G_TEXT
-.full:  ld hl,0
-        ld (GA),hl
-        ld hl,512
-        ld (GA+4),hl
+        call G_TEXT
+.x:     pop hl
+        pop de
+        pop bc
         ret
 
 ; Everything, the painter's way: the desk, then each window back to front, whole. (The tests' reference.)
@@ -1451,6 +1569,16 @@ K_PAINTALL:
         call G_NOCLIP
         call deskdraw
         ld a,(ZCNT)
+        call .w
+        ld hl,(MSG)             ; the line over everything, then a dialog
+        ld a,h
+        or l
+        jr z,.d
+        ld hl,0
+        ld de,512
+        ld bc,184*256+192
+        call msgstrip
+.d:     jp dlgredraw
 .w:     or a
         ret z
         dec a
@@ -1503,6 +1631,8 @@ SHFRAME equ $F0E0
 ; HL = its new x, E = its new y (already inside the desktop): the chip copies it, then what it uncovered is painted
 k_move: push hl
         push de
+        call unzoom
+        call msgclear           ; (the line must not be copied along)
         call sprites_off
         call dirty
         call flush              ; nothing stale may be copied
@@ -1654,6 +1784,74 @@ dwindowshadow:
         xor a
         jp paint
 
+; ---- zoom (API 11) --------------------------------------------------------------------------------------------------
+; A = window: HL = its entry in ZOOMT
+zoomrec:ld l,a
+        add a,a
+        add a,l
+        add a,a
+        add a,ZOOMT&255
+        ld l,a
+        ld h,ZOOMT/256
+        ret
+; the front window has been moved or resized: the old place is forgotten. Keeps IX.
+unzoom: ld a,(ZLIST)
+; the same for window A
+unzoomw:call zoomrec
+        ld de,4
+        add hl,de
+        ld (hl),d
+        inc hl
+        ld (hl),d
+        ret
+; the front window fills the area below the menu bar; next time, its old place and size
+zoom:   ld a,(ZCNT)
+        or a
+        ret z
+        call sprites_off
+        call dirty
+        ld a,(ZLIST)
+        call winrec
+        call dwindow            ; what it covered
+        ld a,(ZLIST)
+        call winrec
+        ld a,(ZLIST)
+        call zoomrec
+        ld d,h
+        ld e,l
+        ld bc,4
+        add hl,bc
+        ld a,(hl)
+        inc hl
+        or (hl)
+        jr nz,.back
+        push ix                 ; where it is, kept; then all of the area
+        pop hl
+        ld bc,6
+        ldir
+        ld (ix+WIN_X),0
+        ld (ix+WIN_X+1),0
+        ld (ix+WIN_Y),8
+        ld (ix+WIN_H),184
+        ld (ix+WIN_W),0
+        ld (ix+WIN_W+1),2
+        jr .paint
+.back:  ex de,hl
+        push hl
+        push ix
+        pop de
+        ld bc,6
+        ldir
+        pop hl
+        ld de,4
+        add hl,de
+        ld (hl),d
+        inc hl
+        ld (hl),d
+.paint: ld a,(ZLIST)
+        call winrec
+        jp dwindow
+
 ; D = change in x (signed), E = change in y: move the front window, kept on the desktop
 nudge:  ld a,(ZCNT)
         or a
@@ -1693,7 +1891,7 @@ moveto: ld a,(ZCNT)
         ld hl,0
 .x0:    res 0,l
         push hl
-        ld hl,504               ; 512 - 8 - w
+        ld hl,512
         ld e,(ix+WIN_W)
         ld d,(ix+WIN_W+1)
         or a
@@ -1714,7 +1912,7 @@ moveto: ld a,(ZCNT)
         jr .y0
 .high:  ld a,255
 .y0:    ld e,a
-        ld a,180                ; 184 - 4 - h
+        ld a,192
         sub (ix+WIN_H)
         cp e
         jr nc,.y1
@@ -1771,7 +1969,7 @@ sizeto: ld a,(ZCNT)
 .w0:    call umax
         res 0,l
         push hl
-        ld hl,504
+        ld hl,512
         ld e,(ix+WIN_X)
         ld d,(ix+WIN_X+1)
         or a
@@ -1792,7 +1990,7 @@ sizeto: ld a,(ZCNT)
         jr .h0
 .high:  ld a,255
 .h0:    ld e,a
-        ld a,180
+        ld a,192
         sub (ix+WIN_Y)
         cp e
         jr nc,.h1
@@ -1806,7 +2004,12 @@ sizeto: ld a,(ZCNT)
         ld a,(ix+WIN_H)
         cp e
         ret z
-.new:   call sprites_off
+.new:   push hl
+        push de
+        call unzoom
+        pop de
+        pop hl
+        call sprites_off
         ld c,(ix+WIN_W)         ; the old size
         ld b,(ix+WIN_W+1)
         ld (OLDW),bc
@@ -1941,6 +2144,15 @@ keys:   call edmode
         or a
         ld a,c
         ret nz
+        ld c,a
+        ld a,(DLG)              ; a dialog takes every new key
+        cp 3
+        jr c,.nodlg
+        ld a,c
+        cp b
+        ret z
+        jp dlgkeys
+.nodlg: ld a,c
         cp b
         call nz,msgclear
         ld c,a
@@ -2198,6 +2410,10 @@ edmode: call .is
         ld a,(HASKEYS)
         or a
         ret z
+        ld a,(DLG)              ; a dialog: the arrows are its (with a mouse), as an editor's
+        cp 3
+        ld a,2
+        ret nc
         jp grabbed
 
 ; A = scan's code: the editor's codes put in, and LASTKEY forgotten when a held one is due again
@@ -2401,6 +2617,7 @@ ticks:  ld a,(FRAMES)
         INCLUDE "api7.asm"
         INCLUDE "print.asm"
         INCLUDE "filedlg.asm"
+        INCLUDE "dialog.asm"
 
 ; HL = a number: five digits at DE
 K_NUM:  ld bc,-10000

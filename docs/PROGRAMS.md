@@ -105,3 +105,30 @@ data at `$D800-$DFFF` (`FD_RAM`). `programs/notepad.asm` is the example.
 **Also API 10:** `K_ENDINGS` (HL = text, BC = length: CR LF and LF to CR, in place; BC = new length, A = the commonest kind)
 and `K_ROOM` (HL = width, C = height: your window at least that size, so a question in it can be seen).
 
+## Dialog boxes (API 11; `tests/fixtures/dialog.asm` uses all of it)
+`K_DIALOG` (HL = block) and `K_FILEBOX` only **ask**: the box opens when your routine has returned and the screen is
+painted. Then `key` gets `KEY_DIALOG` (5) and `K_DLGSEL` gives the answer. While the box is up nothing of yours runs and
+nothing under it is painted. Carry = a box is already asked for or up. Keep the block and its strings in your memory, and
+ignore other keys until the answer is in (a click can still arrive before the box opens).
+
+        dw 320                            ; width, 160-496 pixels
+        db 2+128 : dw line1, line2        ; 0-4 lines of text; +128 the warning mark
+        db 3, 2, 1 : dw dont, cancel, save ; 1-3 buttons left to right, the default (Enter), Cancel (Esc; 255 none)
+        db 2                              ; 0-4 items
+        db 1, 1 : dw letter               ;   group (0 a check box, else radio buttons of one group), value 0 or 1
+        db 1, 0 : dw a4
+        db 12 : dw buffer                 ; a text field of up to 12 letters (buffer 13 bytes, zero ended); db 0 = none
+
+Items and the field are changed in your memory. Without a field, a letter presses the button, or marks the item, whose
+label starts with it. A button acts when the pointer is let go on it. A click counts only after the button has been up
+for half a second since the box appeared, so a double click never answers.
+
+**The file box.** `K_FILEBOX` with A = 0 Open / 1 Save As, HL = extension, DE = the name offered, BC = the file's own
+name (Save writes over that one without asking; 0 = none). It uses `FD_RAM` of your data while it is up. The answer is 1
+(the name is at `FD_NAME`) or 2 (cancelled). `programs/notepad.asm` is the example. The older `fd_` calls still draw the
+list inside your window.
+
+**Windows (API 11).** A window may reach the last screen line and the right edge. The front window has a zoom box at the
+right of its title bar; it, or a double click on the title, fills the area below the menu bar, and again puts it back.
+Your program sees a change of size.
+

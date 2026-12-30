@@ -47,8 +47,9 @@ File: New, Open..., Save, Save As... Edit: Undo, Cut, Copy, Paste, Select All. R
 Selection by dragging, CAPS SHIFT + click, a second click (the word), or CAPS SHIFT + an arrow. Arrows (when a mouse is
 there), Page Up / Down, right Ctrl + left / right (the line's ends); they and Delete repeat when held. Scroll bar (click or
 drag). Status line: line, column, words, characters, and what happened last.
-Open and Save As show the card's files in the window (`programs/filedlg.inc`, shared): sorted, by kind or all, a name box,
-"Replace it?" before writing over another file; only a file that is there can be opened. A failure says why.
+Open and Save As are the kernel's file box (API 11, `PROGRAMS.md`): the card's files sorted, by kind or all, a name field,
+"Replace it?" before writing over another file; only a file that is there can be opened. The unsaved-changes question and
+failures (too big, not found, no card, not saved) are dialog boxes; the status line says them too.
 Asks before New or Open throws away changes. 7,600 characters; lines end LF, CR or CR LF, kept as found (a new file: LF).
 The close box and "Close window" ask too when there are changes (**API 9**, `K_ASKCLOSE`).
 It needed two additions (**API 8**, `PROGRAMS.md`): `K_POINTER` and `K_GRAB` 2.
@@ -67,7 +68,8 @@ as text, and with styles Save offers `NAME.WRI`. CR LF text too big to open agai
 A failed Open leaves the text, unless the card stops while a Write file is being read ("Read failed: text lost").
 **Print:** the machine has no printer port. Print writes `NAME.PS` to the card (`K_PRINT`): PostScript, Helvetica, 9, 12,
 18 and 24 point, 72 point margins, on Letter or A4, as many pages as needed. A computer or PostScript printer prints it.
-Print never writes over the text's own file, and asks before replacing a `.PS`.
+Print opens a box first: the file it will write, Letter or A4 (kept in the document), Cancel and Print. Print never
+writes over the text's own file, and asks before replacing a `.PS`.
 The printer wraps the lines with its own font, so line breaks differ from the window's.
 
 **Limits:** 4,000 characters; 512 lines; one level of Undo, for at most 1,024 characters or styles (a bigger edit says

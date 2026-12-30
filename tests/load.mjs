@@ -553,8 +553,8 @@ function replay(seed, ops) {
       const o = (op.type === 'move' ? MOVES : SIZES)[op.name];
       hold(o.keys, op.n);
       if (f) for (let i = 0; i < op.n; i++) {
-        if (op.type === 'move') { f.x = Math.min(Math.max(0, f.x + (o.dx ?? 0)), 504 - f.w); f.y = Math.min(Math.max(8, f.y + (o.dy ?? 0)), 180 - f.h); }
-        else { f.w = Math.min(Math.max(96, f.w + (o.dw ?? 0)), 504 - f.x); f.h = Math.min(Math.max(24, f.h + (o.dh ?? 0)), 180 - f.y); }
+        if (op.type === 'move') { f.x = Math.min(Math.max(0, f.x + (o.dx ?? 0)), 512 - f.w); f.y = Math.min(Math.max(8, f.y + (o.dy ?? 0)), 192 - f.h); }
+        else { f.w = Math.min(Math.max(96, f.w + (o.dw ?? 0)), 512 - f.x); f.h = Math.min(Math.max(24, f.h + (o.dh ?? 0)), 192 - f.y); }
       }
     } else if (op.type === 'key') {
       // the model changes first: a window raised or closed gets or misses the seconds of this very turn

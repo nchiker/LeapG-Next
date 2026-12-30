@@ -18,7 +18,7 @@ function model(d) {
   for (const n of z) win[n] = d.geom(n);
   let drag = null;
   const M = {
-    z, win, under: null,
+    z, win, under: null, old: {},     // old: the place of a window the zoom box has filled the screen with
     down(px, line) {
       const c = line >> 1;
       drag = null;
@@ -29,6 +29,7 @@ function model(d) {
       if (b) { M.z.splice(b, 1); M.z.unshift(n); }
       if (a < 12) {
         if (!b && px >= r.x + 12 && px < r.x + 28 && a >= 3 && a < 9) { drag = { kind: 'close', n }; return { at: 'close', n, behind: false }; }
+        if (!b && px >= r.x + r.w - 28 && px < r.x + r.w - 12 && a >= 3 && a < 9) { drag = { kind: 'zoom', n }; return { at: 'zoom', n, behind: false }; }
         drag = { kind: 'move', n, gx: px - r.x, gy: a };
         return { at: 'title', n, behind: b > 0 };
       }
@@ -38,16 +39,23 @@ function model(d) {
     move(px, line) {
       if (!drag) return;
       const r = win[drag.n], c = line >> 1;
-      if (drag.kind === 'move') { r.x = Math.min(Math.max(0, px - drag.gx) & ~1, 504 - r.w); r.y = clamp(c - drag.gy, 8, 180 - r.h); }
+      if (drag.kind === 'move') { r.x = Math.min(Math.max(0, px - drag.gx) & ~1, 512 - r.w); r.y = clamp(c - drag.gy, 8, 192 - r.h); }
       // the pointer so far left that the width asked for is under nothing (the case a kernel fault can show in)
       if (drag.kind === 'size' && px + drag.gx - r.x < 0) M.under = drag.n;
-      if (drag.kind === 'size') { r.w = Math.min(Math.max(96, px + drag.gx - r.x) & ~1, 504 - r.x); r.h = clamp(c + drag.gy - r.y, 24, 180 - r.y); }
+      if (drag.kind === 'size') { r.w = Math.min(Math.max(96, px + drag.gx - r.x) & ~1, 512 - r.x); r.h = clamp(c + drag.gy - r.y, 24, 192 - r.y); delete M.old[drag.n]; }
     },
     up(px, line) {
       M.move(px, line);
       if (drag?.kind === 'close') {
         const r = win[drag.n], a = (line >> 1) - r.y;
         if (px >= r.x + 12 && px < r.x + 28 && a >= 3 && a < 9) M.z.shift();
+      }
+      if (drag?.kind === 'zoom') {
+        const r = win[drag.n], a = (line >> 1) - r.y;
+        if (px >= r.x + r.w - 28 && px < r.x + r.w - 12 && a >= 3 && a < 9) {
+          if (M.old[drag.n]) { Object.assign(r, M.old[drag.n]); delete M.old[drag.n]; }
+          else { M.old[drag.n] = { ...r }; Object.assign(r, { x: 0, y: 8, h: 184, w: 512 }); }
+        }
       }
       drag = null;
     },
@@ -62,7 +70,7 @@ const matches = (d, M, what) => {
   const got = JSON.stringify(seen(d)), want = JSON.stringify(wanted(M));
   const n = M.under;
   M.under = null;
-  if (got === want || n === null || d.geom(n).w !== 504 - d.geom(n).x) return ok(got === want, `${what}: got ${got}, expected ${want}`);
+  if (got === want || n === null || d.geom(n).w !== 512 - d.geom(n).x) return ok(got === want, `${what}: got ${got}, expected ${want}`);
   const first = !said.has(current());
   said.add(current());
   return ok(false, `${what}: sized to the left of the window, it took width ${d.geom(n).w} (the largest), not 96`, { quietly: !first });
@@ -72,6 +80,7 @@ const resync = (d, M) => { M.z.splice(0, M.z.length, ...d.order()); for (const n
 // one stroke: down at the first point, through the others, up at the last; the machine and the model side by side
 function stroke(d, M, points, what, { paint = false } = {}) {
   const [first, ...rest] = points;
+  d.run(32); d.settle();                              // two strokes are never a double click (tests/zoom.mjs has those)
   d.warp(...first);
   const [x, y] = d.ptr();
   d.buttonDown();
@@ -336,7 +345,7 @@ sections.limits = () => {
     if (size === 'smallest') go(grow(), [0, 0], 'to the smallest size');
     if (size === 'largest') { go(title(), [0, 0], 'to the top left'); go(grow(), [511, 383], 'to the largest size'); }
     if (size === 'smallest') eq([f().w, f().h], [96, 24], 'the smallest size');
-    if (size === 'largest') eq([f().w, f().h], [504, 172], 'the largest size');
+    if (size === 'largest') eq([f().w, f().h], [512, 184], 'the largest size');
     for (const c of corners) go(title(), c, `${size} window dragged to ${c}`);
   }
   // resize with the window in several places: both dimensions at once, every direction, to each limit
@@ -482,7 +491,7 @@ function randomRun(seed, ops) {
   for (const n of ['A', 'B', 'C', 'D']) disk.erase(n + '.LGP');
   d.press(['3']);                                                   // the list, now empty: clicks in it do nothing
   const M = model(d);
-  const somewhere = () => (rnd(0, 3) ? [rnd(0, 511), rnd(16, 383)] : [pick([0, 1, 2, 95, 96, 255, 503, 504, 505, 511]), pick([16, 17, 40, 300, 358, 359, 360, 367, 368, 383])]);
+  const somewhere = () => (rnd(0, 3) ? [rnd(0, 511), rnd(16, 383)] : [pick([0, 1, 2, 95, 96, 255, 484, 503, 504, 511]), pick([16, 17, 40, 300, 358, 359, 367, 368, 382, 383])]);
   const count = {};
   for (let i = 0; i < ops; i++) {
     if (M.z.length < 3 && !rnd(0, 2)) {                                // bring windows back by key

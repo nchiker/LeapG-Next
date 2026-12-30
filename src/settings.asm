@@ -190,7 +190,7 @@ loadcfg:ld hl,cfgname
         jr nz,.ch
 .geo:   bit 0,(iy+8)            ; x even
         ret nz
-        ld l,(iy+12)            ; w >= 96, x + w <= 504
+        ld l,(iy+12)            ; w >= 96, x + w <= 512
         ld h,(iy+13)
         ld de,96
         or a
@@ -198,7 +198,7 @@ loadcfg:ld hl,cfgname
         ret c
         ld l,(iy+8)
         ld h,(iy+9)
-        ld de,505
+        ld de,513
         or a
         sbc hl,de
         ret nc
@@ -207,11 +207,11 @@ loadcfg:ld hl,cfgname
         ld d,(iy+13)
         add hl,de
         ret c
-        ld de,505
+        ld de,513
         or a
         sbc hl,de
         ret nc
-        ld a,(iy+10)            ; y >= 8, h >= 24, y + h <= 180
+        ld a,(iy+10)            ; y >= 8, h >= 24, y + h <= 192
         cp 8
         ret c
         ld d,a
@@ -220,7 +220,7 @@ loadcfg:ld hl,cfgname
         ret c
         add a,d
         ret c
-        cp 181
+        cp 193
         ret nc
         ld de,ENTLEN
         add iy,de

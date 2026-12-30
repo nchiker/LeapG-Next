@@ -297,6 +297,9 @@ K_MOUSE:ld hl,(MOUSEX)
 pointer:ld a,(MENU)
         or a
         jp nz,menustep
+        ld a,(DLG)
+        cp 3
+        jp nc,dlgstep
         ld a,(CLICK)
         or a
         jr z,dragstep
@@ -315,7 +318,7 @@ dragstep:
         ret z
         ld a,(ZCNT)
         or a
-        jr z,.stop
+        jp z,.stop
         ld a,(ZLIST)
         call winrec
         call heldat
@@ -324,17 +327,28 @@ dragstep:
         jr z,.move
         dec a
         jr z,.size
-        ld a,(DBTN)             ; the close box: closes if let go inside it
+        ld a,(DBTN)             ; the close or zoom box: acts if let go inside it
         or a
         ret nz
+        ld a,(DRAG)
+        ld b,a
+        xor a
         ld (DRAG),a
+        push bc
         ld hl,(ATY)
         srl h
         rr l
         ld c,l
         ld hl,(ATX)
+        pop de
+        ld a,d
+        cp 4
+        jr z,.zoom
         call inclose
         jp c,k_close
+        ret
+.zoom:  call inzoom
+        jp c,zoom
         ret
 .move:  ld hl,(ATY)
         srl h
@@ -402,6 +416,13 @@ curat:  di
         ei
         ret
 
+; the same for the zoom box: 28 from the right edge, as the close box is 12 from the left
+inzoom: ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        or a
+        sbc hl,de
+        ld de,40
+        add hl,de
 ; IX = the front window, HL = x, C = y (units): carry = inside its close box
 inclose:ld e,(ix+WIN_X)
         ld d,(ix+WIN_X+1)
@@ -502,7 +523,26 @@ press:  ld hl,(CY)
         ld a,3
         ld (DRAG),a
         ret
-.title: ld hl,(CX)
+.title: ld a,b
+        or a
+        jr nz,.dbl
+        push de
+        push bc
+        ld hl,(CX)
+        call inzoom
+        pop bc
+        pop de
+        jr nc,.dbl
+        ld a,4
+        ld (DRAG),a
+        ret
+.dbl:   push bc
+        push de
+        call doubled
+        pop de
+        pop bc
+        jp c,zoom
+        ld hl,(CX)
         ld e,(ix+WIN_X)
         ld d,(ix+WIN_X+1)
         or a
@@ -568,4 +608,48 @@ press:  ld hl,(CY)
         ld (PDRAG),a
         ld c,2
         jp tokey
+; a press on a title bar, D = the window, C = y: carry = the second of a double click
+doubled:ld a,(LTWIN)
+        dec a
+        cp d
+        jr nz,.first
+        ld hl,(FRAMES)
+        ld de,(LTAT)
+        or a
+        sbc hl,de
+        ld de,30                ; half a second
+        or a
+        sbc hl,de
+        jr nc,.first
+        ld hl,(CX)
+        ld de,(LTX)
+        call .near
+        jr nc,.first
+        ld hl,(CY)
+        ld de,(LTY)
+        call .near
+        jr nc,.first
+        xor a
+        ld (LTWIN),a
+        scf
+        ret
+.first: ld a,(ZLIST)            ; (the window pressed is in front by now)
+        inc a
+        ld (LTWIN),a
+        ld hl,(FRAMES)
+        ld (LTAT),hl
+        ld hl,(CX)
+        ld (LTX),hl
+        ld hl,(CY)
+        ld (LTY),hl
+        or a
+        ret
+.near:  or a                    ; carry = HL within 6 of DE
+        sbc hl,de
+        ld de,6
+        add hl,de
+        ld de,13
+        or a
+        sbc hl,de
+        ret
 arrow:  INCBIN "build/pointer.bin"

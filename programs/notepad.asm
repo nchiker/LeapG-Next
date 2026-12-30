@@ -4,7 +4,7 @@
 ; - Select by dragging, CAPS SHIFT + click, a second click (the word), or CAPS SHIFT + an arrow. Arrows (with a mouse),
 ;   Page Up / Down, right Ctrl + left / right (the line's ends). Delete and these repeat.
 ; - Scroll bar: click or drag. A status line: line, column, words, characters, and what happened last.
-; - Open / Save As: programs/filedlg.inc. 7,600 characters, wrapped at words. Lines end LF, CR or CR LF, kept as found
+; - Open / Save As: the kernel's file box (API 11). The questions and failures are dialog boxes. 7,600 characters, wrapped at words. Lines end LF, CR or CR LF, kept as found
 ;   (a new file: LF; a mixed one: the commonest). A CR LF text that has grown too big for that is saved as LF, and
 ;   says so. A file that cannot be opened leaves the text (its Undo goes).
         DEVICE NOSLOT64K
@@ -41,7 +41,7 @@ WINP    equ $C00E
 MAXW    equ $C010               ; the widest a line may be
 ROWS    equ $C012               ; rows that fit
 DIRTY   equ $C013               ; changed since saved
-MODE    equ $C014               ; 0 editing, 1 the file list is up, 2 asking about changes
+MODE    equ $C014               ; 0 editing, 1 the file box is up, 2 asking about changes, 3 saying what failed
 PEND    equ $C015               ; after that: 1 New, 2 Open
 EOL     equ $C016               ; the file's line ends: 0 LF, 1 CR, 2 CR LF
 MSG     equ $C018               ; word: what happened, 0 nothing
@@ -100,9 +100,8 @@ STASH   equ LINES               ; while a file is read, the text it may replace:
 UNDO    equ $CA00               ; UMAX
 SIGS    equ $D600               ; 24 ROWs
 STBUF   equ $D700               ; 96
-ASKWAIT equ 30                  ; turns a question waits before a click counts
-ASKT    equ $C0E4               ; turns it has been up with the button free
-        ASSERT UNDO+UMAX <= SIGS && SIGS+24*ROW <= STBUF && STBUF+96 <= FD_RAM
+QBUF    equ $D760               ; 64: the question
+        ASSERT UNDO+UMAX <= SIGS && SIGS+24*ROW <= STBUF && STBUF+96 <= QBUF && QBUF+64 <= FD_RAM
         ASSERT STASH+MAX <= $E000
 
         org $8000
@@ -1513,42 +1512,89 @@ ask:    ld (PEND),a
         ld a,2
         ld (MODE),a
         xor a
-        ld (ASKT),a
         ld (DRAGON),a
-        ld hl,264               ; a window the question fits
-        ld c,80
-        call K_ROOM
-        jp repaint
+        ld de,QBUF              ; "Save the changes to NAME?"
+        ld hl,s_ask
+        call ui_cat
+        ld hl,NAME
+        ld a,(hl)
+        or a
+        jr nz,.n
+        ld hl,s_untitled
+.n:     call ui_cat
+        ld hl,s_q
+        call ui_cat
+        ld hl,askbox
+        call K_DIALOG
+        ret nc
+; a box could not be had (another is up): nothing is asked, nothing done
+refused:xor a
+        ld (MODE),a
+        ld (PEND),a
+        ret
 openlist:
         ld a,1
         ld (MODE),a
         xor a
         ld (PEND),a
-        ld ix,(WINP)
+        ld (DRAGON),a
         ld hl,s_ext
         ld de,NAME
-        jp fd_open
+        ld bc,0
+        call K_FILEBOX
+        jr c,refused
+        ret
 do_save:ld a,(NAME)
         or a
         jr z,do_saveas
         call save
-        jp update
+        call update
+        jp alert
 do_saveas:
         ld a,1
         ld (MODE),a
-        ld ix,(WINP)
-        ld hl,s_ext
+        dec a
+        ld (DRAGON),a
         ld de,NAME
         ld a,(de)
         or a
-        ld a,1
-        jp nz,fd_open
-        ld de,s_newname
-        call fd_open
-        xor a                   ; only a suggestion: a file of that name is asked about
-        ld (FD_OLD),a
+        jr nz,.n
+        ld de,s_newname         ; only a suggestion: a file of that name is asked about
+.n:     ld a,1
+        ld hl,s_ext
+        ld bc,NAME
+        call K_FILEBOX
+        jr c,refused
         ret
 
+; what failed is also said in a box: MSG, if it is one of the failures
+alert:  ld a,(MODE)
+        or a
+        ret nz
+        ld hl,(MSG)
+        ld de,m_fail
+        or a
+        sbc hl,de
+        ret c
+        add hl,de
+        ld de,m_fail_end
+        or a
+        sbc hl,de
+        ret nc
+        add hl,de
+        ld (al_line),hl
+        ld a,3
+        ld (MODE),a
+        ld hl,alertbox
+        call K_DIALOG
+        jr c,refused
+        ret
+
+; the question's buttons: 0 Don't save, 1 Cancel, 2 Save
+askdone:inc a
+        cp 3
+        jr c,answer
+        xor a
 ; A = the answer: 0 Save, 1 Don't, 2 Cancel
 answer: cp 1
         jr z,.go
@@ -1578,7 +1624,8 @@ answer: cp 1
         pop af
         ld (PEND),a
         ret
-.fail:
+.fail:  call .cancel
+        jp alert
 .cancel:xor a
         ld (PEND),a
         ld (MODE),a
@@ -1713,19 +1760,17 @@ f_all   equ s9-2
 key:    ld (WINP),ix
         ld (UI_WIN),ix
         ld c,a
+        cp KEY_DIALOG
+        jp z,dialog
+        ld a,(MODE)             ; a box asked for: its answer is all that counts
+        or a
+        ret nz
+        ld a,c
         cp KEY_CLOSE
         jr nz,.open_
-        ld a,(FD_ON)
-        or a
-        call nz,dropdlg
         call closing
         jp flags
-.open_: ld a,(MODE)
-        cp 1
-        jp z,dlgkey
-        cp 2
-        jp z,askkey
-        ld a,c
+.open_:
         cp 2
         jp z,click
         ld b,a
@@ -1959,11 +2004,6 @@ move:   ld a,b
         ld a,3
         ld (UKIND),a
 .v:     jp visible
-
-; the file list put away for a close
-dropdlg:xor a
-        ld (FD_ON),a
-        ret
 
 ; ---- the pointer ----------------------------------------------------------------------------------------------------
 click:  call K_MOUSE            ; HL = x, B = y in the window
@@ -2211,27 +2251,33 @@ drag:   call K_POINTER          ; HL = x, DE = y
         ld (CLICKT),a
 .same:  jp update
 
-; ---- the other two states -------------------------------------------------------------------------------------------
-dlgkey: ld a,c
-        cp 3
-        ret z
-        ld ix,(WINP)
-        call fd_key
-        or a
-        ret z
-        ld b,a
-        xor a
+; ---- the boxes' answers --------------------------------------------------------------------------------------------
+dialog: call K_DLGSEL
+        ld c,a
+        ld a,(MODE)
+        cp 1
+        jr z,fbdone
+        cp 2
+        ld a,c
+        jr nz,.said
+        call askdone
+        jp flags
+.said:  xor a                   ; a failure's OK
         ld (MODE),a
-        ld a,b
+        call repaint
+        jp flags
+
+; C = the file box's: 1 a name, 2 cancelled
+fbdone: xor a
+        ld (MODE),a
+        ld a,c
         dec a
         jr nz,.cancel
         ld a,(FD_MODE)
         or a
         jr nz,.save
         call load
-        xor a
-        ld (FD_ON),a            ; (the stash goes over the list's)
-        jr .back
+        jr .said
 .save:  ld hl,NAME              ; keep the old name if it does not work
         ld de,STBUF
         ld bc,13
@@ -2260,69 +2306,15 @@ dlgkey: ld a,c
 .failed:ld hl,STBUF
         call setname
         call retitle
+        xor a
+        ld (PEND),a
+.said:  call repaint
+        call alert
+        jp flags
 .cancel:xor a
         ld (PEND),a
 .back:  call repaint
         jp flags
-
-askkey: ld a,c
-        cp 2
-        jr z,.click
-        cp CR
-        ld a,0
-        jr z,.a
-        ld a,c
-        cp "s"
-        ld a,0
-        jr z,.a
-        ld a,c
-        cp "d"
-        ld a,1
-        jr z,.a
-        ld a,c
-        cp 160
-        ld a,2
-        jr z,.a
-        ld a,c
-        cp "c"
-        ld a,2
-        ret nz
-.a:     call answer
-        jp flags
-.click: ld a,(ASKT)
-        cp ASKWAIT
-        jr nc,.old
-        xor a                   ; too soon: the wait starts again
-        ld (ASKT),a
-        ret
-.old:   call K_MOUSE
-        ld a,b
-        sub 40
-        ret c
-        cp 12
-        ret nc
-        ld a,h
-        or a
-        ret nz
-        ld a,l
-        cp 8
-        ret c
-        cp 72
-        ld a,0
-        jr c,.a
-        ld a,l
-        cp 80
-        ret c
-        cp 176
-        ld a,1
-        jr c,.a
-        ld a,l
-        cp 184
-        ret c
-        cp 248
-        ret nc
-        ld a,2
-        jr .a
 
 ; ---- every turn -----------------------------------------------------------------------------------------------------
 tick:   ld (WINP),ix
@@ -2347,19 +2339,6 @@ tick:   ld (WINP),ix
         jr z,.ct
         ld (CLICKT),a
 .ct:
-        ld a,(MODE)             ; a question takes no click until the button has been up a while: the second of a
-        cp 2                    ; double click must not answer it
-        jr c,.na
-        call K_POINTER
-        rra
-        ld a,0
-        jr c,.as
-        ld a,(ASKT)
-        cp ASKWAIT
-        jr nc,.na
-        inc a
-.as:    ld (ASKT),a
-.na:
         ld a,(MODE)
         or a
         jp nz,flags
@@ -2378,11 +2357,6 @@ tick:   ld (WINP),ix
 ; ---- drawing --------------------------------------------------------------------------------------------------------
 draw:   ld (WINP),ix
         ld (UI_WIN),ix
-        ld a,(MODE)
-        cp 1
-        jp z,fd_draw
-        cp 2
-        jp z,askdraw
         xor a
         ld (RI),a
 .r:     ld a,(RI)
@@ -2664,54 +2638,6 @@ drawrow:ld hl,(RLINE)
         ld (RX),hl
         ret
 
-askdraw:xor a
-        call G_SETPAIR
-        ld de,STBUF
-        ld hl,s_ask
-        call ui_cat
-        ld hl,NAME
-        ld a,(hl)
-        or a
-        jr nz,.n
-        ld hl,s_untitled
-.n:     call ui_cat
-        ld hl,s_q
-        call ui_cat
-        ld hl,8
-        ld c,22
-        ld de,STBUF
-        call ui_text
-        ld hl,8
-        ld de,64
-        ld c,40
-        ld b,12
-        ld a,5
-        call ui_frame
-        ld hl,80
-        ld de,96
-        ld c,40
-        ld b,12
-        ld a,5
-        call ui_frame
-        ld hl,184
-        ld de,64
-        ld c,40
-        ld b,12
-        ld a,5
-        call ui_frame
-        ld hl,26
-        ld c,42
-        ld de,s_bsave
-        call ui_text
-        ld hl,96
-        ld c,42
-        ld de,s_bdont
-        call ui_text
-        ld hl,194
-        ld c,42
-        ld de,s_bcancel
-        jp ui_text
-
 s_untitled: db "Untitled",0
 s_star:     db " *",0
 s_ext:      db "TXT",0
@@ -2726,17 +2652,31 @@ s_q:        db "?",0
 s_bsave:    db "Save",0
 s_bdont:    db "Don't save",0
 s_bcancel:  db "Cancel",0
+s_bok:      db "OK",0
+s_lost:     db "Changes not saved are lost.",0
+; the boxes (docs/PROGRAMS.md)
+askbox:     dw 360
+            db 2+128 : dw QBUF, s_lost
+            db 3,2,1 : dw s_bdont, s_bcancel, s_bsave
+            db 0, 0
+alertbox:   dw 320
+            db 1+128
+al_line:    dw 0
+            db 1,0,0 : dw s_bok
+            db 0, 0
 m_saved:    db "Saved",0
 m_opened:   db "Opened",0
 m_copied:   db "Copied",0
 m_part:     db "Copied the first 4096",0
 m_nocut:    db "Cut takes 4096 at most",0
 m_full:     db "The text is full",0
+m_fail:                             ; (these are also said in a box)
 m_nocard:   db "No card",0
 m_notfound: db "Not found",0
 m_big:      db "Too big to open (7600)",0
 m_read:     db "Cannot read the card",0
 m_nosave:   db "Not saved: card full or locked",0
+m_fail_end:
 m_lfsave:   db "Saved with LF: CR LF too big",0
 m_noundo:   db "Too long to Undo",0
 m_lines:    db "Only 1024 lines shown",0

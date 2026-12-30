@@ -15,6 +15,9 @@ const IDLE = sym.get('IDLE'), PAINTALL = sym.get('K_PAINTALL');
 const ROM = { home: read('build/desk/HOME.ROM'), ex: read('vendor/hw-core/roms/ts2068-1.rom'), commands: read('build/desk/BANKS.BIN') };
 const SLOTS = { rom: 'stock-commands', speed: 8, contention: 'measured', memory: 'plus-512k', video: 'scld2', sound: 'ay-8912', extras: 'none' };
 export const PLANT = process.env.PLANT === '1';
+// the dialog (src/dialog.asm): its state, box, buttons; ZOOMT the zoomed windows' old places
+export const DLG = 0xE520, DWHO = 0xE521, DANS = 0xE524, DARMED = 0xE525, DBX = 0xE52A, DBY = 0xE52C, DBH = 0xE52D, DBW = 0xE52E;
+export const DBTY = 0xE532, DIY = 0xE531, DFY = 0xE530, DTX = 0xE533, DXS = 0xE541, DWS = 0xE547, DREC = 0xE560, ZOOMT = 0xE580;
 
 export const DONE = 0xE046, ZCNT = 0xF000, DCNT = 0xF009, TSEEN = 0xF062, THEME = 0xF077, ZLIST = 0xE1E0, WINS = 0xE100;
 export const PROGS = 0xE200, BMAP = 0xE2E0, PEND = 0xE700, PX = 0xE730, PY = 0xE732, DRAG = 0xE73D, MENU = 0xE7E0, MSEL = 0xE7E1, MN = 0xE7E4, MX0 = 0xE7E6, MW = 0xE7E8;
@@ -92,19 +95,19 @@ export function boot(disk = createMemoryDisk(), { seed = 1 } = {}) {
   // one turn of the main loop. With a menu open the loop does not look at the frame count: a frame is a turn.
   const turn = () => {
     const was = peek(TSEEN);
-    if (peek(MENU)) { m.runFrame(); runToIdle(); return; }
-    for (let n = 0; peek(TSEEN) === was && !peek(MENU); n++) { if (n > 300) throw new Stop('the loop does not turn, ' + where()); m.runFrame(); }
+    if (peek(MENU) || peek(DLG) >= 3) { m.runFrame(); runToIdle(); return; }
+    for (let n = 0; peek(TSEEN) === was && !peek(MENU) && peek(DLG) < 3; n++) { if (n > 300) throw new Stop('the loop does not turn, ' + where()); m.runFrame(); }
     runToIdle();
   };
   const settle = () => {
     turn(); turn();
-    for (let n = 0; peek(PEND) || (peek(DCNT) && !peek(MENU)); n++) { if (n > 80) throw new Stop('never settles'); turn(); }
+    for (let n = 0; peek(PEND) || (peek(DCNT) && !peek(MENU)) || peek(DLG) === 1 || peek(DLG) === 2; n++) { if (n > 80) throw new Stop('never settles'); turn(); }
     for (let n = 0; busy(); n++) { if (n > 4e6) throw new Stop('chip stays busy'); m.stepInstruction(); }
     runToIdle();
   };
   const key = (ch, down) => { const r = ROWS.findIndex((s) => s.includes(ch)), b = ROWS[r].indexOf(ch); if (down) m.keyboard.matrix[r] &= ~(1 << b) & 0xFF; else m.keyboard.matrix[r] |= 1 << b; };
   const down = (keys) => keys.forEach((k) => key(k, true)), up = (keys) => keys.forEach((k) => key(k, false));
-  const press = (keys, n = 2) => { down(keys); for (let i = 0; i < n; i++) turn(); up(keys); settle(); };
+  const press = (keys, n = 2) => { down(keys); for (let i = 0; i < (peek(DLG) >= 3 ? Math.max(n, 2) : n); i++) turn(); up(keys); settle(); };   // a dialog's turn is one frame
 
   // the pointer: put where wanted (the arrows themselves are tested on their own), and its button
   const ptr = () => [peek16(PX), peek16(PY)];
@@ -143,7 +146,10 @@ export function boot(disk = createMemoryDisk(), { seed = 1 } = {}) {
     for (let n = 0; busy(); n++) { if (n > 4e6) throw new Stop('chip stays busy'); m.stepInstruction(); }
     runToIdle();
     let count = 0, x0 = 512, x1 = 0, l0 = 384, l1 = 0;
-    for (let i = 0; i < PICTURE; i++) if (shown[i] !== video.ram[i]) { count++; x0 = Math.min(x0, 2 * (i % 256)); x1 = Math.max(x1, 2 * (i % 256) + 1); l0 = Math.min(l0, i >> 8); l1 = Math.max(l1, i >> 8); }
+    // with a dialog up nothing under it is painted again: only the box is compared
+    const up = peek(DLG) >= 3, bx = peek16(DBX), bw = peek16(DBW), bl = 2 * peek(DBY), bh = 2 * peek(DBH);
+    const outside = (i) => up && (2 * (i % 256) < bx || 2 * (i % 256) >= bx + bw || (i >> 8) < bl || (i >> 8) >= bl + bh);
+    for (let i = 0; i < PICTURE; i++) if (shown[i] !== video.ram[i] && !outside(i)) { count++; x0 = Math.min(x0, 2 * (i % 256)); x1 = Math.max(x1, 2 * (i % 256) + 1); l0 = Math.min(l0, i >> 8); l1 = Math.max(l1, i >> 8); }
     video.ram.set(got, 0);
     fillStack();
     return count ? `${count} bytes differ in x=${x0}-${x1}, screen lines ${l0}-${l1} (y=${l0 >> 1}-${l1 >> 1})` : null;
@@ -185,6 +191,14 @@ export function boot(disk = createMemoryDisk(), { seed = 1 } = {}) {
     return out;
   };
 
-  return { m, R, video, memory, state, nk, disk, peek, peek16, poke, poke16, run, turn, settle, down, up, press, ptr, warp, buttonDown, buttonUp, click, drag, whileBusy,
+  // a dialog up: its box; a click on button i; a click at (x, y) of the file box's contents. The button first stays up long
+  // enough for the box to take clicks
+  const dlg = () => ({ state: peek(DLG), x: peek16(DBX), y: peek(DBY), w: peek16(DBW), h: peek(DBH) });
+  const arm = () => { run(40); runToIdle(); };
+  const dlgClick = (i) => { arm(); click(peek16(DBX) + peek16(DXS + 2 * i) + (peek16(DWS + 2 * i) >> 1), 2 * (peek(DBY) + peek(DBTY) + 5)); };
+  const boxClick = (x, y) => { arm(); click(peek16(DREC) + x, 2 * (peek(DREC + 2) + y) + 1); };
+  const boxH = () => peek(DREC + 3), boxW = () => peek16(DREC + 4);
+
+  return { dlg, arm, dlgClick, boxClick, boxH, boxW, m, R, video, memory, state, nk, disk, peek, peek16, poke, poke16, run, turn, settle, down, up, press, ptr, warp, buttonDown, buttonUp, click, drag, whileBusy,
     geom, order, wins, bytes, data, word, title, picture, pixel, paintDiff, paintOk, load };
 }

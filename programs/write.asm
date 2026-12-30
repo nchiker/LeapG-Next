@@ -28,7 +28,6 @@ SIGLEN  equ 14
 DEFATT  equ 1                   ; size 1, nothing else
 STYMASK equ $1F
 ALMASK  equ $60
-ASKWAIT equ 30                  ; turns a question waits before a click counts
 CR      equ 13
 LF      equ 10
 NCMD    equ 24
@@ -47,7 +46,7 @@ WINP    equ V+14
 MAXW    equ V+16
 AREAH   equ V+18                ; units of the text's room
 DIRTY   equ V+19
-MODE    equ V+20                ; 0 editing, 1 the file list, 2 asking about changes
+MODE    equ V+20                ; 0 editing, 1 the file box, 2 asking about changes, 3 "Replace?", 4 Print, 5 a failure
 PEND    equ V+21                ; after that: 1 New, 2 Open, 3 close
 EOL     equ V+22                ; a .TXT's line ends: 0 LF, 1 CR, 2 CR LF
 MSG     equ V+23                ; word
@@ -122,7 +121,6 @@ TMP     equ V+222
 PY0     equ V+250               ; the window's units being painted
 PY1     equ V+251
 WWAIT   equ V+252               ; turns until the words are counted
-ASKT    equ V+253               ; turns a question has been up with the button free
 LOSTU   equ V+254               ; an Undo had to be given up: say so
 SEOL    equ V+255               ; the line ends of the file being written
 STMSG   equ V+226               ; 30
@@ -134,6 +132,7 @@ CRLE    equ $D2C0               ; CRMAX x (count, attribute)
 CRMAX   equ 96
 PSB     equ $D380               ; 128
 PSBN    equ 128
+QBUF    equ LINES+1024          ; 64: a box's line (the file box, which lists over it, is never up with another)
 FONTW   equ $D400               ; 4 x 256: by size, a letter's advance at c (bold at c + 128)
         ASSERT SIGS+MAXR*SIGLEN <= PBLOCK && PBLOCK+9 <= STBUF && CRLE+CRMAX*2 <= PSB && PSB+PSBN <= FONTW
 
@@ -2608,13 +2607,31 @@ print:  call psname
         jr nz,.same
         ld hl,m_psself
         ld (MSG),hl
-        ret
-.other: ld hl,PSNAME
+        jp alert
+.other: ld a,(PAGE)             ; the paper: a radio button each
+        ld (pb_a4),a
+        xor 1
+        ld (pb_letter),a
+        ld hl,s_printto
+        ld de,QBUF
+        call ui_cat
+        ld hl,PSNAME
+        call ui_cat
+        ld a,4
+        ld hl,printbox
+        jp box
+; Print was chosen in that box
+.chosen:ld a,(pb_a4)
+        call c_page
+        ld hl,PSNAME
         call fd_find
         or a
         jr nz,.go
-        ld a,3                  ; there already: ask
-        jp askin
+        ld hl,s_replace         ; there already: ask
+        call qline
+        ld a,3
+        ld hl,repbox
+        jp box
 .go:    ld hl,(LEN)
         ld (PBLOCK+6),hl
         ld a,(PAGE)
@@ -2627,7 +2644,7 @@ print:  call psname
         ld (PBLOCK+4),hl
         ld hl,PBLOCK
         call K_PRINT
-        jr c,.fail
+        jp c,.fail
         ld hl,s_printed
         ld de,STMSG
         call ui_cat
@@ -2640,7 +2657,15 @@ print:  call psname
         ret
 .fail:  ld hl,m_noprint
         ld (MSG),hl
-        ret
+        call update
+        jp alert
+; "HL NAME.PS?" for the box
+qline:  ld de,QBUF
+        call ui_cat
+        ld hl,PSNAME
+        call ui_cat
+        ld hl,s_q
+        jp ui_cat
 
 ; ---- what the menus, the toolbar and the keys ask for ---------------------------------------------------------------
 do_new: ld a,(DIRTY)
@@ -2653,16 +2678,49 @@ do_open:ld a,(DIRTY)
         jr z,openlist
         ld a,2
 ask:    ld (PEND),a
+        ld de,QBUF              ; "Save the changes to NAME?"
+        ld hl,s_ask
+        call ui_cat
+        ld hl,NAME
+        ld a,(hl)
+        or a
+        jr nz,.n
+        ld hl,s_untitled
+.n:     call ui_cat
+        ld hl,s_q
+        call ui_cat
         ld a,2
-; A = the question's MODE: shown, in a window it fits
-askin:  ld (MODE),a
+        ld hl,askbox
+; a dialog: A = the MODE that waits for its answer, HL = its block
+box:    ld (MODE),a
         xor a
-        ld (ASKT),a
         ld (DRAGON),a
-        ld hl,264
-        ld c,80
-        call K_ROOM
-        jp repaint
+        call K_DIALOG
+        ret nc
+; a box could not be had (another is up): nothing is asked, nothing done
+refused:xor a
+        ld (MODE),a
+        ld (PEND),a
+        ret
+; what failed is also said in a box: MSG, if it is one of the failures
+alert:  ld a,(MODE)
+        or a
+        ret nz
+        ld hl,(MSG)
+        ld de,m_fail
+        or a
+        sbc hl,de
+        ret c
+        add hl,de
+        ld de,m_fail_end
+        or a
+        sbc hl,de
+        ret nc
+        add hl,de
+        ld (al_line),hl
+        ld a,5
+        ld hl,alertbox
+        jr box
 openlist:
         ld a,1
         ld (MODE),a
@@ -2670,10 +2728,12 @@ openlist:
         ld (DRAGON),a
         ld (PEND),a
         ld (UKIND),a
-        ld ix,(WINP)
         ld hl,s_wri
         ld de,NAME
-        jp fd_open
+        ld bc,0                 ; (A = 0: Open)
+        call K_FILEBOX
+        jr c,refused
+        ret
 do_save:ld a,(NAME)
         or a
         jr z,do_saveas
@@ -2684,7 +2744,8 @@ do_save:ld a,(NAME)
         call plaindoc
         jr nz,do_saveas
 .go:    call save
-        jp update
+        call update
+        jp alert
 do_saveas:
         xor a                   ; (the list takes Undo's room)
         ld (UKIND),a
@@ -2695,16 +2756,16 @@ do_saveas:
         or a
         ld de,s_newname
         jr z,.open
-        ld de,STBUF
+        ld de,PSNAME
         ld bc,13
         ldir
         call plaindoc
         jr z,.asis
-        ld hl,STBUF
+        ld hl,PSNAME
         ld de,s_wri
         call isext
         jr z,.asis
-        ld hl,STBUF             ; styled: NAME.WRI
+        ld hl,PSNAME             ; styled: NAME.WRI
 .dot:   ld a,(hl)
         or a
         jr z,.add
@@ -2718,17 +2779,19 @@ do_saveas:
         ld hl,s_wri
         ld bc,4
         ldir
-.asis:  ld de,STBUF
-.open:  ld ix,(WINP)
+.asis:  ld de,PSNAME
+.open:  ld a,1
         ld hl,s_wri
-        ld a,1
-        call fd_open
-        ld hl,NAME              ; only the file that was opened is "the same file": a suggested name asks before replacing
-        ld de,FD_OLD
-        ld bc,13
-        ldir
+        ld bc,NAME              ; only the file that was opened is "the same file": a suggested name asks before replacing
+        call K_FILEBOX
+        jp c,refused
         ret
 
+; the question's buttons: 0 Don't save, 1 Cancel, 2 Save
+askdone:inc a
+        cp 3
+        jr c,answer
+        xor a
 ; A = the answer: 0 Save, 1 Don't, 2 Cancel
 answer: cp 1
         jr z,.go
@@ -2745,7 +2808,7 @@ answer: cp 1
         call plaindoc
         jr nz,.as
 .sv:    call save
-        jr nz,.cancel
+        jr nz,.fail
 .go:    xor a
         ld (MODE),a
         ld a,(PEND)
@@ -2764,6 +2827,8 @@ answer: cp 1
         pop af
         ld (PEND),a
         ret
+.fail:  call .cancel
+        jp alert
 .cancel:xor a
         ld (PEND),a
         ld (MODE),a
@@ -2773,14 +2838,7 @@ shut:   xor a
         ld (MODE),a
         call K_ASKCLOSE
         jp K_CLOSE
-closing:ld a,(FD_ON)
-        or a
-        jr z,.nf
-        xor a
-        ld (FD_ON),a
-        ld (MODE),a
-        call layout0            ; (the list was over the lines)
-.nf:    ld a,(DIRTY)
+closing:ld a,(DIRTY)
         or a
         jr z,shut
         ld a,3
@@ -3059,18 +3117,17 @@ menus:  db 4
 key:    ld (WINP),ix
         ld (UI_WIN),ix
         ld c,a
+        cp KEY_DIALOG
+        jp z,dialog
+        ld a,(MODE)             ; a box asked for: its answer is all that counts
+        or a
+        ret nz
+        ld a,c
         cp KEY_CLOSE
         jr nz,.open
         call closing
         jp flags
-.open:  ld a,(MODE)
-        cp 1
-        jp z,dlgkey
-        cp 2
-        jp z,askkey
-        cp 3
-        jp z,repkey
-        ld a,c
+.open:
         cp 2
         jp z,click
         ld b,a
@@ -3801,20 +3858,43 @@ toolone:ld l,a
         ret
 
 ; ---- the other two states -------------------------------------------------------------------------------------------
-dlgkey: ld a,c
-        cp 3
-        ret z
-        ld ix,(WINP)
-        call fd_key
-        or a
-        ret z
-        ld b,a
+; the boxes' answers
+dialog: call K_DLGSEL
+        ld c,a
+        ld a,(MODE)
+        cp 1
+        jr z,fbdone
+        cp 2
+        jr nz,.n2
+        ld a,c
+        call askdone
+        jp flags
+.n2:    ld b,a
         xor a
+        ld (MODE),a
+        push bc
+        call repaint
+        pop bc
+        ld a,c
+        dec a                   ; the second button: Replace, Print
+        jr nz,.done
+        ld a,b
+        cp 3
+        jr z,.rep
+        cp 4
+        jr nz,.done
+        call print.chosen
+        jr .done
+.rep:   call print.go
+.done:  jp flags
+
+; C = the file box's: 1 a name, 2 cancelled
+fbdone: xor a
         ld (MODE),a
         push bc
         call layout0            ; the list was over the lines
         pop bc
-        ld a,b
+        ld a,c
         dec a
         jr nz,.cancel
         ld a,(FD_MODE)
@@ -3822,7 +3902,7 @@ dlgkey: ld a,c
         jr nz,.save
         call load
         call layout0            ; (fd_find wrote over its own part)
-        jr .back
+        jr .said
 .save:  ld hl,NAME              ; keep the old name if it does not work
         ld de,STBUF
         ld bc,13
@@ -3857,117 +3937,15 @@ dlgkey: ld a,c
         ld hl,STBUF
         call setname
 .keep:  call retitle
+        xor a
+        ld (PEND),a
+.said:  call repaint
+        call alert
+        jp flags
 .cancel:xor a
         ld (PEND),a
 .back:  call repaint
         jp flags
-
-askkey: ld a,c
-        cp 2
-        jr z,.click
-        cp CR
-        ld a,0
-        jr z,.a
-        ld a,c
-        cp "s"
-        ld a,0
-        jr z,.a
-        ld a,c
-        cp "d"
-        ld a,1
-        jr z,.a
-        ld a,c
-        cp 160
-        ld a,2
-        jr z,.a
-        ld a,c
-        cp "c"
-        ld a,2
-        ret nz
-.a:     call answer
-        jp flags
-.click: ld a,(ASKT)
-        cp ASKWAIT
-        jr nc,.old
-        xor a                   ; too soon: the wait starts again
-        ld (ASKT),a
-        ret
-.old:   call K_MOUSE
-        ld a,b
-        sub 40
-        ret c
-        cp 12
-        ret nc
-        ld a,h
-        or a
-        ret nz
-        ld a,l
-        cp 8
-        ret c
-        cp 72
-        ld a,0
-        jr c,.a
-        ld a,l
-        cp 80
-        ret c
-        cp 176
-        ld a,1
-        jr c,.a
-        ld a,l
-        cp 184
-        ret c
-        cp 248
-        ret nc
-        ld a,2
-        jr .a
-
-; "Replace NAME.PS?"
-repkey: ld a,c
-        cp 2
-        jr z,.click
-        cp CR
-        jr z,.yes
-        cp "y"
-        jr z,.yes
-        cp 160
-        jr z,.no
-        cp "c"
-        jr z,.no
-        cp "n"
-        ret nz
-.no:    xor a
-        ld (MODE),a
-        jr .done
-.yes:   xor a
-        ld (MODE),a
-        call print.go
-.done:  call repaint
-        jp flags
-.click: ld a,(ASKT)
-        cp ASKWAIT
-        jr nc,.old
-        xor a                   ; too soon: the wait starts again
-        ld (ASKT),a
-        ret
-.old:   call K_MOUSE
-        ld a,b
-        sub 40
-        ret c
-        cp 12
-        ret nc
-        ld a,h
-        or a
-        ret nz
-        ld a,l
-        cp 8
-        ret c
-        cp 72
-        jr c,.yes
-        cp 184
-        ret c
-        cp 248
-        jr c,.no
-        ret
 
 ; ---- every turn -----------------------------------------------------------------------------------------------------
 tick:   ld (WINP),ix
@@ -3995,19 +3973,6 @@ tick:   ld (WINP),ix
         jr z,.ct
         ld (CLICKT),a
 .ct:
-        ld a,(MODE)             ; a question takes no click until the button has been up a while: the second of a
-        cp 2                    ; double click must not answer it
-        jr c,.na
-        call K_POINTER
-        rra
-        ld a,0
-        jr c,.as
-        ld a,(ASKT)
-        cp ASKWAIT
-        jr nc,.na
-        inc a
-.as:    ld (ASKT),a
-.na:
         ld a,(MODE)
         or a
         jp nz,flags
@@ -4035,14 +4000,13 @@ tick:   ld (WINP),ix
 ; ---- drawing --------------------------------------------------------------------------------------------------------
 draw:   ld (WINP),ix
         ld (UI_WIN),ix
-        ld a,(MODE)
-        cp 1
-        jp z,fd_draw
-        cp 2
-        jp z,askdraw
-        cp 3
-        jp z,repdraw
-        call findcl
+        ld a,(MODE)             ; the file box lists over the lines: nothing to paint from while it is up (nothing is
+        cp 1                    ; painted then, but for the tests' K_PAINTALL)
+        jr nz,.d
+        ld a,(FD_ON)
+        or a
+        ret nz
+.d:     call findcl
         call rows
         call K_PAINTING         ; B to C of the screen: from the window's top
         ld ix,(WINP)
@@ -4423,88 +4387,6 @@ drawrow:call rowinfo
 .no:    ld a,c
         ret
 
-askdraw:xor a
-        call G_SETPAIR
-        ld de,STBUF
-        ld hl,s_ask
-        call ui_cat
-        ld hl,NAME
-        ld a,(hl)
-        or a
-        jr nz,.n
-        ld hl,s_untitled
-.n:     call ui_cat
-        ld hl,s_q
-        call ui_cat
-        ld hl,8
-        ld c,22
-        ld de,STBUF
-        call ui_text
-        ld hl,8
-        ld de,64
-        ld c,40
-        ld b,12
-        ld a,5
-        call ui_frame
-        ld hl,80
-        ld de,96
-        ld c,40
-        ld b,12
-        ld a,5
-        call ui_frame
-        ld hl,184
-        ld de,64
-        ld c,40
-        ld b,12
-        ld a,5
-        call ui_frame
-        ld hl,26
-        ld c,42
-        ld de,s_bsave
-        call ui_text
-        ld hl,96
-        ld c,42
-        ld de,s_bdont
-        call ui_text
-        ld hl,194
-        ld c,42
-        ld de,s_bcancel
-        jp ui_text
-
-repdraw:xor a
-        call G_SETPAIR
-        ld de,STBUF
-        ld hl,s_replace
-        call ui_cat
-        ld hl,PSNAME
-        call ui_cat
-        ld hl,s_q
-        call ui_cat
-        ld hl,8
-        ld c,22
-        ld de,STBUF
-        call ui_text
-        ld hl,8
-        ld de,64
-        ld c,40
-        ld b,12
-        ld a,5
-        call ui_frame
-        ld hl,184
-        ld de,64
-        ld c,40
-        ld b,12
-        ld a,5
-        call ui_frame
-        ld hl,16
-        ld c,42
-        ld de,s_breplace
-        call ui_text
-        ld hl,194
-        ld c,42
-        ld de,s_bcancel
-        jp ui_text
-
 s_untitled: db "Untitled",0
 s_untitled8:db "UNTITLED",0
 s_star:     db " *",0
@@ -4529,6 +4411,35 @@ s_q:        db "?",0
 s_bsave:    db "Save",0
 s_bdont:    db "Don't save",0
 s_bcancel:  db "Cancel",0
+s_bok:      db "OK",0
+s_lost:     db "Changes not saved are lost.",0
+s_printto:  db "Print to ",0
+s_bprint:   db "Print",0
+s_pletter:  db "Letter paper",0
+s_pa4:      db "A4 paper",0
+; the boxes (docs/PROGRAMS.md)
+askbox:     dw 360
+            db 2+128 : dw QBUF, s_lost
+            db 3,2,1 : dw s_bdont, s_bcancel, s_bsave
+            db 0, 0
+repbox:     dw 300
+            db 1+128 : dw QBUF
+            db 2,1,0 : dw s_bcancel, s_breplace
+            db 0, 0
+printbox:   dw 300
+            db 1 : dw QBUF
+            db 2,1,0 : dw s_bcancel, s_bprint
+            db 2
+            db 1
+pb_letter:  db 1 : dw s_pletter
+            db 1
+pb_a4:      db 0 : dw s_pa4
+            db 0
+alertbox:   dw 340
+            db 1+128
+al_line:    dw 0
+            db 1,0,0 : dw s_bok
+            db 0, 0
 s_printed:  db "Printed to ",0
 m_saved:    db "Saved",0
 m_opened:   db "Opened",0
@@ -4536,6 +4447,8 @@ m_copied:   db "Copied",0
 m_full:     db "The text is full (4000)",0
 m_lines:    db "Too many lines",0
 m_noundo:   db "Too long to Undo",0
+m_lfsave:   db "Saved with LF: CR LF too big",0
+m_fail:                             ; (these are also said in a box)
 m_nocard:   db "No card",0
 m_lost_read:db "Read failed: text lost",0
 m_notfound: db "Not found",0
@@ -4543,10 +4456,10 @@ m_big:      db "Too big to open",0
 m_notwri:   db "Not a Write file",0
 m_read:     db "Cannot read the card",0
 m_nosave:   db "Not saved: card full or locked",0
-m_lfsave:   db "Saved with LF: CR LF too big",0
 m_psself:   db "Not printed: this file is the .PS",0
 m_noprint:  db "Not printed: card full or locked",0
 m_lost:     db "Saved as text: styles not kept",0
+m_fail_end:
 
 codeend:
 UMAX    equ 1024                ; the most an Undo can put back (characters, or styles)

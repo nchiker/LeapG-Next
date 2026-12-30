@@ -12,7 +12,7 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 ## Stages
 | # | Stage | State |
 |---|---|---|
-| 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | next |
+| 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | built, lab only; Opus review next |
 | 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | after 1 |
 | 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | approved |
 | 4 | Find and Change | approved |
@@ -57,6 +57,15 @@ screen (stage 1). The tests below were not reported one by one.
 | 15 | Restart | the windows come back |
 | 16 | Save over an existing file in NOTEPAD and in WRITE, then open both again | the new text is there |
 | 17 | Open a `.TXT` in WRITE | it opens and reads right |
+
+### Stage 1 (dialog boxes, zoom, full height; send the set and the `.LGP` files again)
+| # | Do | Good if |
+|---|---|---|
+| 18 | Drag a window down and right; size it by its corner | it reaches the last line and the right edge |
+| 19 | Click the box at the right of the title bar, twice; then double click the title, twice | fills the screen under the menu bar, then goes back |
+| 20 | In NOTEPAD type, click the close box; try each button, and a fast double click on the close box | a centred box; no answer from the double click |
+| 21 | Ctrl + O and Save As | a centred file box; list, scroll bar, names, "Replace?" |
+| 22 | In WRITE, Ctrl + P | the box with two round buttons; the circles look round on the monitor |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 

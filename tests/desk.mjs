@@ -115,11 +115,11 @@ function makeRunner(seed, st, plantAt) {
       hold(d.keys, op.n);
       if (f) for (let i = 0; i < op.n; i++) {
         if (op.type === 'move') {
-          f.x = Math.min(Math.max(0, f.x + (d.dx ?? 0)), 504 - f.w);
-          f.y = Math.min(Math.max(8, f.y + (d.dy ?? 0)), 180 - f.h);
+          f.x = Math.min(Math.max(0, f.x + (d.dx ?? 0)), 512 - f.w);
+          f.y = Math.min(Math.max(8, f.y + (d.dy ?? 0)), 192 - f.h);
         } else {
-          f.w = Math.min(Math.max(96, f.w + (d.dw ?? 0)), 504 - f.x);
-          f.h = Math.min(Math.max(24, f.h + (d.dh ?? 0)), 180 - f.y);
+          f.w = Math.min(Math.max(96, f.w + (d.dw ?? 0)), 512 - f.x);
+          f.h = Math.min(Math.max(24, f.h + (d.dh ?? 0)), 192 - f.y);
         }
       }
     } else if (op.type === 'key') {
@@ -139,7 +139,7 @@ function makeRunner(seed, st, plantAt) {
     if (z.join() !== model.z.join()) fail(`window list is [${z}], expected [${model.z}]`);
     for (let w = 0; w < 2; w++) {
       const r = record(mc, w), e = model.win[w];
-      if ((r.x & 1) || r.x + r.w + 8 > 512 || r.y < 8 || r.y + r.h + 4 > 184 || r.w < 96 || r.h < 24) fail(`window ${w + 1} is outside the limits: ${JSON.stringify(r)}`);
+      if ((r.x & 1) || r.x + r.w > 512 || r.y < 8 || r.y + r.h > 192 || r.w < 96 || r.h < 24) fail(`window ${w + 1} is outside the limits: ${JSON.stringify(r)}`);
       if (JSON.stringify(r) !== JSON.stringify(e)) fail(`window ${w + 1} record ${JSON.stringify(r)}, expected ${JSON.stringify(e)}`);
     }
     // programs' data: keys exactly; seconds: every open window gets every second handed out, a closed one none
@@ -207,10 +207,10 @@ function makeRunner(seed, st, plantAt) {
       if (overlap && !inside) st.partlyHiddenSeconds += s;
     }
     if (a) {
-      if (a.x === 0) st.edges.add('left'); if (a.x + a.w === 504) st.edges.add('right');
-      if (a.y === 8) st.edges.add('top'); if (a.y + a.h === 180) st.edges.add('bottom');
+      if (a.x === 0) st.edges.add('left'); if (a.x + a.w === 512) st.edges.add('right');
+      if (a.y === 8) st.edges.add('top'); if (a.y + a.h === 192) st.edges.add('bottom');
       if (a.w === 96) st.limits.add('min w'); if (a.h === 24) st.limits.add('min h');
-      if (a.w === 504) st.limits.add('max w'); if (a.h === 172) st.limits.add('max h');
+      if (a.w === 512) st.limits.add('max w'); if (a.h === 184) st.limits.add('max h');
     }
   };
 }

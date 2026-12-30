@@ -545,7 +545,7 @@ function notepad({ mouse = true, ...opts } = {}) {
   const file = (n) => (d.disk.names().includes(n) ? Buffer.from(d.disk.get(n)).toString('latin1') : null);
   const resize = (dw, dh) => {
     const g = d.g(), x = g.x + g.w - 4, line = 2 * (g.y + g.h) - 6;
-    const w = Math.max(96, Math.min(504 - g.x, g.w + dw)) & ~1, h = Math.max(24, Math.min(180 - g.y, g.h + dh));
+    const w = Math.max(96, Math.min(512 - g.x, g.w + dw)) & ~1, h = Math.max(24, Math.min(192 - g.y, g.h + dh));
     d.drag(x, line, x + dw, line + 2 * dh);
     for (let i = 0; i < 4; i++) d.turn();
     d.settle();
@@ -697,6 +697,9 @@ sections.note_undo = () => {
   n.openFile('V.TXT', 'z'.repeat(3072)); n.selectAll(); n.key('a'); n.undo(); n.check('3072 can be put back');
 };
 
+// a failure's box: up, painted right, and ENTER puts it away
+const alertBox = (n, what) => { const { d } = n; d.settle(); must([d.b(N.MODE), d.dlg().state], [3, 3], what + ': said in a box'); d.paintOk(what + ': the box'); d.press(['\n']); d.settle(); must(d.b(N.MODE), 0, what + ': OK'); };
+
 sections.note_files = () => {
   const n = notepad(), d = n.d;
   n.type('The first file.\rSecond line.');
@@ -716,12 +719,12 @@ sections.note_files = () => {
   n.openDialog(); must(d.b(F.COUNT), 2, 'the .TXT files only'); d.press(['z']); d.press(['\n']); must(n.fmsg(), 'Not found', 'a name that matches nothing'); must(d.b(N.MODE), 1, 'still there');
   d.press(['0', '^']); d.press(['t']); d.press(['\n']); n.loaded('TWO.TXT', 'The first file.\rSecond line.!'); n.check('the first letter is enough');
   // by the pointer: click a name, click it again
-  n.openDialog(); const colw = () => d.wd(F.COLW); d.clickIn(8 + 20, 39); must(Buffer.from(n.bytes(F.NAME, d.b(F.LEN))).toString(), 'NOTE.TXT', 'a click puts the name in the box'); d.paintOk('chosen');
-  d.clickIn(8 + 20, 39); n.loaded('NOTE.TXT', 'The first file.\rSecond line.!2'); n.check('the second click opens');
-  n.openDialog(); d.clickIn(8 + colw() + 20, 39); d.clickIn(30, d.g().h - 7); n.loaded('TWO.TXT', 'The first file.\rSecond line.!'); n.check('the Open button');
-  n.openDialog(); d.clickIn(90, d.g().h - 7); must(d.b(N.MODE), 0, 'the Cancel button'); n.check('cancelled');
+  n.openDialog(); const colw = () => d.wd(F.COLW); d.boxClick(8 + 20, 39); must(Buffer.from(n.bytes(F.NAME, d.b(F.LEN))).toString(), 'NOTE.TXT', 'a click puts the name in the box'); d.paintOk('chosen');
+  d.boxClick(8 + 20, 39); n.loaded('NOTE.TXT', 'The first file.\rSecond line.!2'); n.check('the second click opens');
+  n.openDialog(); d.boxClick(8 + colw() + 20, 39); d.boxClick(30, d.boxH() - 7); n.loaded('TWO.TXT', 'The first file.\rSecond line.!'); n.check('the Open button');
+  n.openDialog(); d.boxClick(90, d.boxH() - 7); must(d.b(N.MODE), 0, 'the Cancel button'); n.check('cancelled');
   // all files
-  d.disk.put('OTHER.MD', Buffer.from('# md\r\nx\r\n')); n.openDialog(); must(d.b(F.COUNT), 2, 'kind'); d.clickIn(160, d.g().h - 7); ok(d.b(F.COUNT) >= 4, 'All files shows more: ' + d.b(F.COUNT)); d.paintOk('all files');
+  d.disk.put('OTHER.MD', Buffer.from('# md\r\nx\r\n')); n.openDialog(); must(d.b(F.COUNT), 2, 'kind'); d.boxClick(160, d.boxH() - 7); ok(d.b(F.COUNT) >= 4, 'All files shows more: ' + d.b(F.COUNT)); d.paintOk('all files');
   n.typeName('other'); d.press(['\n']); n.loaded('OTHER.MD', '# md\rx\r'); n.check('opened from all files');
   // arrows in the list
   for (let i = 0; i < 40; i++) d.disk.put('F' + String(i).padStart(2, '0') + '.TXT', Buffer.from('file ' + i));
@@ -744,12 +747,13 @@ sections.note_lineends = () => {
 
 sections.note_failures = () => {
   const n = notepad(), d = n.d;
+  const alert = (what) => alertBox(n, what);
   d.disk.put('HUGE.TXT', Buffer.alloc(ROOM + 1, 'y')); d.disk.put('OVER.TXT', Buffer.alloc(MAX + 1, 'y')); d.disk.put('FULL.TXT', Buffer.alloc(MAX, 'y'));
   n.type('keep me');
   n.ctrlKey('s'); d.press(['\n']); n.m.name = 'NOTE.TXT'; n.m.dirty = 0;
-  n.openDialog(); n.typeName('huge'); d.press(['\n']); n.check('a file too big for the buffer: the text is kept'); must(n.msg(), 'Too big to open (7600)', 'why');
+  n.openDialog(); n.typeName('huge'); d.press(['\n']); alert('too big'); n.check('a file too big for the buffer: the text is kept'); must(n.msg(), 'Too big to open (7600)', 'why');
   n.openDialog(); n.typeName('full'); d.press(['\n']); n.loaded('FULL.TXT', 'y'.repeat(MAX)); n.check('7600 characters open');
-  n.openDialog(); n.typeName('over'); d.press(['\n']); n.check('one more does not: the text is kept'); must(n.msg(), 'Too big to open (7600)', 'why');
+  n.openDialog(); n.typeName('over'); d.press(['\n']); alert('one over'); n.check('one more does not: the text is kept'); must(n.msg(), 'Too big to open (7600)', 'why');
   n.ctrlKey('n'); n.loaded('', ''); n.check('new');
   // the card gone
   n.type('abc'); d.disk.setMedia(false);
@@ -759,8 +763,8 @@ sections.note_failures = () => {
   d.disk.setMedia(true); n.ctrlKey('s'); d.press(['\n']); must(n.fmsg(), 'That file is there. Replace it?', 'the name offered is another file: asked');
   must(n.file('NOTE.TXT'), 'keep me', 'and not yet written'); d.press(['y']); n.m.name = 'NOTE.TXT'; n.m.dirty = 0; n.check('with the card back it saves'); must(n.file('NOTE.TXT'), 'abc', 'replaced');
   n.key('y'); n.check('changed again');
-  d.disk.setMedia(false); n.ctrlKey('s'); n.check('Save with no card'); must(n.msg(), 'No card', 'why');
-  d.disk.setMedia(true); d.disk.setReadOnly(true); n.ctrlKey('s'); n.check('Save to a locked card'); must(n.msg(), 'Not saved: card full or locked', 'why');
+  d.disk.setMedia(false); n.ctrlKey('s'); alert('no card'); n.check('Save with no card'); must(n.msg(), 'No card', 'why');
+  d.disk.setMedia(true); d.disk.setReadOnly(true); n.ctrlKey('s'); alert('locked'); n.check('Save to a locked card'); must(n.msg(), 'Not saved: card full or locked', 'why');
 };
 
 sections.note_confirm = () => {
@@ -768,12 +772,12 @@ sections.note_confirm = () => {
   n.ctrlKey('n'); must(d.b(N.MODE), 0, 'New with nothing changed: at once');
   n.type('abc'); n.ctrlKey('n'); must(d.b(N.MODE), 2, 'asked'); d.paintOk('the question');
   d.press([' ', '^']); n.check('Esc keeps the text');
-  n.ctrlKey('n'); d.run(40); d.clickIn(200, 45); n.check('the Cancel button');
-  n.ctrlKey('n'); d.run(40); d.clickIn(100, 45); n.loaded('', ''); n.check('Don\'t save');
+  n.ctrlKey('n'); d.dlgClick(1); n.check('the Cancel button');
+  n.ctrlKey('n'); d.dlgClick(0); n.loaded('', ''); n.check('Don\'t save');
   n.type('one'); n.ctrlKey('n'); d.press(['\n']); must(d.b(N.MODE), 1, 'Save of an unnamed text: Save As'); d.press(['\n']); n.loaded('', ''); n.check('saved, then new'); must(n.file('NOTE.TXT'), 'one', 'what was saved');
   n.type('two'); n.menu(0, 0); d.press(['\n']); d.press([' ', '^']); n.check('Save As cancelled: nothing thrown away');
   n.menu(0, 1); d.press(['s']); n.typeName('b'); d.press(['\n']); must(d.b(N.MODE), 1, 'saved, then the Open list'); must(n.file('B.TXT'), 'two', 'B.TXT'); n.typeName('note'); d.press(['\n']); n.loaded('NOTE.TXT', 'one'); n.check('opened');
-  n.type('1'); n.openDialog(); d.run(40); d.clickIn(30, 45); n.typeName('b'); d.press(['\n']); n.loaded('B.TXT', 'two'); n.check('Save button, then open'); must(n.file('NOTE.TXT'), '1one', 'saved on the way');
+  n.type('1'); n.openDialog(); d.dlgClick(2); n.typeName('b'); d.press(['\n']); n.loaded('B.TXT', 'two'); n.check('Save button, then open'); must(n.file('NOTE.TXT'), '1one', 'saved on the way');
 };
 
 sections.note_menus = () => {
@@ -790,7 +794,7 @@ sections.note_menus = () => {
   n.menu(1, 4); n.m.s = 'words here'; n.m.cur = 10; n.m.ukind = 3; n.m.upos = 0; n.m.uins = 10; n.m.gone = ''; n.check('Paste');
   n.menu(1, 0); n.m.s = ''; n.m.cur = 0; n.m.ukind = 0; n.check('Undo');
   n.menu(1, 6); n.m.anch = 0; n.m.cur = 0; n.m.selon = 1; n.check('Select All of nothing');
-  n.menu(0, 0); must(d.b(N.MODE), 2, 'New from the menu asks'); openMenu(0); must(greyed().slice(0, 4), [true, true, true, true], 'greyed while asking'); n.away();
+  n.menu(0, 0); must(d.b(N.MODE), 2, 'New from the menu asks'); openMenu(0); must(d.peek(0xE7E0), 0, 'no menu opens over the question'); d.press([' ', '^']); d.settle(); n.check('Esc: as it was');
 };
 
 sections.note_scroll = () => {
@@ -905,10 +909,10 @@ sections.note_overwrite = () => {
   n.type('new'); n.ctrlKey('s'); d.press(['\n']); must(n.fmsg(), 'That file is there. Replace it?', 'asked'); must(n.file('NOTE.TXT'), 'PRECIOUS', 'untouched');
   d.press([' ', '^']); d.press([' ', '^']);
   n.menu(0, 3); n.typeName('keep');
-  const y = d.g().h - 7;
-  d.clickIn(30, y); must(d.b(F.ON), 2, 'a click on Save asks'); d.paintOk('asking');
-  d.clickIn(30, y); must(d.b(F.ON), 1, 'the second is on Cancel'); must(n.file('KEEP.TXT'), 'KEEP ME', 'untouched');
-  d.clickIn(30, y); d.clickIn(100, y); must(n.file('KEEP.TXT'), 'new', 'the Replace button'); must(d.b(N.MODE), 0, 'and the list is gone');
+  const y = d.boxH() - 7;
+  d.boxClick(30, y); must(d.b(F.ON), 2, 'a click on Save asks'); d.paintOk('asking');
+  d.boxClick(30, y); must(d.b(F.ON), 1, 'the second is on Cancel'); must(n.file('KEEP.TXT'), 'KEEP ME', 'untouched');
+  d.boxClick(30, y); d.boxClick(100, y); must(n.file('KEEP.TXT'), 'new', 'the Replace button'); must(d.b(N.MODE), 0, 'and the list is gone');
 };
 
 // a CR LF file grown past what CR LF can be saved as
@@ -925,7 +929,7 @@ sections.note_crlf = () => {
 sections.note_open = () => {
   const n = notepad(), d = n.d;
   d.disk.put('OVER.TXT', Buffer.alloc(7650, 'y')); n.type('unsaved work');
-  n.openDialog(); d.press(['d']); n.typeName('over'); d.press(['\n']); n.m.ukind = 0; n.check('too big after Don\'t save: kept'); must(n.msg(), 'Too big to open (7600)', 'why');
+  n.openDialog(); d.press(['d']); n.typeName('over'); d.press(['\n']); alertBox(n, 'too big'); n.m.ukind = 0; n.check('too big after Don\'t save: kept'); must(n.msg(), 'Too big to open (7600)', 'why');
   for (const [name, raw, out] of [['A.TXT', 'a\nb\rc\nd\n', 'a\nb\nc\nd\n'], ['B.TXT', 'a\nb\r\nc\r\nd\r\n', 'a\r\nb\r\nc\r\nd\r\n'], ['C.TXT', 'a\rb\rc\nd', 'a\rb\rc\rd']]) {
     n.openFile(name, raw); n.ctrlKey('s'); must(n.file(name), out, name + ': the commonest line end');
   }

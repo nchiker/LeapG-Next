@@ -773,12 +773,14 @@ fd_draw:ld (UI_WIN),ix
         cp 2
         jr nz,.plain
         ld de,fd_s_cancel       ; asking: Cancel is where Save was, so a double click does not write over
-        ld hl,4
-        ld b,64
+        ld hl,8
+        ld b,60
+        ld c,0
         call fd_button
         ld de,fd_s_replace
-        ld hl,70
+        ld hl,78
         ld b,62
+        ld c,1                  ; the default
         call fd_button
         jr .msg
 .plain:
@@ -787,20 +789,23 @@ fd_draw:ld (UI_WIN),ix
         or a
         jr z,.b1
         ld de,fd_s_bsave
-.b1:    ld hl,4
-        ld b,64
+.b1:    ld hl,8
+        ld b,56
+        ld c,1
         call fd_button
         ld de,fd_s_cancel
-        ld hl,70
+        ld hl,78
         ld b,56
+        ld c,0
         call fd_button
         ld de,fd_s_showall
         ld a,(FD_ALL)
         or a
         jr z,.b3
         ld de,fd_s_showkind
-.b3:    ld hl,132
+.b3:    ld hl,144
         ld b,72
+        ld c,0
         call fd_button
 .msg:   ld hl,(FD_MSG)
         ld a,h
@@ -811,34 +816,31 @@ fd_draw:ld (UI_WIN),ix
         ld a,(ix+WIN_H)
         sub 11
         ld c,a
-        ld hl,212
+        ld hl,224
         ld a,(FD_ON)
         cp 2
         jr nz,.m
-        ld hl,136
+        ld hl,152
 .m:     jp ui_text
-; DE = label, HL = x, B = width: a button on the bottom line
+; DE = label, HL = x, B = width, C = 1 the default: a button on the bottom line, as a dialog's
 fd_button:
-        push de
-        ld e,b
-        ld d,0
+        ld (BLAB),de
+        ld (BX),hl
+        ld a,c
+        ld (BFL),a
+        ld l,b
+        ld h,0
+        ld (BW),hl
         ld ix,(UI_WIN)
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld (ORGX),hl
+        ld a,(ix+WIN_Y)
+        ld (ORGY),a
         ld a,(ix+WIN_H)
         sub 13
-        ld c,a
-        ld b,11
-        push hl
-        push bc
-        ld a,5
-        call ui_frame
-        pop bc
-        pop hl
-        ld de,8
-        add hl,de
-        inc c
-        inc c
-        pop de
-        jp ui_text
+        ld (BY),a
+        jp button
 ; C = the entry, D = the row, E = the column: its name (and size, where there is room)
 fd_one: ld hl,8
         ld a,e
@@ -1158,25 +1160,25 @@ fd_click:
         or a
         jp nz,fd_none
         ld a,l
-        cp 4
+        cp 8
         jp c,fd_none
         cp 68
         jr c,.first
-        cp 70
+        cp 78
         jp c,fd_none
         ld e,a
         ld a,(FD_ON)
         cp 2
         ld a,e
         jr nz,.second
-        cp 132
+        cp 140
         jp c,fd_yes
         jp fd_none
-.second:cp 126
+.second:cp 134
         jp c,fd_cancel
-        cp 132
+        cp 144
         jp c,fd_none
-        cp 204
+        cp 216
         jp nc,fd_none
         ld a,(FD_ON)
         cp 2
@@ -1207,7 +1209,51 @@ fd_click:
         cp c
         jp z,fd_none
         jp c,fd_none
-        ld de,-8
+        ld ix,(UI_WIN)          ; on the scroll bar: a page up in its top half, down below
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        push hl
+        ld hl,-14
+        add hl,de
+        ex de,hl
+        pop hl
+        or a
+        sbc hl,de
+        add hl,de
+        jr c,.names
+        add a,a
+        add a,a
+        add a,LISTY
+        cp b                    ; carry = below the middle
+        ld a,(FD_ROWS)
+        ld c,a
+        ld a,(FD_TOP)
+        jr c,.down
+        sub c
+        jr nc,.to
+        xor a
+        jr .to
+.down:  add a,c
+        ld e,a
+        ld a,(FD_COUNT)
+        ld hl,FD_COLS
+        add a,(hl)
+        dec a
+        ld d,(hl)
+        ld b,255
+.rows:  inc b
+        sub d
+        jr nc,.rows
+        ld a,b                  ; the last top: the rows there are, less those shown
+        sub c
+        jr nc,.last
+        xor a
+.last:  cp e
+        jr c,.to
+        ld a,e
+.to:    ld (FD_TOP),a
+        jp fd_stay
+.names: ld de,-8
         add hl,de
         bit 7,h
         jp nz,fd_none
@@ -1512,7 +1558,7 @@ K_ROOM: push bc
         cp c
         jr nc,.x
         ld (ix+WIN_H),c
-.x:     ld hl,504               ; X no further right than 504 - W
+.x:     ld hl,512               ; X no further right than 512 - W
         or a
         sbc hl,de
         ld e,(ix+WIN_X)
@@ -1521,7 +1567,7 @@ K_ROOM: push bc
         res 0,l
         ld (ix+WIN_X),l
         ld (ix+WIN_X+1),h
-        ld a,180
+        ld a,192
         sub (ix+WIN_H)
         cp (ix+WIN_Y)
         jr nc,.all

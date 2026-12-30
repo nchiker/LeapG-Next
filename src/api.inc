@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 10
+API_VER equ 11
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -115,3 +115,11 @@ K_FDFIND  equ $0199
 K_ENDINGS equ $019C             ; HL = text, BC = length: CR LF and LF to CR in place. BC = the new length, A = the
                                 ; commonest kind (0 LF, 1 CR, 2 CR LF)
 K_ROOM    equ $019F             ; HL = width, C = height: my window at least this size, moved in if need be
+; version 11 (docs/API11.md, docs/PROGRAMS.md): dialog boxes. A call only asks: the box opens when your routine has
+; returned, and your key routine gets KEY_DIALOG when it has been answered. Nothing of yours runs while it is up.
+K_DIALOG   equ $01A2            ; HL = the block, kept in your memory while the box is up. Carry = one is up already
+K_FILEBOX  equ $01A5            ; A = 0 Open, 1 Save As; HL = extension ("TXT",0); DE = the name offered; BC = the file's
+                                ; own name, which Save writes over without asking (0 = none). Uses FD_RAM. Carry as above.
+                                ; The answer: 1 a name was chosen (FD_NAME), 2 cancelled
+K_DLGSEL   equ $01A8            ; A = the answer: the button (0 = the first), or the file box's 1 or 2
+KEY_DIALOG equ 5

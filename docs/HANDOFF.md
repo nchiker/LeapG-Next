@@ -1,7 +1,7 @@
 # Hand-off and runbook (overnight, 2026-12-28)
 
 Read this, then `CLAUDE.md`, then `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window kernel), `LOADING.md`,
-`POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`; for program writers `PROGRAMS.md` and `src/api.inc` (API 10; Notepad and Write: `API7.md`).
+`POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`; for program writers `PROGRAMS.md` and `src/api.inc` (API 11; Notepad and Write: `API7.md`).
 
 ## Where it stands
 Branch `main`. Commits from this night are **not pushed** (push only when the owner asks; `nchiker/LeapG-Next`, private).

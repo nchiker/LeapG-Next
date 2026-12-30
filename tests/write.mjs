@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createMemoryDisk } from '../vendor/hw-core/core/storage-part.js';
-import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PROGS, BANK, MENU, MX0, current } from './harness.mjs';
+import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PROGS, BANK, MENU, MX0, current, DBX, DBY, DBTY, DTX, DIY, DXS } from './harness.mjs';
 
 const SEED = Number(process.env.SEED ?? 1);
 const LGP = { WRITE: read('build/lgp/WRITE.LGP'), NOTEPAD: read('build/lgp/NOTEPAD.LGP') };
@@ -385,10 +385,12 @@ sections.random = () => {
 const textOf = (n) => Array.from({ length: n }, (_, i) => (i % 61 === 60 ? '\r' : i % 7 === 6 ? ' ' : 'abcdefghij'[i % 10])).join('');
 const load = (w, name) => {                        // Open, the name typed; a .TXT is under "All files"
   w.d.ctrl('o');
-  if (!name.endsWith('.wri')) w.d.clickIn(160, w.d.g().h - 8);
+  if (!name.endsWith('.wri')) w.d.boxClick(180, w.d.boxH() - 7);
   for (const c of name.toLowerCase()) w.d.chr(c);
   w.d.press(['\n']); w.d.settle(); w.d.settle();
 };
+// what failed is said in a box too: it is up, painted right, and Enter puts it away
+const alert = (w, what) => { const { d } = w; d.settle(); must([d.b(S.MODE), d.dlg().state], [5, 3], what + ': said in a box'); d.paintOk(what + ': the box'); d.press(['\n']); d.settle(); must(d.b(S.MODE), 0, what + ': OK'); };
 const msg = (d) => { const a = d.wd(S.MSG); if (!a) return ''; let s = ''; for (let i = 0; i < 60; i++) { const c = d.b(a + i); if (!c) break; s += String.fromCharCode(c); } return s; };
 const wri = (s, a, page = 0) => new Uint8Array([...Buffer.from('WRI1'), page, 0, s.length & 255, s.length >> 8, ...Buffer.from(s, 'latin1'), ...a]);
 
@@ -467,11 +469,11 @@ sections.files = () => {
   // typed .TXT for a styled text: written, and it says the styles are not there
   d.ctrl('s'); w.check('Save again', { paint: false });
   d.pick(1, 3); must(d.b(S.MODE), 1, 'Save As'); for (const c of 'p.txt') d.chr(c); d.press(['\n']); d.settle();
-  must(msg(d), 'Saved as text: styles not kept', 'said'); m.undo = null; m.dirty = true;
+  must(msg(d), 'Saved as text: styles not kept', 'said'); alert(w, 'styles not kept'); m.undo = null; m.dirty = true;
   w.check('still changed'); must(String.fromCharCode(...disk.get('P.TXT')), m.s.replace(/\r/g, '\r\n'), 'P.TXT');
   d.ctrl('n'); must(d.b(S.MODE), 2, 'asked before New'); d.press(['d']); d.settle(); m.reset(); w.check('not saved, new');
-  load(w, 'bad.wri'); must(msg(d), 'Not a Write file', 'a bad file');
-  load(w, 'big.txt'); must(msg(d), 'Too big to open', 'a big one');
+  load(w, 'bad.wri'); must(msg(d), 'Not a Write file', 'a bad file'); alert(w, 'a bad file');
+  load(w, 'big.txt'); must(msg(d), 'Too big to open', 'a big one'); alert(w, 'a big one');
   load(w, 'full.txt'); m.set(textOf(4000)); w.check('4000 characters open', { paint: false }); d.paintOk('a full document');
   d.chr('y'); w.check('full: a letter is refused', { paint: false }); must(msg(d), 'The text is full (4000)', 'said');
   d.ctrl('a'); d.ctrl('c'); d.press(['^', ' ']); d.ctrl('v'); must(d.wd(S.LEN), 4000, 'a paste into a full text adds nothing'); d.paintOk('after it');
@@ -481,8 +483,8 @@ sections.files = () => {
   d.ctrl('n'); m.reset(); w.check('New after that');
   // no card, a locked card
   w.str('k'); disk.setMedia(false); d.ctrl('s'); must(d.b(S.MODE), 1, 'Save As with no card'); d.press(['\n']); must(d.b(S.MODE), 1, 'the list stays, saying why'); d.paintOk('no card'); d.esc(); d.settle();
-  disk.setMedia(true); disk.setReadOnly(true); d.ctrl('s'); d.press(['\n']); d.settle(); d.clickIn(100, d.g().h - 7); d.settle(); must(msg(d), 'Not saved: card full or locked', 'locked'); d.ctrl('p'); d.settle(); must(msg(d), 'Not printed: card full or locked', 'print, locked'); d.paintOk('after the failures');
-  disk.setReadOnly(false); d.ctrl('s'); d.press(['\n']); d.settle(); d.clickIn(100, d.g().h - 7); d.settle(); must(String.fromCharCode(...disk.get('DOC.WRI').slice(8, 9)), 'k', 'and then it saves');
+  disk.setMedia(true); disk.setReadOnly(true); d.ctrl('s'); d.press(['\n']); d.settle(); d.boxClick(100, d.boxH() - 7); d.settle(); must(msg(d), 'Not saved: card full or locked', 'locked'); alert(w, 'locked'); d.ctrl('p'); d.press(['\n']); d.settle(); must(msg(d), 'Not printed: card full or locked', 'print, locked'); alert(w, 'print, locked'); d.paintOk('after the failures');
+  disk.setReadOnly(false); d.ctrl('s'); d.press(['\n']); d.settle(); d.boxClick(100, d.boxH() - 7); d.settle(); must(String.fromCharCode(...disk.get('DOC.WRI').slice(8, 9)), 'k', 'and then it saves');
 };
 
 // the PostScript read back: paragraphs of runs
@@ -527,7 +529,7 @@ sections.print = () => {
   const attrs = Array.from({ length: long.length + 1 }, (_, i) => [1, 2, 1 | B, 1 | I, 1 | U, 0, 3, 1 | B | I | U][Math.floor(i / 97) % 8] | (Math.floor(i / 700) % 3 === 1 ? 0x20 : Math.floor(i / 700) % 3 === 2 ? 0x40 : 0));
   const w = writer({ files: { 'LONG.WRI': wri(long, attrs, 1) } }), { d, m } = w;
   w.str('A (short) one \\ with ()\r\r'); w.align(0x40); w.bold(); w.str('end'); w.bold();
-  d.ctrl('p'); d.settle();
+  d.ctrl('p'); must(d.b(S.MODE), 4, 'Print asks'); d.paintOk('the Print box'); d.press(['\n']); d.settle();
   let ps = Buffer.from(d.disk.get('UNTITLED.PS') ?? []).toString('latin1');
   must(msg(d), 'Printed to UNTITLED.PS', 'said');
   must(parsePs(ps.slice(ps.lastIndexOf(',LF') + 1, ps.indexOf('showpage\n%%EOF')).split('}def\n').pop()), modelParas(m), 'the paragraphs in the file');
@@ -538,7 +540,7 @@ sections.print = () => {
   w.check('printing changes nothing');
   d.ctrl('n'); d.press(['d']); d.settle(); m.reset();
   load(w, 'long.wri'); m.set(long, attrs);
-  d.ctrl('p'); d.settle(); d.settle();
+  d.ctrl('p'); d.press(['\n']); d.settle(); d.settle();
   ps = Buffer.from(d.disk.get('LONG.PS') ?? []).toString('latin1');
   must(parsePs(ps.slice(0, ps.indexOf('showpage\n%%EOF')).split('}def\n').pop()), modelParas(m), 'the long one');
   ok(ps.includes('/PW 595 def /PH 842 def'), 'on A4, as the file says');
@@ -547,6 +549,13 @@ sections.print = () => {
   w.check('after it');
   // the paper from the menu
   d.pick(1, 6); w.m.dirty = true; must(d.b(S.PAGE), 0, 'Letter chosen'); must(d.b(S.f_letter) & 2, 2, 'ticked'); w.check('Letter');
+  // the paper chosen in the Print box: the second radio button
+  d.ctrl('p'); d.arm(); d.click(d.peek(DBX) + d.peek(DBX + 1) * 256 + d.peek(DTX) + 6, 2 * (d.peek(DBY) + d.peek(DIY) + 14)); d.paintOk('A4 marked'); d.press(['\n']); d.settle();
+  must([d.b(S.PAGE), d.b(S.DIRTY)], [1, 1], 'A4 chosen in the box: the text is changed');
+  must(d.b(S.MODE), 3, 'its .PS is there: asked before replacing');
+  d.press(['\n']); d.settle();
+  ok(Buffer.from(d.disk.get('LONG.PS')).toString('latin1').includes('/PW 595 def'), 'and printed on it');
+  d.ctrl('p'); d.press(['c']); d.settle(); must([d.b(S.MODE), d.b(S.PAGE)], [0, 1], 'Cancel');
 };
 
 sections.close = () => {
@@ -557,7 +566,7 @@ sections.close = () => {
   d.closeBox(); ok(d.isOpen(), 'changed: it stays'); must(d.b(S.MODE), 2, 'and asks'); d.paintOk('the question');
   d.press([' ', '^']); d.settle(); ok(d.isOpen() && !d.b(S.MODE), 'Esc: still there'); w.check('text kept');
   d.pick(1, 9); ok(d.isOpen(), 'File > Close window asks too'); must(d.b(S.MODE), 2, 'asking');
-  d.run(40); d.clickIn(200, 45); ok(d.isOpen() && !d.b(S.MODE), 'Cancel'); w.check('still there');
+  d.dlgClick(1); ok(d.isOpen() && !d.b(S.MODE), 'Cancel'); w.check('still there');
   d.closeBox(); d.press(['\n']); must(d.b(S.MODE), 1, 'Save of an unnamed text: Save As'); d.paintOk('the list');
   d.esc(); d.settle(); ok(d.isOpen() && !d.b(S.MODE), 'cancelled: the window stays'); w.check('kept', { paint: false });
   d.closeBox(); d.press(['\n']); d.press(['\n']); d.settle(); ok(!d.isOpen(), 'saved, then closed');
@@ -566,9 +575,10 @@ sections.close = () => {
   w.str('gone'); d.closeBox(); d.press(['d']); d.settle(); ok(!d.isOpen(), "Don't save: closed"); d.paintOk('after it');
   // with the file list up
   d.load(['WRITE'], { keepList: true }); d.settle(); m.reset();
-  d.ctrl('o'); d.closeBox(); d.settle(); ok(!d.isOpen(), 'the list up, nothing to lose: closed');
+  d.ctrl('o'); d.closeBox(); d.settle(); ok(d.isOpen() && d.b(S.MODE) === 1, 'the file box up: nothing else takes a click');
+  d.press([' ', '^']); d.settle(); d.closeBox(); d.settle(); ok(!d.isOpen(), 'and after it, nothing to lose: closed');
   d.load(['WRITE'], { keepList: true }); d.settle(); m.reset();
-  w.str('ab'); d.ctrl('o'); d.press(['d']); d.settle(); d.closeBox(); d.settle(); must(d.b(S.MODE), 2, 'the list up, changed: asked'); d.paintOk('asked over the list');
+  w.str('ab'); d.ctrl('o'); d.press(['d']); d.settle(); d.press([' ', '^']); d.settle(); d.closeBox(); d.settle(); must(d.b(S.MODE), 2, 'Open given up, still changed: asked'); d.paintOk('asked');
   d.press([' ', '^']); d.settle(); m.undo = null; w.check('kept');
 };
 
@@ -584,7 +594,7 @@ sections.close_notepad = () => {
   must(String.fromCharCode(...(d.disk.get('NOTE.TXT') ?? [])), 'kept', 'NOTE.TXT'); d.paintOk('after');
   // saved text closes at once
   d.load(['NOTEPAD'], { keepList: true }); d.settle();
-  d.str('a'); d.ctrl('s'); d.press(['\n']); d.settle(); d.clickIn(100, d.g().h - 7); d.settle(); d.closeBox(); ok(!d.isOpen(), 'saved: closes at once');
+  d.str('a'); d.ctrl('s'); d.press(['\n']); d.settle(); d.boxClick(100, d.boxH() - 7); d.settle(); d.closeBox(); ok(!d.isOpen(), 'saved: closes at once');
 };
 
 // ---- faults found in review: each fails without its fix ------------------------------------------------------------
@@ -646,7 +656,8 @@ sections.fix_double = () => {                      // the second of a double cli
   for (const program of ['WRITE', 'NOTEPAD']) {
     const d = open({ programs: [program] });
     d.str('precious'); d.closeBox();
-    const g = d.g(), dont = () => d.click(g.x + 120, 2 * (g.y + 45));
+    const dont = () => d.click(d.peek16(DBX) + d.peek16(DXS) + 30, 2 * (d.peek(DBY) + d.peek(DBTY) + 5));
+    d.settle();
     dont(); d.turn(); dont(); d.run(10); dont();
     ok(d.isOpen(), `${program}: clicked at once: still asking`);
     d.run(40); d.settle();
@@ -669,12 +680,14 @@ sections.fix_print = () => {                       // printing never replaces un
   d.str('my letter'); d.ctrl('s'); for (const c of 'my.ps') d.chr(c); d.press(['\n']); d.settle();
   d.ctrl('p'); d.settle();
   must([msg(d), chars(d.disk.get('MY.PS'))], ['Not printed: this file is the .PS', 'my letter'], 'MY.PS is the text');
+  d.press(['\n']); d.settle();
   d.ctrl('n'); d.str('other'); d.ctrl('s'); d.press(['\n']); d.settle();
-  d.ctrl('p'); d.settle(); must([d.b(S.MODE), chars(d.disk.get('DOC.PS'))], [3, 'mine'], 'asked first'); d.paintOk('the question');
+  const print = () => { d.ctrl('p'); d.press(['\n']); d.settle(); };
+  print(); must([d.b(S.MODE), chars(d.disk.get('DOC.PS'))], [3, 'mine'], 'asked first'); d.paintOk('the question');
   d.esc(); d.settle(); must([d.b(S.MODE), chars(d.disk.get('DOC.PS'))], [0, 'mine'], 'Esc: kept');
-  d.ctrl('p'); d.settle(); d.run(40); d.clickIn(200, 45); d.settle(); must([d.b(S.MODE), chars(d.disk.get('DOC.PS'))], [0, 'mine'], 'Cancel: kept');
-  d.ctrl('p'); d.settle(); d.run(40); d.clickIn(30, 45); d.settle(); must(chars(d.disk.get('DOC.PS')).slice(0, 4), '%!PS', 'Replace');
-  d.ctrl('p'); d.settle(); d.press(['\n']); d.settle(); must([d.b(S.MODE), msg(d)], [0, 'Printed to DOC.PS'], 'Enter replaces');
+  print(); d.dlgClick(0); d.settle(); must([d.b(S.MODE), chars(d.disk.get('DOC.PS'))], [0, 'mine'], 'Cancel: kept');
+  print(); d.dlgClick(1); d.settle(); must(chars(d.disk.get('DOC.PS')).slice(0, 4), '%!PS', 'Replace');
+  print(); d.press(['\n']); d.settle(); must([d.b(S.MODE), msg(d)], [0, 'Printed to DOC.PS'], 'Enter replaces');
 };
 
 sections.fix_crlf = () => {                        // a CR LF text grown past what opens is saved with LF
@@ -694,11 +707,11 @@ sections.fix_open = () => {                        // a failed Open leaves the t
   const w = writer({ files: { 'L.WRI': wri(s, attrs), 'BAD.WRI': Buffer.from('nonsense here'), 'LIAR.WRI': liar, 'BIG.TXT': Buffer.from('q'.repeat(4050)), 'HUGE.TXT': Buffer.from('q'.repeat(9000)), 'S.TXT': Buffer.from('short') } }), { d, m } = w;
   load(w, 'l.wri'); m.set(s, attrs);
   for (const [name, said] of [['bad.wri', 'Not a Write file'], ['liar.wri', 'Not a Write file'], ['big.txt', 'Too big to open'], ['huge.txt', 'Too big to open']]) {
-    load(w, name); m.undo = null; must(msg(d), said, name); w.check(`${name}: the text stays`);
+    load(w, name); m.undo = null; must(msg(d), said, name); alert(w, name); w.check(`${name}: the text stays`);
   }
   const read = d.disk.read;
   d.disk.read = () => ({ error: 6 });
-  load(w, 's.txt'); must(msg(d), 'Cannot read the card', 'a card that stops'); w.check('the text stays then too');
+  load(w, 's.txt'); must(msg(d), 'Cannot read the card', 'a card that stops'); alert(w, 'a card that stops'); w.check('the text stays then too');
   d.disk.read = read;
   load(w, 's.txt'); must(textNow(d), 'short', 'and then it opens');
 };
@@ -708,11 +721,12 @@ sections.fix_small = () => {                       // the question in the smalle
     const d = open({ programs: [program] });
     d.str('precious');
     let g = d.g(); d.drag(g.x + g.w - 5, 2 * (g.y + g.h) - 4, 40, 40); d.settle();
-    d.closeBox(); d.settle(); g = d.g();
-    ok(g.w >= 264 && g.h >= 56 && g.x + g.w <= 512 && g.y + g.h <= 192, `${program}: room for the question: ${g.w} x ${g.h}`);
+    g = d.g();
+    d.closeBox(); d.settle();
+    eq(d.g(), g, `${program}: the window stays as it is`); ok(d.dlg().w >= 264 && d.dlg().state === 3, `${program}: a box of its own size`);
     d.paintOk(`${program}: asked`);
-    d.run(40); d.clickIn(200, 45); d.settle(); ok(d.isOpen(), `${program}: Cancel is there to click`);
-    d.closeBox(); d.settle(); d.run(40); d.clickIn(120, 45); d.settle(); ok(!d.isOpen(), `${program}: and Don't save`);
+    d.dlgClick(1); d.settle(); ok(d.isOpen(), `${program}: Cancel is there to click`);
+    d.closeBox(); d.settle(); d.dlgClick(0); d.settle(); ok(!d.isOpen(), `${program}: and Don't save`);
   }
 };
 

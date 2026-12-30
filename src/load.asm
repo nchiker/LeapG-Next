@@ -220,12 +220,12 @@ fitwin: res 0,(ix+WIN_X)
         ld h,(ix+WIN_W+1)
         ld de,96
         call umax
-        ld de,504
+        ld de,512
         call umin
         ld (ix+WIN_W),l
         ld (ix+WIN_W+1),h
         ex de,hl
-        ld hl,504
+        ld hl,512
         or a
         sbc hl,de               ; the rightmost x
         ex de,hl
@@ -238,12 +238,12 @@ fitwin: res 0,(ix+WIN_X)
         cp 24
         jr nc,.h0
         ld a,24
-.h0:    cp 173
+.h0:    cp 185
         jr c,.h1
-        ld a,172
+        ld a,184
 .h1:    ld (ix+WIN_H),a
         ld b,a
-        ld a,180
+        ld a,192
         sub b                   ; the lowest y
         ld b,a
         ld a,(ix+WIN_Y)
