@@ -1,6 +1,6 @@
 // "Programs" and the .LGP icon block (docs/LAUNCHER.md).
 //   node tools/build-desk.mjs && node tests/launcher.mjs
-// Environment: ONLY=format,loads,refusals,grid,clicks,keys,reads,line,silent,chosen,entered,edges,leak (default all); PLANT=1: every section must fail.
+// Environment: ONLY=format,loads,refusals,grid,clicks,keys,reads,line,silent,late,chosen,cardout,entered,edges,leak (default all); PLANT=1: every section must fail.
 import { readFileSync } from 'node:fs';
 import { boot, sections, runSections, createMemoryDisk, assemble, read, sym, ok, eq, PLANT, PROGS, ZLIST, BANK, ARROW } from './harness.mjs';
 import { withIcon, HEAD, BLOCK, ICON_BYTES } from '../tools/lgp.mjs';
@@ -272,6 +272,26 @@ sections.silent = () => {
   d.paintOk('after a silent card');
 };
 
+// a file answered late (6 s) with an error is that file's fault, not a silent card: those after it are still read
+sections.late = () => {
+  const c = disk({ A: lgp('COUNTER'), B: lgp('PUZZLE'), C: lgp('CALC') });
+  const FRAMES = 0xE044, open = c.open.bind(c);
+  let d, t0 = null;
+  c.open = (name, mode, now) => {
+    if (mode !== 'read' || name !== 'A.LGP') return open(name, mode, now);
+    t0 ??= d.peek16(FRAMES);
+    if (((d.peek16(FRAMES) - t0) & 0xFFFF) < 360) return PENDING;
+    t0 = null;
+    return { error: 6 };
+  };
+  d = boot(c);
+  d.press(['x']); d.press(['x']);
+  for (const [k, what] of [['3', 'asked for'], ['r', 'R']]) {
+    tap(d, k, 1200); d.settle();
+    eq([lv(d, BUSY), ...[0, 1, 2].map((i) => lslot(d, i).state)], [0, 2, PLANT ? 0 : 1, 1], what + ': the two after it have icons');
+  }
+};
+
 // the chosen program stays chosen when the list changes; R forgets a name that has gone
 sections.chosen = () => {
   const c = disk({ A: lgp('COUNTER'), B: lgp('PUZZLE'), C: STATIC });
@@ -291,6 +311,22 @@ sections.chosen = () => {
   c.put('A.LGP', (() => { const b = Uint8Array.from(lgp('COUNTER')); b[HEAD + 2] = 1; b[HEAD + 3] = 0x20; return b; })());
   d.press(['r']);
   eq(lslot(d, 2).state, 2, 'a block longer than 8K: no icon, as the loader refuses it');
+};
+
+// the card taken out and put back: the chosen program is not lost, however many readings fail in between
+sections.cardout = () => {
+  const c = disk({ A: lgp('COUNTER'), B: lgp('PUZZLE'), C: lgp('CALC') });
+  const d = boot(c);
+  only(d);
+  d.press(['j'], 1); d.press(['j'], 1);
+  for (const fails of [1, 2]) {
+    c.setMedia(false);
+    for (let i = 0; i < fails; i++) d.press(['r']);
+    eq([lv(d, STATE), lv(d, COUNT)], [2, 0], 'no card');
+    c.setMedia(true);
+    d.press(['r']);
+    eq([lv(d, STATE), lv(d, COUNT), lv(d, SEL)], [1, 3, PLANT ? 0 : 2], `after ${fails} failed readings C is still the chosen one`);
+  }
 };
 
 sections.entered = () => {

@@ -121,7 +121,8 @@ G_IMAGE:ld (ISRC),hl
 
 ; As G_IMAGE, but pixels of colour A are left as they are: the picture goes by DMA to picture 1's spare lines
 ; (ICLINE on) and the chip's see-through copy puts it on the screen. GA w even up to 512, h up to 64 lines; HL in
-; $8000-$DFFF. Carry = refused (a bad size, or not there) and nothing drawn.
+; $8000-$DFFF. Carry = refused (a bad size) and nothing drawn. Pixels the DMA cannot take (elsewhere) are drawn as
+; G_IMAGE does, colour A too.
 ICLINE  equ 320                 ; lines 320-383 (304-311 are Paint's pattern strip)
 G_IMAGEK:
         ld (IKEY),a

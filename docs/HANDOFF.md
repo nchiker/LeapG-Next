@@ -9,10 +9,10 @@ Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking docu
 (`programs/files-mgr.asm` to `FILES.LGP`, `tests/files.mjs`; `programs/files.asm` is the other thing, the built-in
 "Programs"). Opus reviewed the
 kernel calls, editors, launcher and Files, and the findings are fixed. Opus also
-reviewed the last two fix commits (`a8c0b07`, `ee5381e`): nothing blocks a push. **Open**, both in "Programs" only, lab:
-a program file that answers with an error after more than 4.3 s stops the icons of those after it (`programs/files.asm`,
-`tick`); a failed card read can lose the chosen program, so an older choice comes back (`.fail`, call `keep` first);
-pushed. Sent to the
+reviewed the last two fix commits (`a8c0b07`, `ee5381e`): nothing blocks a push. Two small faults it
+left in "Programs" (a late error from one program file stopped the icons of those after it; a failed card read could lose
+the chosen program) are **fixed, lab only, not yet Opus reviewed or on the board**. Stage 8 is pushed (not these fixes).
+Sent to the
 board's card on 2026-12-30; the owner looked and said "everything looks good". Which checks of `RUNBOOK.md` (launcher,
 F1-F8) were done was not said, so none is marked passed.
 

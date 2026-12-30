@@ -600,9 +600,9 @@ tick:   ld (WINP),ix
         pop de
         or a
         sbc hl,de
-        ld a,h                  ; over 255 frames and nothing to show: the card is not answering (each wait is 768)
-        or a
-        jr z,.did
+        ld a,h                  ; a wait given up takes 768 frames or more: the card is not answering. A shorter turn that
+        cp 3                    ; got no icon had its answer
+        jr c,.did
         ld a,(SLOT)
         call slotat
         ld de,S_STATE
@@ -815,7 +815,8 @@ scan:   xor a
         add hl,de
         ld (FIRST),hl
         jr .page
-.fail:  ld a,2
+.fail:  call keep               ; before COUNT goes (it does nothing once nothing is listed)
+        ld a,2
         ld (STATE),a
         xor a
         ld (COUNT),a
