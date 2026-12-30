@@ -35,8 +35,12 @@ cwait:  push de
         scf
         ret
 
-; HL = name (zero ends it), E = command (1 read, 2 write): open it. Carry = could not.
-fopen:  ld a,4
+; HL = name (zero ends it), E = command (1 read, 2 write): open it. Carry = could not, or one is open.
+fopen:  ld a,(FOPEN)
+        or a
+        scf
+        ret nz
+        ld a,4
         call creg
         and $80                 ; fitted?
         scf
@@ -132,9 +136,9 @@ K_WOPEN:ld de,0
         ret
 ; DE = bytes, BC = how many: added to it. Carry = failed, and the file is given up (the old one stays).
 K_WRITE:ld a,(FOPEN)
-        or a
+        cp 1                    ; open, and for writing
         scf
-        ret z
+        ret nz
         ld (BUFP),de
         ld (LEFT),bc
 wloop:  ld hl,(LEFT)
@@ -161,9 +165,9 @@ wloop:  ld hl,(LEFT)
 ; what was written takes the old file's place. Carry = failed.
 K_WCLOSE:
         ld a,(FOPEN)
-        or a
+        cp 1
         scf
-        ret z
+        ret nz
 ; The last buffer is written by FLUSH, not by CLOSE: if that fails (a full card) DISCARD still finds the old file.
 fcommit:REG $C2,5
         call cwait

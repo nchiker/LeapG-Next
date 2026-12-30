@@ -11,7 +11,8 @@ NWIN    equ 14
 FILESW  equ 2                   ; the built-in "Open a program"
 NBANK   equ 64                  ; added banks in 512K
 KBANKS  equ 8                   ; the kernel's: 0-3 as above (2 is the SYS overlay), 4-7 the other overlays
-POOL    equ KBANKS+3*NPROG      ; the first that a loaded program may take (the built-ins: 2 of code each, then 1 of data)
+CLIPBNK equ KBANKS+3*NPROG      ; the clipboard's (after the built-ins': 2 of code each, then 1 of data)
+POOL    equ CLIPBNK+1           ; the first that a loaded program may take
 MAXD    equ 8
 
 DONE    equ $E046
@@ -64,14 +65,15 @@ CUR     equ $F068               ; the record being drawn (the drawing calls use 
 WINS    equ $E100               ; NWIN x 16
 ZLIST   equ $E1E0               ; the open windows' numbers, front first
 PROGS   equ $E200               ; NWIN x 16: code bank, code bank, data bank, the name (8, zero filled)
-BMAP    equ $E2E0               ; a byte an added bank: 0 = free
+BMAP    equ $E2E0               ; a byte an added bank: 0 = free, $FF = the kernel's, else the window + 1 that owns it
+NPAGE   equ 16                  ; a loaded program's extra banks ("pages"), at most
+PAGES   equ $6F00               ; NWIN x NPAGE: its pages' banks, code first, then data; 0 = no more
 TITLES  equ $E320               ; NWIN x 32, to $E4DF: the programs' titles
 PEND    equ $E700               ; a program asked for by K_RUN
 PNAME   equ $E701               ; its name, 8 bytes, zero filled
 FNAME   equ $E709               ; "NAME.LGP",0
 MSG     equ $E716               ; the line at the bottom: its address, 0 = none
 MSGLEN  equ $E718
-LBANKS  equ $E719               ; three banks being taken
 BOOTING equ $E71C               ; 1 while the desktop is being put back, 2 if a program was stopped in that
 RIDX    equ $E71D               ; the entry of the settings being put back
 RAWK    equ $E724               ; the key scan found, whatever the modifiers: 0 none
@@ -232,6 +234,11 @@ isr:    push af
         ENTRY api.K_DIALOG, K_DIALOG
         ENTRY api.K_FILEBOX, K_FILEBOX
         ENTRY api.K_DLGSEL, K_DLGSEL
+        ENTRY api.K_ROPEN, K_ROPEN
+        ENTRY api.K_READ, K_READ
+        ENTRY api.K_RCLOSE, K_RCLOSE
+        ENTRY api.K_BANK, K_BANK
+        ENTRY api.K_MOVE, K_MOVE
 
 K_VERSION:
         ld a,api.API_VER
@@ -423,12 +430,15 @@ header: ld c,a
         ld (ix+WIN_W),96
         ld (ix+WIN_Y),8
         ld (ix+WIN_H),24
-        ld hl,($800C)
-        ld bc,"G"*256+"L"
-        or a
-        sbc hl,bc
+        ld a,($800C)            ; "LG", or "LX" (a loaded program with pages)
+        cp "L"
         ret nz
-        ld hl,($800F)
+        ld a,($800D)
+        cp "G"
+        jr z,.mark
+        cp "X"
+        ret nz
+.mark:  ld hl,($800F)
         ld (ix+WIN_X),l
         ld (ix+WIN_X+1),h
         ld hl,($8011)
@@ -2562,7 +2572,6 @@ ticks:  ld a,(FRAMES)
         INCLUDE "draw.asm"
         INCLUDE "card.asm"
         INCLUDE "settings.asm"
-        INCLUDE "load.asm"
         INCLUDE "pointer.asm"
         INCLUDE "sprites.asm"
         INCLUDE "ui.asm"
@@ -2606,6 +2615,13 @@ K_PAINTING:
         INCLUDE "api7.asm"
         ASSERT $ <= PRBUF
         DISPLAY "resident 2: ", /D, PRBUF-$, " bytes free"
+        ASSERT PAGES+NWIN*NPAGE <= $7000
+
+        org $7000               ; resident, part 3: the rest of slot 3
+        INCLUDE "load.asm"
+        INCLUDE "banks.asm"
+        ASSERT $ <= $8000
+        DISPLAY "resident 3: ", /D, $8000-$, " bytes free"
 
 ; ---- the overlays: SYS is at its own address (bank 2); the others are assembled for $4000 and laid after the kernel
         org $4000

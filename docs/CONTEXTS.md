@@ -24,6 +24,8 @@ removes stack switching altogether. Cost: a dialog that waits for an answer must
   overlays call in by the `x_` entries (`ov_xxx` maps, calls, maps back; calls nest); an overlay calls resident code
   directly. A pointer kept after a call is to resident text. The interrupt never touches slot 2, and BREAK's way out,
   which drops the stack, shows SYS again.
+- Resident code is also at `$7000-$7FFF` (loading, pages, the stream read; where the clipboard was). The clipboard is in
+  added bank 17, shown in slot 2 while it is copied.
 - A program table in slot 7: for each program its three banks. **Calling a program** = write slots 4-6, then call; they are left mapped, and every call maps its own first. The
   interrupt handler touches only slots 0 and 7 and restores register `$27`'s selection.
 

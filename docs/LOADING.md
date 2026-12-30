@@ -13,12 +13,13 @@ Written and built overnight while the owner was away; the choices marked (defaul
 
 ## The file
 `NAME.LGP`: the image as at `$8000`, 22 to 16,384 bytes, with the header of `src/api.inc` and an API version no newer
-than the kernel's. On the board `c:` files are sent with `node tools/fpga-send.mjs NAME.LGP`.
+than the kernel's (a bigger program: "Programs with pages" below). On the board `c:` files are sent with `node tools/fpga-send.mjs NAME.LGP`.
 
 ## Kernel
 - 14 windows. Window n is program n. 0-2 are built in (Counter, the showpiece or a second Counter, Open a program).
-- Added banks: 0-7 kernel (with its overlays), 8-13 built-in code, 14-16 their data, **17-63 the pool** (3 banks a loaded program: 15 would fit,
-  the window table allows 11).
+- Added banks: 0-7 kernel (with its overlays), 8-13 built-in code, 14-16 their data, 17 the clipboard, **18-63 the pool** (3 banks
+  a loaded program and its pages; the window table allows 11 programs). The bank map `$E2E0` holds 0 (free), `$FF` (the
+  kernel's) or the owning window + 1; a program's page banks are at `$6F00`, 16 a window.
 - Count first, then take: a refusal changes nothing.
 - Slot 7: window records `$E100`, front order `$E1E0`, program table `$E200`, bank map `$E2E0`, titles `$E320-$E4DF`,
   settings buffer `$EE00`.
@@ -33,3 +34,30 @@ picture as they were; restart brings programs back; a missing file at restart is
 
 ## Board check (owner)
 Send the set and `COUNTER.LGP`; CAPS SHIFT + O; ENTER; type into it; `X`; open again; restart the machine.
+
+## Programs with pages (format 2, API 12)
+A program may ask for up to 16 more 8K banks, its **pages**: code pages, loaded from its file, then data pages, zero at
+start. They are numbered code first, from 0. The header says `"LX"` for `"LG"` and, after 31 bytes kept for the title:
+
+    ds $8035-$,0
+    db CODE_PAGES, DATA_PAGES           ; $8035, $8036: 16 together at most
+    dw BASE_END-$8000                   ; $8037: the base image's length, 57 to 16,384
+
+The file is the base image (exactly that long) and then each code page whole, 8,192 bytes each, assembled for `$A000`
+(`tests/fixtures/multi.asm` shows how, with `DISP`). A file of any other length is refused: cut and overlong files are
+found. An older kernel says it is not a program for this desktop.
+
+**Order:** the header is read (`K_ROPEN`, `K_READ`), checked, and 3 + code + data free banks counted; only then are any
+taken. Too few: "Not enough memory", nothing changed. A file that fails or has the wrong length later gives every bank
+back. Closing the window or BREAK gives them back too.
+
+**Calls** (`src/api.inc`): `K_BANK` shows one page at `$A000`; `K_MOVE` copies between the program's own memory and pages
+by DMA; both refuse what is not the program's. (The machine does not protect banks: a program that writes the slot
+registers itself can reach anything.) `K_ROPEN`, `K_READ`, `K_RCLOSE` read a file in pieces.
+
+**Tests** (`tests/banks.mjs`): banks and page table after loading; refusal by count; cut, overlong and bad files and a
+card that fails part way; banks back on close and BREAK (also in `init` with a page shown); `K_MOVE` edges and random
+against a model, no other bank changed; two programs; the stream read; the clipboard; a restart.
+
+**Board check (owner):** nothing of this has been on the board. It uses the DMA from added memory to added memory, which
+the Paint probe did not try (it tried video memory).
