@@ -19,6 +19,10 @@ Sent to the
 board's card on 2026-12-30; the owner looked and said "everything looks good". Which checks of `RUNBOOK.md` (launcher,
 F1-F8) were done was not said, so none is marked passed.
 
+**Next board check (owner, not yet done):** open Programs (CAPS SHIFT + `O`), choose an icon other than the first, take
+the card out, press `R`, put it back, press `R`: the same program should still be chosen. (The other launcher fix, a
+program file that fails slowly, cannot easily be caused on the board: lab only.)
+
 ## Rules for this work (owner)
 - Orchestrate with subagents: Haiku runs tests, Sonnet builds, **Opus reviews all code**. A problem not solved after two
   attempts goes to Opus, then Fable. Name the model on every call. The owner has agreed to Opus and Fable for this project.
