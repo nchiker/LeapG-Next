@@ -15,7 +15,7 @@ STYMASK equ $1F
 ALMASK  equ $60
 CR      equ 13
 LF      equ 10
-NCMD    equ 43
+NCMD    equ 49
 PGW_LET equ 468                 ; the text's width on paper (points = pixels): Letter and A4 less 72 point margins
 PGW_A4  equ 451
 PGH_LET equ 324                 ; and its height in units (648 and 698 points)
@@ -227,7 +227,20 @@ PFTMP   equ $D618               ; 2
 CLIPN   equ $D61A               ; how many rulers the clipboard keeps, and which of the text's they were
 CLIPRN  equ $D61B               ; CLIPR
 PMAP    equ $D63B               ; CLIPR: their numbers in this text ($FF not yet)
-ENDV    equ $D660
+; the faces (API 16): a style is a font byte (STYF) and a face byte (STYX); 0-31 are the font bytes in the system face
+STYX    equ $C300               ; 256
+GFACE   equ $D660               ; the face of the letter getl looked at last
+EFFF    equ $D661               ; the face shown: the typeface, and the outline and shadow all have
+EFFFM   equ $D662               ; 1 = the selection has typefaces mixed
+RFACE   equ $D663               ; the run's face
+FKEY    equ $D664               ; the face and size whose widths were looked up last
+FPGE    equ $D665               ; and their page
+FSLOTK  equ $D666               ; 4: what the pages of FONTW hold (face * 4 + size)
+FNEXT   equ $D66A
+SPFACE  equ $D66B               ; word: the face's bits kept, and put in (as SPROF for the font's)
+FACED   equ $D66D               ; the file being written has faces
+FMAP    equ $D700               ; 256, in SIGS: while a file is read, its styles' numbers here (nothing is drawn then)
+ENDV    equ $D680
 HDR     equ $D140               ; HFSZ: the header, and after it the footer (the two go to the file together)
 FTR     equ HDR+HFSZ
 HFBAK   equ FTR+HFSZ            ; HFSZ: the one being typed, as it was

@@ -388,8 +388,8 @@ sections.limits = () => {
   d.put(a, 0xC800, block);
   d.put(a, 0xC100, [...block]);                                     // (the program's block is at $C100)
   d.press(['n']);
-  const titles = ['Leap', 'A very long men', 'Menu1', 'Menu2', 'Menu3', 'View'];
-  eq(d.bar(), barX(PLANT ? DEFAULT : titles), 'four menus, titles cut to 15'); d.paintOk('four menus');
+  const titles = ['Leap', 'A very long men', 'Menu1', 'Menu2', 'Menu3', 'Menu4', 'View'];
+  eq(d.bar(), barX(PLANT ? DEFAULT : titles), 'five menus, titles cut to 15'); d.paintOk('five menus');
   d.openClick(1); eq(d.box().n, 20, '18 items, a line and Close window');
   eq(d.labels()[17], 'x'.repeat(31), 'a label cut to 31'); eq(d.labels()[19], 'Close window', 'last');
   d.hover(d.rowAt(19)); eq(d.peek(MSEL), 19, 'can be reached'); d.away(); d.paintOk('tall menu closed');

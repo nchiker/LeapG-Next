@@ -256,6 +256,9 @@ isr:    push af
         ENTRY api.K_PREND, x_prend
         ENTRY api.K_PGTAKE, K_PGTAKE
         ENTRY api.K_PGGIVE, K_PGGIVE
+        ENTRY api.G_XTEXT, x_xtext
+        ENTRY api.G_XTEXTW, x_xtextw
+        ENTRY api.K_WIDTHS, x_widths
 
 K_VERSION:
         ld a,api.API_VER
@@ -2690,4 +2693,12 @@ K_PAINTING:
         ASSERT $ <= $6000
         DISPLAY "overlay PICT: ", /D, $6000-$, " bytes free"
         ENT
-        SAVEBIN "build/desk/kernel.bin",0,$10000        ; banks 0-7 (the spare overlays 6 and 7 are zeros)
+        org $E000
+        DISP $4000
+        MODULE txt
+        INCLUDE "txt.asm"
+        ENDMODULE
+        ASSERT $ <= $6000
+        DISPLAY "overlay TXT: ", /D, $6000-$, " bytes free"
+        ENT
+        SAVEBIN "build/desk/kernel.bin",0,$10000        ; banks 0-7

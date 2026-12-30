@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 15
+API_VER equ 16
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -183,3 +183,13 @@ K_PGTAKE   equ $01E7            ; A = how many data pages more (zeros): A = the 
 K_PGGIVE   equ $01EA            ; A = how many of the last data pages back (only ones taken by K_PGTAKE); carry = refused.
                                 ; Call both from below $A000. K_PGGIVE shows your own code in slot 5 again (as K_BANK
                                 ; 255); K_PGTAKE leaves slot 5 as it was.
+
+; ---- faces (API 16, docs/API16.md). G_FTEXT's font byte and a face byte in E:
+G_XTEXT    equ $01ED            ; GA x, y, string, count; A = font, E = face. HL = x after the last letter
+G_XTEXTW   equ $01F0            ; GA string, count; A = font, E = face. HL = width
+K_WIDTHS   equ $01F3            ; HL = 96 bytes, A = font, E = face: the advances of codes 32-127 there
+FACE_SERIF   equ 1              ; 0 = the system's face
+FACE_SANS    equ 2
+FACE_TYPE    equ 3
+FACE_OUTLINE equ 4
+FACE_SHADOW  equ 8

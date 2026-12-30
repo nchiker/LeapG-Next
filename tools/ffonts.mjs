@@ -66,3 +66,65 @@ writeFileSync(new URL('../build/fwidth.bin', import.meta.url), Buffer.concat(wid
 writeFileSync(new URL('../build/ffont.inc', import.meta.url), '; made by tools/ffonts.mjs. A face: height, bytes a row, smeared, command bank, address as slot 1 shows it, bytes a letter,\n; underline row, its thickness, the italic lean left of the pen\n' +
   faces.map((f) => `        db ${f.s.H}, ${f.rb}, ${f.smear}, ${FBANK0 + f.bank}\n        dw $${(0x2000 + f.at).toString(16)}\n        db ${f.s.H * f.rb}, ${f.s.urow}, ${f.s.uth}, ${f.s.H >> 4}`).join('\n') + '\n');
 console.log('fonts', banks.length, 'banks,', banks.map((b) => b.used).join(' + '), 'bytes');
+
+// ---- the serif, sans and typewriter faces (fonts/adobe, docs/API16.md): X11 BDF bitmaps, a face over as many banks as
+// it takes. Each face: a head (96 advances, then 95 records of 8 bytes: the rows' command bank, address as slot 1 shows
+// it (word), the ink's left from the pen (signed), its first row, how many rows, bytes a row, the ink's width), and the
+// rows of its letters. build/xfont.bin: the banks, after ffont.bin's. build/xfont.inc: the table of src/txt.asm, by
+// ((typeface - 1) * 4 + size) * 2 + bold. build/xwidth.bin: 24 x 96 advances, for the tests.
+const BASE = [9, 12, 19, 25];           // lines above the letters' foot, as near Terminus's as the faces allow
+const PX = [11, 14, 24, 34];
+function bdf(name) {
+  const out = new Map();
+  let code = null, dw = 0, box = null, rows = null;
+  for (const l of readFileSync(new URL(`../fonts/adobe/${name}.bdf`, import.meta.url), 'latin1').split('\n')) {
+    const w = l.trim().split(' ');
+    if (w[0] === 'ENCODING') code = Number(w[1]);
+    else if (w[0] === 'DWIDTH') dw = Number(w[1]);
+    else if (w[0] === 'BBX') box = w.slice(1).map(Number);
+    else if (w[0] === 'BITMAP') rows = [];
+    else if (w[0] === 'ENDCHAR') { out.set(code, { dw, box, rows }); rows = null; }
+    else if (rows) rows.push(w[0]);
+  }
+  return out;
+}
+const xbanks = [];
+const put = (bytes) => {                // wholly inside one bank: the first with room
+  let i = xbanks.findIndex((b) => b.used + bytes.length <= BANK);
+  if (i < 0) { i = xbanks.length; xbanks.push({ used: 0, bytes: new Uint8Array(BANK) }); }
+  const at = xbanks[i].used;
+  xbanks[i].bytes.set(bytes, at); xbanks[i].used += bytes.length;
+  return { bank: FBANK0 + banks.length + i, addr: 0x2000 + at, i, at };
+};
+const xfaces = [], xwidths = [];
+for (const fam of ['tim', 'helv', 'cour']) for (let size = 0; size < 4; size++) for (let bold = 0; bold < 2; bold++) {
+  const font = bdf(fam + (bold ? 'B' : 'R') + PX[size] + 'px'), H = SIZES[size].H;
+  const head = new Uint8Array(96 + 95 * 8), at = put(head);
+  for (let code = 32; code < 127; code++) {
+    const g = font.get(code);
+    if (!g) throw new Error(fam + ': no glyph ' + code);
+    const [w, h, x, y] = g.box, n = code - 32, rb = Math.max(1, Math.ceil(w / 8));
+    const top = BASE[size] - (y + h);
+    let got = g.rows.slice(Math.max(0, -top), Math.max(0, H - top));
+    let row0 = Math.max(0, top);
+    const blank = (s) => /^0*$/.test(s);
+    while (got.length && blank(got[0])) { got = got.slice(1); row0++; }
+    while (got.length && blank(got[got.length - 1])) got = got.slice(0, -1);
+    const data = new Uint8Array(got.length * rb);
+    got.forEach((s, r) => { for (let i = 0; i < rb; i++) data[r * rb + i] = parseInt(s.substr(2 * i, 2) || '0', 16); });
+    const d = data.length ? put(data) : { bank: FBANK0, addr: 0x2000 };
+    const lsb = Math.max(-2, x);
+    // src/txt.asm has 6 bytes a row
+    if (lsb + w > 38 || g.dw < 1 || g.dw > 40) throw new Error('glyph too wide ' + fam + code);
+    head[n] = g.dw;
+    head.set([d.bank, d.addr & 255, d.addr >> 8, lsb & 255, row0, got.length, rb, w], 96 + 8 * n);
+  }
+  head[95] = head[0];
+  xbanks[at.i].bytes.set(head, at.at);
+  xwidths.push(head.slice(0, 96));
+  xfaces.push(`        db ${at.bank}\n        dw $${at.addr.toString(16)}\n        db ${H}, ${SIZES[size].urow}, ${SIZES[size].uth}, ${H >> 4}`);
+}
+writeFileSync(new URL('../build/xfont.bin', import.meta.url), Buffer.concat(xbanks.map((b) => b.bytes)));
+writeFileSync(new URL('../build/xwidth.bin', import.meta.url), Buffer.concat(xwidths));
+writeFileSync(new URL('../build/xfont.inc', import.meta.url), '; made by tools/ffonts.mjs. A face: its head\'s command bank and address as slot 1 shows it, height, underline row,\n; thickness, the italic lean left of the pen\n' + xfaces.join('\n') + '\n');
+console.log('faces', xbanks.length, 'banks,', xbanks.reduce((a, b) => a + b.used, 0), 'bytes');

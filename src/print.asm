@@ -6,6 +6,7 @@
 ;   K_PRSTART  HL = name, A = paper (0 Letter, 1 A4). Carry = could not.
 ;   K_PRLINE   HL = dw baseline y : db runs : each run dw x, dw width, db font (G_FTEXT's: size 0-3 = 12, 16, 24, 32
 ;              points; bold, underline, italic), db count, count characters. The text is stretched or squeezed to the width.
+;              With bit 7 of the font (API 16) a face byte follows it (G_XTEXT's: typeface, outline, shadow).
 ;   K_PRPAGE   the page is done: the next lines go on a new one.
 ;   K_PREND    the last page, and the file takes the old one's place.
 ; Carry from the last three = failed, A = 1: cancelled (BREAK/Esc held); the new file is dropped, an older one stays.
@@ -21,7 +22,9 @@ POPTR   equ PRV+7               ; word: bytes waiting in PRBUF
 PERR    equ PRV+9
 PSP_    equ PRV+10              ; word: the stack, for a cancel
 PON     equ PRV+12              ; a printing is begun (src/card.asm clears it when any file is opened)
-        ASSERT PON+1 <= MBUF
+PFACE   equ PRV+13              ; the run's face (API 16)
+PEXT    equ PRV+14              ; the file has the other faces' part of the prolog
+        ASSERT PEXT+1 <= MBUF
 
         MODULE prt
 K_PRSTART:
@@ -32,6 +35,7 @@ K_PRSTART:
         ld (POPTR),hl
         xor a
         ld (PERR),a
+        ld (PEXT),a
         pop hl
         ld (PSP_),sp
         call K_WOPEN
@@ -83,10 +87,33 @@ K_PRLINE:
         ld a,(hl)
         inc hl
         ld (PSTY),a
+        rlca                    ; bit 7: a face byte
+        ld a,0
+        jr nc,.nf
+        ld a,(hl)
+        inc hl
+        and 15
+.nf:    ld (PFACE),a
         ld a,(hl)
         inc hl
         ld (PCNT),a
         ld (PSRC),hl
+        ld a,(PFACE)
+        or a
+        jr z,.px
+        ld a,(PEXT)
+        or a
+        jr nz,.px
+        ld a,1
+        ld (PEXT),a
+        push bc
+        push de
+        ld hl,ps_faces
+        call ostr
+        pop de
+        pop bc
+        ld hl,(PSRC)
+.px:
         ex (sp),hl              ; HL = x, (sp) = where the block is
         call onum               ; x
         ld h,d
@@ -103,7 +130,15 @@ K_PRLINE:
 .i:     bit 4,a
         jr z,.f
         set 1,b
-.f:     ld l,b
+.f:     ld a,(PFACE)            ; the fonts: 0-3 Helvetica (the system face and sans), 4-7 Times, 8-11 Courier
+        and 3
+        cp 1
+        jr nz,.nt
+        set 2,b
+.nt:    cp 3
+        jr nz,.nc3
+        set 3,b
+.nc3:   ld l,b
         ld h,0
         call onum
         ld a,(PSTY)
@@ -126,7 +161,15 @@ K_PRLINE:
         ld l,a
         ld h,0
         call onum
-        ld a,"("
+        ld a,(PFACE)            ; outline 1, shadow 2
+        and 12
+        jr z,.ne
+        rrca
+        rrca
+        ld l,a
+        ld h,0
+        call onum
+.ne:    ld a,"("
         call oput
         xor a
         ld (PCOL),a
@@ -168,8 +211,12 @@ K_PRLINE:
 .n:     pop hl
         jr .ch
 .close: ld (PSRC),hl
+        ld a,(PFACE)
+        and 12
         ld hl,ps_t
-        call ostr
+        jr z,.tt
+        ld hl,ps_u
+.tt:    call ostr
         jp .run
 
 K_PRPAGE:
@@ -298,6 +345,21 @@ ostr:   ld a,(hl)
         jr ostr
 ps_sizes: dw 12, 16, 24, 32
 ps_t:     db ") T",10,0
+ps_u:     db ") U",10,0
+; added when a run asks for a face: Times (FN 4-7), Courier (8-11), and U, T with the effect before the text (1 outline,
+; 2 shadow, 3 both): the letters black edged and white within, the shadow a black copy down and right
+ps_faces: db "/F4/Times-Roman RE /F5/Times-Bold RE /F6/Times-Italic RE /F7/Times-BoldItalic RE",10
+          db "/F8/Courier RE /F9/Courier-Bold RE /F10/Courier-Oblique RE /F11/Courier-BoldOblique RE",10
+          db "/FN[/F0/F1/F2/F3/F4/F5/F6/F7/F8/F9/F10/F11]def",10
+          db "/U{/t exch def /e exch def /u exch def /s exch def FN exch get findfont s scalefont setfont",10
+          db "/w exch def /y exch def /x exch def gsave x M add PH y sub translate",10
+          db "t stringwidth pop /n exch def",10
+          db "n 0 gt{gsave w n div 1 scale",10
+          db "e 1 gt{gsave s .07 mul s -.07 mul translate 0 0 moveto t show grestore}if",10
+          db "0 0 moveto t false charpath gsave s .07 mul setlinewidth 1 setlinejoin stroke grestore 1 setgray fill",10
+          db "grestore}if",10
+          db "u 1 eq{0 s .12 mul neg moveto w 0 rlineto s .06 mul setlinewidth stroke}if",10
+          db "grestore}def",10,0
 ps_page:  db "showpage",10,0
 ps_end:   db "showpage",10,"%%EOF",10,0
 ps_1:     db "%!PS-Adobe-3.0",10,"%%Creator: LeapG Write",10,0

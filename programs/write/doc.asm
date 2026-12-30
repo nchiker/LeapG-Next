@@ -146,13 +146,19 @@ getl:   push hl
         ld l,c
         cp CR
         jr z,.ret
-        ld h,STYF/256
         ld c,a
+        ld h,STYX/256
+        ld a,(hl)
+        ld (GFACE),a
+        ld h,STYF/256
         ld a,(hl)
         pop hl
         ret
 .ret:   ld h,RMARK/256
         ld l,(hl)
+        ld h,STYX/256
+        ld a,(hl)
+        ld (GFACE),a
         ld h,STYF/256
         ld a,(hl)
         ld c,CR
@@ -310,10 +316,132 @@ putrul: ld c,$FF
         ld a,TABP
         jp topage
 
-; B = a font byte: A = its style. A style is its font byte and nothing more (files are brought to that as they are
-; read), so the table is always styles 0-31 and never fills. Keeps BC, DE, HL.
-findsty:ld a,b
+; B = a font byte, C = a face byte: A = their style, added if new. In the system face a style is its font byte; the
+; others are given numbers from 32 as they are wanted, and keep them while Write is open (so the clipboard's styles and
+; Undo's stay good in another document). Keeps BC, DE, HL.
+findsty:ld a,c
+        and 15
+        ld a,b
+        jr z,.plain
+        push hl
+        push de
         and STYMASK
+        ld d,a                  ; D = the font, E = the face
+        ld a,c
+        and 15
+        ld e,a
+        ld l,32
+.s:     ld a,(NSTY)
+        cp l
+        jr z,.add
+        ld h,STYF/256
+        ld a,(hl)
+        cp d
+        jr nz,.n
+        ld h,STYX/256
+        ld a,(hl)
+        cp e
+        jr z,.got
+.n:     inc l
+        jr .s
+.add:   cp MAXSTY
+        jr z,.full
+        inc a
+        ld (NSTY),a
+        ld h,STYF/256
+        ld (hl),d
+        ld h,STYX/256
+        ld (hl),e
+.got:   ld a,l
+        pop de
+        pop hl
+        ret
+.full:  ld hl,m_styles
+        ld (MSG),hl
+        ld a,d
+        pop de
+        pop hl
+        ret
+.plain: and STYMASK
+        ret
+
+; A = a font byte: H = the page of FONTW with its widths in the face GFACE (a letter's at its code, bold at code + 128).
+; Four pages hold the faces and sizes used last. Keeps BC, DE, L, IX, IY.
+fpage:  and 3
+        push bc
+        ld b,a
+        ld a,(GFACE)
+        add a,a
+        add a,a
+        or b
+        ld c,a                  ; C = what is wanted
+        ld a,(FKEY)
+        cp c
+        jr nz,.find
+        ld a,(FPGE)
+        ld h,a
+        pop bc
+        ret
+.find:  push de
+        push hl
+        ld hl,FSLOTK
+        ld b,4
+.s:     ld a,(hl)
+        cp c
+        jr z,.hit
+        inc hl
+        djnz .s
+        ld a,(FNEXT)            ; the slots in turn
+        inc a
+        and 3
+        ld (FNEXT),a
+        ld e,a
+        ld d,0
+        ld hl,FSLOTK
+        add hl,de
+        ld (hl),c
+        add a,FONTW/256
+        push af
+        ld h,a
+        ld l,32
+        call .load
+        ld a,c
+        and 3
+        or F_BOLD
+        ld l,160
+        call .load2
+        pop af
+        jr .set
+.hit:   ld a,4+FONTW/256
+        sub b
+.set:   ld (FPGE),a
+        ld d,a
+        ld a,c
+        ld (FKEY),a
+        ld a,d
+        pop hl
+        ld h,a
+        pop de
+        pop bc
+        ret
+.load:  ld a,c
+        and 3
+.load2: push bc
+        push hl
+        push ix
+        push iy
+        ld b,a
+        ld a,c
+        rrca
+        rrca
+        and 15
+        ld e,a
+        ld a,b
+        call K_WIDTHS
+        pop iy
+        pop ix
+        pop hl
+        pop bc
         ret
 
 ; RBUF = a ruler wanted: A = it in the table (found, else added; full: in the place of one nothing uses). Carry = there

@@ -22,6 +22,10 @@ G_FTEXT:ld c,0                  ; the ink: black
 ; as G_FTEXT, FINK already set (the kernel's grey rows)
 ftext:  ld (FSTYLE),a
         call fface
+        ld hl,fglyph
+        ld (FHOOK),hl
+; and as ftext with the face set up already, FHOOK its letters' routine (src/txt.asm)
+ftextin:
         ld a,(GA+6)             ; the string, put by: it is where slot 4 will be video memory
         ld (FCNT),a
         or a
@@ -94,7 +98,7 @@ ftext:  ld (FSTYLE),a
 .letter:push hl
         ld a,(hl)
         call glyph
-        call fletter
+        call fhook
         pop hl
         inc hl
         ld a,(FCNT)
@@ -104,11 +108,14 @@ ftext:  ld (FSTYLE),a
         call vclose
 .done:  ld hl,(FEND)
         ret
+fhook:  ld hl,(FHOOK)
+        jp (hl)
 
 ; A = the font: HL = the width of GA's string
 G_FTEXTW:
         ld (FSTYLE),a
         call fface
+ftextwin:
         ld hl,(GA+4)
         ld a,(GA+6)
         ld (FCNT),a
@@ -251,17 +258,19 @@ frange: push de
         ret
 
 ; A = glyph: drawn at FPEN, which moves on
+fglyph:
 fletter:ld (FG),a
         call fadvance
         ld (FADV),a
         ld e,a
         ld d,0
         ld hl,(FPEN)
+        ld (FPEN0),hl
         push hl
         add hl,de
         ld (FPEN),hl
         pop hl
-; x0 = pen - lean, BX = x0 made even
+; x0 = pen - lean
         ld a,(FSTYLE)
         and FT_ITAL
         jr z,.up
@@ -269,51 +278,8 @@ fletter:ld (FG),a
         ld e,a
         or a
         sbc hl,de
-.up:    ld a,l
-        and 1
-        ld (FODD),a
-        res 0,l
-        ld (FBX),hl
-; the clip, as a mask of the 24 pixels from BX
-        ld hl,(CX0)
-        call fcol
-        ld b,a
-        push bc
-        ld hl,(CX1)
-        call fcol
-        pop bc
-        ld c,a
-        cp b
-        ret z                   ; wholly outside
-        ret c
-        call frange
-        ld hl,(FM)
-        ld (FCLIP),hl
-        ld a,(FM+2)
-        ld (FCLIP+2),a
-; the underline: the whole advance, never leaning
-        ld a,(FSTYLE)
-        and FT_ULINE
-        jr z,.nou
-        ld hl,(FPEN)            ; pen after, less the advance, less BX
-        ld a,(FADV)
-        ld e,a
-        ld d,0
-        or a
-        sbc hl,de
-        ld de,(FBX)
-        or a
-        sbc hl,de
-        ld b,l                  ; 0 to 3: the lean and the odd pixel
-        ld a,(FADV)
-        add a,b
-        ld c,a
-        call frange
-        ld hl,(FM)
-        ld (FUL),hl
-        ld a,(FM+2)
-        ld (FUL+2),a
-.nou:
+.up:    call fpos
+        ret c                   ; wholly outside
 ; the rows FR0..FR1-1 of the glyph from its bank
         ld a,(FG)
         ld e,a
@@ -348,18 +314,23 @@ fletter:ld (FG),a
 ; each row
         ld a,(FR0)
         ld (FROW),a
-        ld ix,GBUF
         ld a,(FRN)
         ld iyl,a
+        ld hl,(FROWB)          ; (one byte or two)
+        ld h,0
+        ld (FSTRD),hl
+        ld ix,GBUF
+; IYL rows from row FROW: IX their bytes (FROWB of them, 1 or 2), FSTRD from one row to the next
+frows:
 .row:   ld h,(ix+0)
-        inc ix
         ld l,0
         ld a,(FROWB)
         dec a
         jr z,.r1
-        ld l,(ix+0)
-        inc ix
-.r1:    ld a,(FSMEAR)
+        ld l,(ix+1)
+.r1:    ld de,(FSTRD)
+        add ix,de
+        ld a,(FSMEAR)
         or a
         jr z,.ns
         ld d,h
@@ -491,16 +462,63 @@ fletter:ld (FG),a
 .next:  ld hl,FROW
         inc (hl)
         dec iyl
-        jp nz,.row
+        jp nz,frows
+        ret
+
+; HL = the leftmost pixel of the 24 that are drawn from (FBX = it made even, FODD): their clip to FCLIP, and the
+; underline (from FPEN0 to FPEN) to FUL. Carry = wholly clipped away.
+fpos:   ld a,l
+        and 1
+        ld (FODD),a
+        res 0,l
+        ld (FBX),hl
+; the clip, as a mask of the 24 pixels from BX
+        ld hl,(CX0)
+        call fcol
+        ld b,a
+        push bc
+        ld hl,(CX1)
+        call fcol
+        pop bc
+        ld c,a
+        cp b
+        jr z,.none              ; wholly outside
+        ret c
+        call frange
+        ld hl,(FM)
+        ld (FCLIP),hl
+        ld a,(FM+2)
+        ld (FCLIP+2),a
+; the underline: the whole advance, never leaning
+        ld a,(FSTYLE)
+        and FT_ULINE
+        ret z                   ; (carry clear)
+        ld hl,(FPEN0)
+        call fcol
+        ld b,a
+        push bc
+        ld hl,(FPEN)
+        call fcol
+        pop bc
+        ld c,a
+        call frange
+        ld hl,(FM)
+        ld (FUL),hl
+        ld a,(FM+2)
+        ld (FUL+2),a
+        or a
+        ret
+.none:  scf
         ret
 
 ; A = command bank, HL = an address in it as slot 1 shows it, BC = a length: to GBUF. Interrupts stay on.
-fload:  ld e,a
+fload:  ld de,GBUF
+; the same to DE
+floadto:push af
         ld a,CMDBANK
         out (SELECT),a
-        ld a,e
+        pop af
         out (DATA),a
-        ld de,GBUF
         ldir
         ld a,CMDBANK
         out (SELECT),a

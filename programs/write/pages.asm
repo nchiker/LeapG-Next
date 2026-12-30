@@ -533,11 +533,12 @@ _prrun: ld a,(RN)
         or a
         ret z
         ; its width, as the window draws it
+        ld a,(RFACE)
+        ld (GFACE),a
         ld a,(RF)
         ld c,a
-        and 3
-        add a,FONTW/256
-        ld d,a
+        call fpage
+        ld d,h
         push bc
         ld hl,RUNBUF
         ld ix,0
@@ -563,7 +564,7 @@ _prrun: ld a,(RN)
         ld e,b
         ld d,0
         add hl,de
-        ld de,NEWBUF+512-6
+        ld de,NEWBUF+512-7
         or a
         sbc hl,de
         jr c,.put
@@ -582,8 +583,15 @@ _prrun: ld a,(RN)
         inc hl
         ld (hl),d
         inc hl
+        ld a,(RFACE)
+        or a
         ld a,(RF)
+        jr z,.pf
+        or $80                  ; a face byte follows
         ld (hl),a
+        inc hl
+        ld a,(RFACE)
+.pf:    ld (hl),a
         inc hl
         ld (hl),b
         inc hl
@@ -632,6 +640,8 @@ prhf:   push de
         pop bc
         ld a,DEFATT
         ld (RF),a
+        xor a
+        ld (RFACE),a
         call _prrun
         jp prflush
 PTOP:   dw 0
