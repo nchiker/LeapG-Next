@@ -61,6 +61,12 @@ pages come back zeroed). Report the whole window. Good: `ALL PASS`. Lab times in
 Report both windows (first and second opening). Line 6, reading from the card, takes about 2 s on the board (220 ms in the
 lab), and the window takes about as long to appear: that is not a fault.
 
+## Chip speed-ups check (API 13; send the set and every `.LGP` together)
+1. Open the showpiece: its picture is complete, no torn or shifted lines, also after dragging a window across it (the
+   first use on the board of DMA from added memory to video).
+2. Open, switch and close menus over text in Write: nothing is left behind.
+3. Hold the down and up arrows through a long text in Notepad and Write; add and delete lines in the middle.
+
 ## Board results
 Owner, 2026-12-29: the build with Notepad and Write "looks good"; a window could not be made to reach the bottom of the
 screen (stage 1). The tests below were not reported one by one.
