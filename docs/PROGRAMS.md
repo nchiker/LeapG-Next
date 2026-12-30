@@ -169,7 +169,8 @@ the bottom says why, and the document is forgotten.
                                         ; as your Open does, and load
 
 `K_DOCGET` gives it once. There is one buffer for all programs: take it before doing anything else, and never call
-`K_RUNDOC` first. `KEY_DOC` can come again while your own "save?" question is up: the newer name replaces the older.
+`K_RUNDOC` first. `KEY_DOC` does not come while a box of yours (your "save?" question, a file box) is up: the kernel
+holds `K_RUNDOC` until the box is gone. It can come again before you have acted on the last one: keep the newer name.
 Do your loading through the code your Open uses (in `init` the window is not yet on the screen: a box you ask for there
 opens once it is).
 
@@ -178,6 +179,9 @@ program's next idle turn (after any box of its own; Write first ends a header or
 question about changes and the same messages as Open. A failed load leaves the old text and its name (Paint: a file cut
 short leaves an unnamed picture, as its Open does). Given as a document only, a Write file or a `.PNT` is refused by
 Notepad ("Not a text file") and a `.PNT` by Write ("Not a Write file"): saved as text it would be spoilt.
+
+An empty autosave copy (`.ASV`, `.AS2`-`.AS9`) is not loaded by Write, as a document or by Open: it says "That copy is
+empty: text kept". This is what Save leaves of the copy when that copy was the document waiting.
 
 ## The file list (`programs/filedlg.inc`)
 Open / Save As inside your window, for any editor: `fd_open`, `fd_draw`, `fd_key`, `fd_find`; the head of the file says how.

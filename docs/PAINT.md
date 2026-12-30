@@ -103,7 +103,8 @@ point, stamp or shape with mirrored canvas coordinates (2 or 4 times).
 - At the card's 8 KB/s: under 4 s for ordinary ones, **about 12 s worst**, with the machine busy. Written in 4K pieces
   (`K_WOPEN`/`K_WRITE`), so no single wait nears the card code's 13 s limit (to be tested). "Saving..." is drawn first.
 - Loading needs reading in pieces, which the kernel lacks. A file of the wrong magic or size is refused before the
-  canvas is touched; a read that fails part way says so, and Undo gives the old picture back.
+  canvas is touched; a read that fails part way says so, and Undo gives the old picture back. After a load that worked
+  there is nothing to Undo (the old picture would come back under the new file's name, and Save would write it there).
 
 ## 5. The picture clipboard (Write reads it in stage 7)
 Separate from the text clipboard (4K, unchanged). Held by the kernel in added memory: banks taken from the pool on Copy,

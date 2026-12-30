@@ -189,7 +189,14 @@ load:   xor a
         jp nz,.no
         ld hl,(FD_SIZE)
         ld (SIZEB),hl
-        ld hl,FD_NAME           ; the name, put by
+        ld a,h                  ; an emptied autosave copy (dropcopy: its text has been saved) is not a text to load
+        or l
+        jr nz,.full
+        ld hl,FD_NAME
+        call isasv
+        ld hl,m_emptycopy
+        jp z,.no
+.full:  ld hl,FD_NAME           ; the name, put by
         ld de,PSNAME
         ld bc,13
         ldir
@@ -1631,8 +1638,9 @@ qline:  ld de,QBUF
 
 
 ; ---- a document from another program (docs/PROGRAMS.md, "Files and documents") ----------------------------------------
-; Taken at once, its name in capitals (the endings are looked for so). A newer one replaces it; while the question about
-; changes for one is up (PEND 4) its answer loads the newer. A header being typed is done with first.
+; Taken at once, its name in capitals (the endings are looked for so). A newer one replaces one still waiting for the
+; idle turn. None arrives while a box is up (the kernel holds K_RUNDOC): the test of PEND 4 is only a safeguard. A header
+; being typed is done with first.
 takedoc:ld hl,DOCN
         call K_DOCGET
         ret c
@@ -1668,6 +1676,8 @@ godoc:  xor a
         ld (DOCW),a
         ld (DRAGON),a
         ld (RKEY),a
+        ld hl,$FFFF             ; no dragged text's place to show
+        ld (DROPP),hl
         ld a,(DIRTY)
         or a
         jr z,loaddoc
@@ -1860,7 +1870,11 @@ answer: cp 1
 .as:    ld a,(PEND)             ; Save As first, then on
         push af
         call do_saveas
-        pop af
+        pop bc
+        ld a,(MODE)             ; no file box was to be had: nothing is to follow
+        or a
+        ret z
+        ld a,b
         ld (PEND),a
         ret
 .fail:  call .cancel

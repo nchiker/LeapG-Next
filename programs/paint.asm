@@ -3242,6 +3242,7 @@ lift:   call saveundo
         jr c,.no
         ld a,1
         ld (FLOAT),a
+        call mkdirty            ; a copy (CAPS SHIFT) is a change too
         ld a,(CAPS)
         or a
         call z,clearsel
@@ -4707,8 +4708,8 @@ newpic: ld a,(FLOAT)
         call retitle
         jp inval
 ; ---- a document from another program (docs/PROGRAMS.md, "Files and documents") ----------------------------------------
-; Taken at once, its name in capitals as the file box gives them. A newer one replaces it; while the question about
-; changes for one is up (PEND 4) its answer loads the newer.
+; Taken at once, its name in capitals as the file box gives them. A newer one replaces one still waiting for the idle
+; turn. None arrives while a box is up (the kernel holds K_RUNDOC): the test of PEND 4 is only a safeguard.
 takedoc:ld hl,DOCN
         call K_DOCGET
         ret c
