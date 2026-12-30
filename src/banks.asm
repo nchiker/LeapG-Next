@@ -3,7 +3,7 @@
 LXHEAD  equ 57
 LX_CODE equ 53                  ; in an "LX" header: code pages, data pages, the base image's length (word)
 LX_LEN  equ 55
-        ASSERT (PAGES&255) == 0 && NWIN*NPAGE <= 256
+        ASSERT (PAGES&255) == 0 && (NPAGE&(NPAGE-1)) == 0
 
 ; The variables, in slot 3 with the code
 LHEAD:  ds LXHEAD               ; the header of the file being loaded
@@ -123,12 +123,16 @@ clipcopy:
 
 ; ---- a program's pages ---------------------------------------------------------------------------------------------
 ; A = window: HL = its entry in PAGES. Keeps BC, DE.
-pagerec:add a,a
-        add a,a
-        add a,a
-        add a,a
-        ld l,a
-        ld h,PAGES/256
+pagerec:ld l,a
+        ld h,0
+        DUP 5                   ; (NPAGE = 32)
+        add hl,hl
+        EDUP
+        ASSERT NPAGE == 32
+        push de
+        ld de,PAGES
+        add hl,de
+        pop de
         ret
 ; A = window: B = how many pages it has, HL = its entry
 pagecount:
@@ -144,6 +148,123 @@ pagecount:
         cp NPAGE
         jr c,.c
 .n:     pop hl
+        ret
+
+PGBASE: ds NWIN                 ; a window's pages as it was loaded: K_PGGIVE gives back no more than K_PGTAKE took
+
+; A = how many data pages more, zeros: A = the first one's number. Carry = refused, nothing taken.
+K_PGTAKE:
+        ld c,a
+        ld a,(PWHO)
+        ld (LWIN),a             ; (take marks the banks as this window's)
+        push bc
+        call pagecount          ; B = what it has, HL = the list
+        ld a,b
+        pop bc
+        ld b,a                  ; B = has, C = wanted
+        add a,c
+        ret c
+        cp NPAGE+1
+        ccf
+        ret c
+        ld a,c
+        or a
+        jr z,.none
+        push hl
+        ld hl,BMAP+POOL         ; C free banks?
+        ld e,NBANK-POOL
+        ld d,c
+.fr:    ld a,(hl)
+        or a
+        jr nz,.used
+        dec d
+        jr z,.room
+.used:  inc hl
+        dec e
+        jr nz,.fr
+        pop hl
+        scf
+        ret
+.room:  pop hl
+        push bc
+        ld a,b
+        add a,l
+        ld l,a                  ; (a list of 32 starts at a multiple of 32)
+        ld b,c
+.t:     call take
+        ld (hl),a
+        push bc
+        push hl
+        call dmazero
+        pop hl
+        pop bc
+        inc hl
+        jr c,.lost
+        djnz .t
+        pop bc
+        ld a,b
+        or a
+        ret
+.lost:  ld a,c                  ; (the DMA refused: cannot be, but nothing is kept)
+        sub b
+        inc a
+        ld c,a                  ; taken so far
+        pop de                  ; D = what it had
+        add a,d
+        ld e,a
+        call giveback
+        scf
+        ret
+.none:  ld a,b
+        or a
+        ret
+
+; A = how many of the last pages back. Carry = refused (more than were taken).
+K_PGGIVE:
+        ld c,a
+        ld a,(PWHO)
+        push bc
+        ld e,a
+        ld d,0
+        ld hl,PGBASE
+        add hl,de
+        ld d,(hl)               ; D = as loaded
+        call pagecount          ; B = what it has
+        ld a,b
+        pop bc
+        ld e,a                  ; E = has
+        sub c
+        ret c
+        cp d
+        ret c
+        ld a,c
+        or a
+        ret z
+        call giveback
+        ld a,255                ; the page shown may be one of them: the program's own code again
+        call K_BANK
+        or a
+        ret
+; the last C of window PWHO's E pages freed. HL, B, DE are clobbered.
+giveback:
+        ld a,(PWHO)
+        call pagerec
+        ld a,e
+        dec a
+        add a,l
+        ld l,a
+        ld b,c
+.g:     ld a,(hl)
+        ld (hl),0
+        push hl
+        ld e,a
+        ld d,0
+        ld hl,BMAP
+        add hl,de
+        ld (hl),0
+        pop hl
+        dec hl
+        djnz .g
         ret
 
 ; A = one of my pages: shown in slot 5 ($A000-$BFFF) until my routine returns; 255 = my own code there again.

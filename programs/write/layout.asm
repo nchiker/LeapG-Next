@@ -99,13 +99,150 @@ start:  push hl
         ld d,(hl)
         pop hl
         ret
-; HL = a line: A = its height in units. Keeps HL, BC.
-lineh:  push hl
+; HL = a line: A = the height of its row in units (its letters' room, and in page view the page's gaps). Keeps HL, BC.
+lineh:  push de
+        call gaps
+        call lineflags
+        and LH_UNITS
+        add a,d
+        add a,e
+        pop de
+        ret
+; HL = a line: A = its height byte, with the page bits. Keeps HL, BC, DE.
+lineflags:
+        push hl
         call linerec
         inc hl
         inc hl
         ld a,(hl)
         pop hl
+        ret
+; HL = a line: D = the gap above its letters, E = below (page view; else both 0). Keeps HL, BC.
+gaps:   ld de,0
+        ld a,(PVIEW)
+        or a
+        ret z
+        ld a,h
+        or l
+        ld d,GAPTOP
+        jr z,.foot
+        ld d,0
+        call lineflags
+        and LH_PAGE
+        jr z,.foot
+        ld d,GAPMID
+.foot:  push hl
+        inc hl
+        push de
+        ld de,(NL)
+        or a
+        sbc hl,de
+        pop de
+        pop hl
+        ret nz
+        ld e,GAPFOOT
+        ret
+; HL = a line: DE = its page, from 1. Keeps HL, BC.
+pageof: push hl
+        push bc
+        ld b,h
+        ld c,l                  ; BC = lines after the first still to look at
+        ld de,1
+        ld hl,1
+.blk:   ld a,b
+        or c
+        jr z,.done
+        push de
+        push hl
+        call linerec            ; HL = entry of the line
+        inc hl
+        inc hl
+        pop de                  ; DE = the line
+        ld a,e
+        and $3F
+        neg
+        add a,64                ; entries left in the block
+        ex de,hl                ; DE = the entry
+        push de
+        ld e,a
+        ld d,0
+        ld a,b
+        or a
+        jr nz,.all
+        ld a,c
+        cp e
+        jr nc,.all
+        ld e,c
+.all:   add hl,de               ; the line after these
+        ld a,c
+        sub e
+        ld c,a
+        ld a,b
+        sbc a,d
+        ld b,a
+        ld a,e                  ; A = how many
+        pop de
+        ex (sp),hl              ; HL = the pages; (sp) = the next line
+        push bc
+        ld b,a
+.e:     ld a,(de)
+        and LH_PAGE
+        jr z,.n
+        inc hl
+.n:     ld a,e
+        add a,4
+        ld e,a
+        jr nc,.m
+        inc d
+.m:     djnz .e
+        pop bc
+        ex de,hl                ; DE = the pages
+        pop hl
+        jr .blk
+.done:  pop bc
+        pop hl
+        ret
+; A = a ruler: Z = no page break after its paragraphs. Keeps BC, DE, HL.
+brkof:  call currul
+        ld a,(CRB+RULFLAG)
+        and 1
+        ret
+; A = a ruler: A = it with no page break (for a new return: the break stays with the paragraph's last one). Keeps BC, DE, HL.
+nobreak:push de
+        ld d,a
+        call brkof
+        ld a,d
+        pop de
+        ret z
+        push bc
+        push de
+        push hl
+        ld d,a
+        ld e,0
+        call rulbrk
+        pop hl
+        pop de
+        pop bc
+        ret
+; D = a ruler, E = 0 or 1: A = the ruler with that page break flag (found, else added). Keeps BC, HL.
+rulbrk: push bc
+        push hl
+        push de
+        ld a,e
+        ld (PFTMP),a
+        ld hl,PFTMP
+        ld bc,RULFLAG*256+1
+        call pfset
+        pop de
+        pop hl
+        pop bc
+        jp rulmod
+; the width of the paper's text: HL
+pagew:  ld a,(PAGE)
+        or a
+        ld hl,PGW_LET
+        ret z
+        ld hl,PGW_A4
         ret
 ; A = its alignment (0 left, 1 centred, 2 right)
 linealign:
@@ -360,4 +497,6 @@ status:  FARC 1, _status
 update:  FARC 1, _update
         ret
 visible: FARC 1, _visible
+        ret
+deco:    FARC 2, _deco
         ret

@@ -224,6 +224,7 @@ insert: ld (ONE),a
         jr nz,.n
         ld hl,(E_POS)           ; a new return belongs to the paragraph it splits
         call rulat
+        call nobreak            ; (a page break stays with the paragraph's last return)
         ld d,a
         ld a,(CURSTY)
         ld e,a
@@ -252,10 +253,32 @@ delete: call range
         ret z
         dec hl
         ld (E_POS),hl
-        ld hl,1
+        ex de,hl
+        call getc
+        cp CR
+        ld a,c
+        jr nz,.one
+        call brkof
+        jr z,.one
+        ld d,c                  ; just after a page break: the break goes first, the return stays
+        ld e,0
+        call rulbrk
+        jp setret
+.one:   ld hl,1
         ld (E_DEL),hl
         ld a,2
         jr remove
+; A = a ruler: the return at E_POS (there is one) takes it, as one edit
+setret: ld (ONE+1),a
+        ld a,CR
+        ld (ONE),a
+        ld hl,1
+        ld (E_DEL),hl
+        ld (E_INS),hl
+        ld a,3
+        ld (E_KIND),a
+        call edit
+        jp cursty
 ; the selection taken out
 cutout: call selected
         ld a,3

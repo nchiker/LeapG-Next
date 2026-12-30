@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 14
+API_VER equ 15
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -92,9 +92,7 @@ K_WOPEN    equ $0163            ; HL = name: open it for writing. Carry = could 
 K_WRITE    equ $0166            ; DE = bytes, BC = how many: added. Carry = failed, and the file is given up
 K_WCLOSE   equ $0169            ; the new file takes the old one's place. Carry = failed. Open and close in one routine;
                                 ; no other card call between them. A file left open when it returns is given up.
-K_PRINT    equ $016C            ; a text and its styles to PostScript on the card. HL = dw name, text, styles (0 = all
-                                ; plain), length; db paper 0 Letter, 1 A4. Carry = failed. (docs/PROGRAMS.md)
-                                ; API 14: paper bit 7: the text is in my pages (dw first page, dw 768 bytes of tables)
+K_PRINT    equ $016C            ; gone since API 15 (K_PRSTART and on): carry, nothing is written
 K_PAINTING equ $016F            ; from draw: B = the first y unit of the SCREEN being painted, C = the one after the
                                 ; last. What lies outside need not be drawn (it would be clipped).
 KEY_CLOSE  equ 4                ; the key K_ASKCLOSE gives
@@ -135,7 +133,7 @@ K_MOVE     equ $01B7            ; HL = db from page : dw from : db to page : dw 
                                 ; the length may run on into the next pages), or PG_MINE and an address $8000-$DFFF of my own
                                 ; banks. Overlaps are right. By DMA. Carry = refused (not mine: nothing moved) or failed
 PG_MINE    equ 255
-NPAGE_MAX  equ 16               ; pages a program may ask for, code and data together
+NPAGE_MAX  equ 32               ; pages a program may ask for, code and data together
 ; The header of a program with pages has "LX" for "LG" and, after the title's 31 bytes:
 ;       org $8035 : db code pages, data pages : dw bytes of the base image (57-16384)
 ; The file is the base image and then each code page whole (8192 bytes each). Pages are numbered code first, from 0.
@@ -172,3 +170,14 @@ K_PICPUT   equ $01D2            ; HL = db slot (0 clipboard, 1 float), source (0
 K_PICINFO  equ $01D5            ; A = slot, BC = 48 bytes for its palette (0 = none): HL = width, DE = lines; carry = empty
 K_BUSY     equ $01D8            ; (API 14) "still working": the BREAK hold counts from here again. Only at the end of a
                                 ; piece of a loop that is certain to end.
+; version 15 (docs/PROGRAMS.md): printing a line at a time, and data pages taken and given back while running.
+K_PRSTART  equ $01DB            ; HL = name, A = 0 Letter, 1 A4: the PostScript file begun. Carry = could not. One call of
+                                ; your routine holds all four (the file is as K_WOPEN's). One screen pixel = one point.
+K_PRLINE   equ $01DE            ; HL = dw baseline y (points from the paper's top) : db runs : each dw x (from the margin,
+                                ; 72), dw width, db G_FTEXT's font, db count, the characters. Carry: A = 1 cancelled
+K_PRPAGE   equ $01E1            ; the page is done. Carry as K_PRLINE
+K_PREND    equ $01E4            ; the last page and the file finished. Carry = failed (A = 1 cancelled)
+K_PGTAKE   equ $01E7            ; A = how many data pages more (zeros): A = the first one's number; carry = refused
+                                ; (NPAGE_MAX in all, or not enough memory), nothing taken
+K_PGGIVE   equ $01EA            ; A = how many of the last data pages back (only ones taken by K_PGTAKE); carry = refused.
+                                ; Both as K_BANK: call from below $A000; your own code is shown there after.

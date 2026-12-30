@@ -31,7 +31,12 @@ chrome: call toolbar
         call ui_fill
         xor a
         call G_SETPAIR
-        call words_line
+        ld a,(MODE)
+        cp 8
+        jr c,.counts
+        FARC 2, hfline          ; a header or footer being typed
+        ret
+.counts:call words_line
         ld ix,(WINP)
         ld a,(ix+WIN_H)
         sub STH-2
@@ -124,7 +129,32 @@ words_line:
         ld hl,(WORDS)
         call ui_dec
         ld hl,s_words
+        call ui_cat
+        ld hl,s_page
+        call ui_cat
+        push de
+        ld hl,(CL)
+        call pageof
+        ld h,d
+        ld l,e
+        pop de
+        call ui_dec
+        ld hl,s_of
+        call ui_cat
+        ld hl,(NPG)
+        call ui_dec
+        push de
+        call pagew
+        ld de,(MAXW)
+        or a
+        sbc hl,de
+        pop de
+        ret z
+        ld hl,s_narrow          ; the lines are wrapped to the window: not as printed
         jp ui_cat
+s_page: db "    Page ",0
+s_of:   db " of ",0
+s_narrow: db " (narrow)",0
 
 ; greyed where there is nothing to do, ticked where the caret or the selection stands
 flags:  ld a,(MODE)
@@ -197,7 +227,21 @@ flags:  ld a,(MODE)
         jr nz,.p
         inc a
         ld (f_paste),a
-.p:     ld a,(PAGE)
+.p:     ld a,(PVIEW)
+        add a,a
+        ld (f_pview),a
+        ld a,(FTR)              ; "Page numbers": a footer of "#" alone; greyed when the footer says something else
+        or a
+        jr z,.pn
+        dec a
+        jr nz,.pg_
+        ld a,(FTR+1)
+        cp "#"
+        ld a,2
+        jr z,.pnset
+.pg_:   ld a,1
+.pnset: ld (f_pnum),a
+.pn:    ld a,(PAGE)
         or a
         ld a,2
         jr z,.pl
@@ -248,6 +292,7 @@ flags:  ld a,(MODE)
 t_all:  dw f_new, f_open, f_save, f_as, f_print, f_letter, f_a4, f_undo, f_cut, f_copy, f_paste, f_all
         dw f_bold, f_ital, f_uline, f_left, f_centre, f_right, f_s0, f_s1, f_s2, f_s3
         dw f_just, f_single, f_half, f_double, f_marks, f_tab, f_rkeys, f_revert, f_auto, f_about
+        dw f_break, f_header, f_footer, f_pnum, f_pview
 NFLAG   equ ($-t_all)/2
 
 ; ---- the toolbar ----------------------------------------------------------------------------------------------------
@@ -949,6 +994,7 @@ paste:  ld bc,CLIPCAP           ; anything there?
 .msg:   ld (PASTEM),hl
         ld hl,(CUR)             ; while the table is whole: the paragraph's ruler and first line
         call rulat
+        call nobreak
         ld (PASTER),a
         ld hl,(CUR)
         call parastart

@@ -113,7 +113,7 @@ function open({ files = {}, programs = ['WRITE'], seed = SEED } = {}) {
 // a Write with its model
 function writer(opts = {}) {
   const d = open(opts), m = new Model();
-  const maxw = () => Math.max(32, d.g().w - 30);
+  const maxw = () => Math.max(32, Math.min(d.g().w - 30, d.b(S.PAGE) ? 451 : 468));
   const area = () => Math.max(6, d.g().h - 46);
   const lines = () => m.lines(maxw());
   const lineOf = (ls, p) => { let l = ls.length - 1; while (ls[l].s > p) l--; return l; };
@@ -492,30 +492,59 @@ sections.files = () => {
   disk.setReadOnly(false); d.ctrl('s'); d.press(['\n']); d.settle(); d.boxClick(100, d.boxH() - 7); d.settle(); must(unwri(disk.get('DOC.WRI')).s.slice(0, 1), 'k', 'and then it saves');
 };
 
-// the PostScript read back: paragraphs of runs
-function parsePs(text) {
-  const paras = [];
-  let p = null;
-  for (const line of text.replace(/\\\n/g, '').split('\n')) {
-    let x;
-    if ((x = line.match(/^([012]) B$/))) p = { al: +x[1], runs: [] };
-    else if (line === 'E' && p) { paras.push(p); p = null; }
-    else if (p && (x = line.match(/^\((.*)\) ([0-3]) +(\d+) (true|false) R$/))) p.runs.push({ text: x[1].replace(/\\([()\\])/g, '$1'), f: +x[2], size: +x[3], u: x[4] === 'true' });
-    else if (p) return null;
-  }
-  return paras;
-}
-function modelParas(m) {
+// the PostScript read back: its pages, each a list of runs where they stand (points; x from the margin, y from the top)
+export function parsePs(text) {
+  if (!text.startsWith('%!PS') || !text.endsWith('%%EOF\n')) return null;
+  const body = text.slice(text.indexOf('grestore}def\n') + 13, -'%%EOF\n'.length).replace(/\\\n/g, '');
   const out = [];
-  let at = 0;
-  for (;;) {
-    const t = m.term(at), runs = [];
-    const run = (text, a) => ({ text, f: (a & B ? 1 : 0) + (a & I ? 2 : 0), size: [9, 12, 18, 24][a & 3], u: !!(a & U) });
-    if (t === at) runs.push(run('', m.a[t]));
-    else for (let i = at; i < t;) { let j = i; while (j < t && (m.a[j] & 0x1F) === (m.a[i] & 0x1F)) j++; runs.push(run(m.s.slice(i, j), m.a[i])); i = j; }
-    out.push({ al: (m.a[t] & 0x60) >> 5, runs });
-    if (t >= m.s.length) return out;
-    at = t + 1;
+  let page = [];
+  for (const line of body.split('\n')) {
+    let x;
+    if ((x = line.match(/^(\d+) (\d+) (\d+) ([0-3]) (\d+) ([01]) \((.*)\) T$/))) page.push({ x: +x[1], y: +x[2], w: +x[3], f: +x[4], size: +x[5], u: +x[6], text: x[7].replace(/\\([()\\])/g, '$1') });
+    else if (line === 'showpage') { out.push(page); page = []; }
+    else if (line) return null;
+  }
+  return out;
+}
+// what the model's lines print as, on paper with `pw` points of text across and `ph` units down (left, centred, right)
+const ASC = [10, 12, 19, 26], PAPER = [{ w: 468, h: 324, ph: 792 }, { w: 451, h: 349, ph: 842 }];
+function modelPages(w, paper, { header = '', footer = '', brk = new Set() } = {}) {
+  const { m } = w, ls = w.lines(), P = PAPER[paper], out = [];
+  let page = [], acc = 0, no = 1;
+  const hf = (t, y) => {
+    let text = t.replace(/#/g, String(no));
+    if (!text) return;
+    const wide = [...text].reduce((n, c) => n + adv(c, 1), 0), x = Math.max(0, (P.w - wide) >> 1);
+    text = text.replace(/ +$/, '');
+    if (text) page.push({ x, y, w: [...text].reduce((n, c) => n + adv(c, 1), 0), f: 0, size: 16, u: 0, text });
+  };
+  hf(header, 48);
+  ls.forEach((line, l) => {
+    const n = w.count(ls, l), h = UNITS[line.size];
+    if (l && (acc + h > P.h || brk.has(l))) { hf(footer, P.ph - 36); out.push(page); page = []; no++; acc = 0; hf(header, 48); }
+    for (let i = line.s; i < line.s + n;) {
+      let j = i + 1;
+      while (j < line.s + n && (m.a[j] & 0x1F) === (m.a[i] & 0x1F) && !(m.s[j - 1] === ' ' && !(m.a[i] & U))) j++;
+      const a = m.a[i];
+      let text = m.s.slice(i, j);
+      if (!(a & U)) text = text.replace(/ +$/, '');
+      if (text) page.push({ x: w.xOf(ls, l, i), y: 72 + 2 * acc + ASC[line.size], w: [...text].reduce((k, c) => k + adv(c, a), 0), f: (a & B ? 1 : 0) + (a & I ? 2 : 0), size: [12, 16, 24, 32][a & 3], u: a & U ? 1 : 0, text });
+      i = j;
+    }
+    acc += h;
+  });
+  hf(footer, P.ph - 36);
+  out.push(page);
+  return out;
+}
+// the first difference, said shortly
+function samePages(ps, want, what) {
+  const got = parsePs(ps);
+  if (!ok(!!got, what + ': PostScript that reads back')) return;
+  must(got.length, want.length, what + ': pages');
+  for (let i = 0; i < want.length; i++) {
+    const at = want[i].findIndex((r, j) => JSON.stringify(r) !== JSON.stringify(got[i]?.[j]));
+    if (!eq([got[i]?.length, got[i]?.[at]], [want[i].length, want[i][at]], `${what}: page ${i + 1}, run ${at}`)) return;
   }
 }
 function pages(ps) {
@@ -537,7 +566,7 @@ sections.print = () => {
   d.ctrl('p'); must(d.b(S.MODE), 4, 'Print asks'); d.paintOk('the Print box'); d.press(['\n']); d.settle();
   let ps = Buffer.from(d.disk.get('UNTITLED.PS') ?? []).toString('latin1');
   must(msg(d), 'Printed to UNTITLED.PS', 'said');
-  must(parsePs(ps.slice(ps.lastIndexOf(',LF') + 1, ps.indexOf('showpage\n%%EOF')).split('}def\n').pop()), modelParas(m), 'the paragraphs in the file');
+  samePages(ps, modelPages(w, 0), 'the lines in the file');
   ok(ps.startsWith('%!PS') && ps.includes('/PW 612 def') && ps.endsWith('%%EOF\n'), 'a PostScript file for Letter');
   ok(ps.split('\n').every((l) => l.length < 256), 'no line over 255');
   let g = pages(ps);
@@ -547,7 +576,7 @@ sections.print = () => {
   load(w, 'long.wri'); m.set(long, plain(long, attrs));
   d.ctrl('p'); d.press(['\n']); d.settle(); d.settle();
   ps = Buffer.from(d.disk.get('LONG.PS') ?? []).toString('latin1');
-  must(parsePs(ps.slice(0, ps.indexOf('showpage\n%%EOF')).split('}def\n').pop()), modelParas(m), 'the long one');
+  samePages(ps, modelPages(w, 1), 'the long one');
   ok(ps.includes('/PW 595 def /PH 842 def'), 'on A4, as the file says');
   g = pages(ps);
   if (g) { must([g.status, g.out], [0, ''], 'ghostscript: no errors'); ok(g.n >= 2, `several pages (${g.n})`); }
@@ -747,7 +776,7 @@ sections.fix_undo = () => {                        // however much went, it come
 };
 
 // ---- long documents (the pages: 4096 characters a text page, 2048 lines a page of the table) ------------------------
-const PAGES = 0x6F00;
+const PAGES = 0x7E00;
 // the caret or a selection put where wanted without pressing the arrows thousands of times: the last step is a real key
 function placer(w) {
   const { d, m } = w;
@@ -837,7 +866,7 @@ sections.long_lines = () => {                      // more than 2048 lines (a se
 };
 
 sections.long_memory = () => {                     // too few banks: refused, nothing taken; just enough: loaded
-  const need = 3 + 15;
+  const need = 3 + 16;
   const d = boot(diskOf({ WRITE: LGP.WRITE }), { seed: SEED });
   const bmap = () => d.bytes(BMAP, NBANK), free = bmap().map((v, b) => (v ? -1 : b)).filter((b) => b >= 0);
   ok(free.length >= need, `free banks ${free.length}`);
@@ -861,11 +890,11 @@ sections.long_break = () => {                      // stuck with a code page sho
   const w = opened('B.WRI', s, attrs), { d } = w;
   const banks = () => d.bytes(BMAP, NBANK), mine = d.w + 1, clean = banks().map((v) => (v === mine ? 0 : v));
   d.str('unsaved');
-  const page0 = d.peek(PAGES + 16 * d.w) * BANK, at = page0 + S.move - 0xA000;
+  const page0 = d.peek(PAGES + 32 * d.w) * BANK, at = page0 + S.move - 0xA000;
   d.memory.ram.set([0x18, 0xFE], at);              // the arrows' routine never returns
   d.nk[NK.left >> 3] |= 1 << (NK.left & 7); d.run(8); d.nk[NK.left >> 3] &= ~(1 << (NK.left & 7)); d.run(60);
   d.down(['^', ' ']); d.run(110); d.up(['^', ' ']); d.run(20); d.settle();
-  must([d.isOpen(), banks(), d.bytes(PAGES, 224).some(Boolean), d.peek(0xF076)], [false, clean, false, 0], 'closed: banks back, no file open');
+  must([d.isOpen(), banks(), d.bytes(PAGES, 448).some(Boolean), d.peek(0xF076)], [false, clean, false, 0], 'closed: banks back, no file open');
   d.paintOk('after BREAK');
   d.press(['x']);
   const again = d.load(['WRITE'], { keepList: true }).WRITE; d.w = again; d.settle();
@@ -883,7 +912,7 @@ sections.long_print = () => {                      // the kernel reads the text 
   d.settle(); d.settle();
   const ps = Buffer.from(d.disk.get('P.PS') ?? []).toString('latin1');
   must(msg(d), 'Printed to P.PS', 'said');
-  must(parsePs(ps.slice(0, ps.indexOf('showpage\n%%EOF')).split('}def\n').pop().replace(/^showpage\n/gm, '').replace(/^%%Page.*\n/gm, '')), modelParas(m), 'every paragraph of it');
+  samePages(ps, modelPages(w, d.b(S.PAGE)), 'every line of it');
   const g = pages(ps);
   if (g) { must([g.status, g.out], [0, ''], 'ghostscript: no errors'); ok(g.n >= 8, `many pages (${g.n})`); }
   w.check('printing changes nothing');
@@ -1003,7 +1032,7 @@ sections.pastecut = () => {                        // cut short is said even whe
 sections.badmove = () => {                         // a refused K_MOVE is said
   const w = writer(), { d } = w;
   d.str('abc');
-  const at = PAGES + 16 * d.w + S.DOCP, was = d.peek(at);
+  const at = PAGES + 32 * d.w + S.DOCP, was = d.peek(at);
   d.poke(at, 0); d.chr('d'); d.poke(at, was);
   must(msg(d), 'Memory error: save as a new file', 'said');
 };
@@ -1035,7 +1064,7 @@ sections.pasterulers = () => {                     // a paste that needs a ruler
 sections.movesaid = () => {                        // the memory message does not cover a later one, and a new text is clean
   const w = writer(), { d } = w;
   d.str('abc'); d.ctrl('s'); d.press(['\n']); d.settle();
-  const at = PAGES + 16 * d.w + S.DOCP, was = d.peek(at);
+  const at = PAGES + 32 * d.w + S.DOCP, was = d.peek(at);
   d.poke(at, 0); d.chr('d'); d.poke(at, was); d.settle();
   must(msg(d), 'Memory error: save as a new file', 'said');
   d.disk.setReadOnly(true); d.ctrl('s'); d.settle(); d.settle();
@@ -1063,7 +1092,7 @@ sections.column = () => {                          // the status line when only 
 
 sections.stuckfile = () => {                       // a program stuck opening, reading and closing a file is still stopped
   const w = writer({ files: { 'F.WRI': wri('abc', [1, 1, 1, 1]) } }), { d } = w;
-  const at = d.peek(PAGES + 16 * d.w) * BANK + S.move - 0xA000, name = S.move + 20;
+  const at = d.peek(PAGES + 32 * d.w) * BANK + S.move - 0xA000, name = S.move + 20;
   const code = [0x21, name & 255, name >> 8, 0xCD, 0xAB, 0x01, 0x11, S.IOBUF & 255, S.IOBUF >> 8, 0x01, 10, 0, 0xCD, 0xAE, 0x01, 0xCD, 0xB1, 0x01, 0x18, 0xEC, ...Buffer.from('F.WRI\0')];
   d.memory.ram.set(code, at);
   d.nk[NK.left >> 3] |= 1 << (NK.left & 7); d.run(8); d.nk[NK.left >> 3] &= ~(1 << (NK.left & 7)); d.run(30);
@@ -1075,7 +1104,7 @@ sections.stuckfile = () => {                       // a program stuck opening, r
 sections.noend = () => {                           // the search for a paragraph's end stops at the text's end
   const w = writer(), { d } = w;
   d.str('abc');
-  d.memory.ram[d.peek(PAGES + 16 * d.w + S.DOCP) * BANK + 6] = 'x'.charCodeAt(0);   // (the end's return gone)
+  d.memory.ram[d.peek(PAGES + 32 * d.w + S.DOCP) * BANK + 6] = 'x'.charCodeAt(0);   // (the end's return gone)
   d.memory.ram[d.peek(PROGS + 16 * d.w + 2) * BANK + S.CHI - 0xC000] = 0xFF;
   d.ctrl('e'); d.settle();
   must([d.pairAt(3)[0], d.attrs()[3] & 0x60], [13, 0x20], 'centred, the end where it belongs');
@@ -1087,7 +1116,7 @@ const rulerAt = (w, pos) => {                      // the ruler of the paragraph
   const { d } = w, s = d.text();
   let t = s.indexOf('\r', pos); if (t < 0) t = s.length;
   const n = d.pairAt(t)[1];
-  const page = d.memory.ram.subarray(d.peek(PAGES + 16 * d.w + S.TABP) * BANK);
+  const page = d.memory.ram.subarray(d.peek(PAGES + 32 * d.w + S.TABP) * BANK);
   const r = page.subarray(S.TABRUL + 32 * n, S.TABRUL + 32 * n + 32), w16 = (i) => r[i] | (r[i + 1] << 8);
   return { align: r[1], spacing: r[2], left: w16(4), right: w16(6), indent: (w16(8) << 16) >> 16, tabs: Array.from({ length: r[3] }, (_, i) => w16(12 + 2 * i)) };
 };
@@ -1213,7 +1242,7 @@ sections.s2_files = () => {
 };
 
 // ---- the second review's cases ------------------------------------------------------------------------------------------
-const rawPara = (w) => { const { d } = w, s = d.text(); const page = d.memory.ram.subarray(d.peek(PAGES + 16 * d.w + S.TABP) * BANK);
+const rawPara = (w) => { const { d } = w, s = d.text(); const page = d.memory.ram.subarray(d.peek(PAGES + 32 * d.w + S.TABP) * BANK);
   const rul = (n) => { const r = page.subarray(S.TABRUL + 32 * n, S.TABRUL + 32 * n + 32), w16 = (i) => r[i] | (r[i + 1] << 8); return { n, al: r[1], sp: r[2], nt: r[3], left: w16(4), right: w16(6), ind: (w16(8) << 16) >> 16, tabs: Array.from({ length: r[3] }, (_, i) => w16(12 + 2 * i)) }; };
   return { s, rul }; };
 // an independent layout with rulers
@@ -1248,7 +1277,7 @@ const layoutModel = (w) => {
   }
   return out;
 };
-const lab = (w) => { const { d } = w; const page = (p) => d.memory.ram.subarray(d.peek(PAGES + 16 * d.w + p) * BANK); const tp = page(S.TABP);
+const lab = (w) => { const { d } = w; const page = (p) => d.memory.ram.subarray(d.peek(PAGES + 32 * d.w + p) * BANK); const tp = page(S.TABP);
   return Array.from({ length: d.wd(S.NL) }, (_, i) => { const o = (i & 2047) * 4, q = page(S.LINEP + (i >> 11)); return [q[o] | (q[o + 1] << 8), [6, 8, 12, 16].indexOf(q[o + 2] * 2 / (2 + tp[S.TABRUL + 32 * q[o + 3] + 2])), q[o + 3]]; }); };
 const same = (w, what) => { const A = lab(w), B2 = layoutModel(w); const i = B2.findIndex((x, k) => JSON.stringify(x) !== JSON.stringify(A[k])); return ok(i < 0 && A.length === B2.length, `${what}: line ${i} lab ${JSON.stringify(A[i])} model ${JSON.stringify(B2[i])} (${A.length}/${B2.length})`); };
 const setcur = (w, p) => { const { d } = w; const at = d.peek(PROGS + 16 * d.w + 2) * BANK - 0xC000; const pw = (a, v) => { d.memory.ram[at + a] = v & 255; d.memory.ram[at + a + 1] = v >> 8; }; pw(S.CUR, p); pw(S.ANCH, p); d.memory.ram[at + S.SELON] = 0; d.press(['^', ' ']); d.settle(); };
@@ -1273,9 +1302,9 @@ sections.s2_recover = () => {                        // a copy left behind is ne
   must([saved(d, 'L.AS2'), d.disk.get('L.AS3') ?? null], ['yzold', null], 'its own copy is written again');
   d.pick(1, 3); d.settle(); for (const c of 'm.wri') d.chr(c); d.press(['\n']); d.settle();
   d.str('q'); rest(d);
-  must([saved(d, 'M.ASV'), saved(d, 'L.AS2')], ['yzqold', 'yzold'], 'another name, another copy');
+  must([saved(d, 'M.ASV'), d.disk.get('L.AS2').length], ['yzqold', 0], 'another name, another copy; the saved text\'s own copy is emptied');
   d.ctrl('n'); d.settle(); if (d.b(S.MODE)) { d.arm(); d.press(['d']); d.settle(); }
-  load(w, 'l.as2'); d.settle(); d.ctrl('s'); d.settle(); must(d.b(S.MODE), 1, 'Save of a second copy asks for a name');
+  load(w, 'l.asv'); d.settle(); d.ctrl('s'); d.settle(); must(d.b(S.MODE), 1, 'Save of a copy asks for a name');
 };
 
 sections.s2_asvsave = () => {                        // "Save" in the question, on an opened copy
@@ -1354,13 +1383,150 @@ sections.s2_slot = () => {                           // a ruler's place handed o
   d.str('indented one\r'); d.settle(); d.press(['^', ' ']); d.clickIn(TX + 3, TY + 3); d.settle();
   d.drag(...onRuler(w, 0), ...onRuler(w, 64)); d.settle();
   d.ctrl('a'); d.ctrl('c'); d.settle(); d.ctrl('n'); d.arm(); d.press(['d']); d.settle();
-  const page = d.peek(PAGES + 16 * d.w + S.TABP) * BANK;
+  const page = d.peek(PAGES + 32 * d.w + S.TABP) * BANK;
   d.memory.ram.fill(0, page + S.TABRUL + 32, page + S.TABRUL + 32 * 192);
   const at = (a) => d.peek(PROGS + 16 * d.w + 2) * BANK + a - 0xC000;
   d.memory.ram[at(S.NRUL)] = 192;
   const res = d.peek(PROGS + 16 * d.w) * BANK + S.RCOK - 0x8000; d.memory.ram[res] = 1;
   d.ctrl('v'); d.settle();
   must([d.text(), d.memory.ram[res]], ['indented one\r', 0], 'pasted into a full table');
+};
+
+// ---- pages: breaks, header and footer, page numbers, page view, printing them (API 15) -----------------------------------
+// the line table's height bytes: units, $40 starts a page, $80 a break after it
+const lineBytes = (d) => {
+  const n = d.wd(S.NL);
+  return Array.from({ length: n }, (_, i) => d.memory.ram[d.peek(PAGES + 32 * d.w + S.LINEP + (i >> 11)) * BANK + (i & 2047) * 4 + 2]);
+};
+const pageStarts = (d) => lineBytes(d).map((v, i) => (v & 0x40 ? i : -1)).filter((i) => i >= 0);
+const lineStarts = (d) => d.lines().map((l) => l.s);
+// which lines start a page, worked out again from their heights and breaks
+const startsFrom = (d) => {
+  const b = lineBytes(d), ph = d.b(S.PAGE) ? 349 : 324, out = [];
+  let acc = 0;
+  b.forEach((v, i) => { const h = v & 63; if (i && (acc + h > ph || b[i - 1] & 0x80)) { out.push(i); acc = 0; } acc += h; });
+  return out;
+};
+const pagesOk = (d, what) => { must(pageStarts(d), startsFrom(d), what + ': where the pages start'); must(d.wd(S.NPG), startsFrom(d).length + 1, what + ': how many'); };
+const statusOf = (d) => d.mem(S.STBUF, 90).map((c) => String.fromCharCode(c)).join('').split('\0')[0];
+const choose = (d, row) => { d.pick(2, row); d.settle(); };
+const ED = { break: 10, header: 11, footer: 12, numbers: 13, view: 14 };
+const ps = (d, name) => Buffer.from(d.disk.get(name) ?? []).toString('latin1');
+const printIt = (d) => { d.ctrl('p'); d.arm(); d.press(['\n']); d.settle(); if (d.b(S.MODE) === 3) { d.press(['\n']); d.settle(); } for (let i = 0; i < 100 && !msg(d).startsWith('Printed'); i++) d.run(10); d.settle(); };
+
+sections.pg_break = () => {
+  const w = writer(), { d } = w;
+  d.str('one two\rthree'); d.settle(); pagesOk(d, 'short'); must(d.wd(S.NPG), 1, 'one page');
+  must(statusOf(d).replace(/^.*(Page .*)$/, '$1'), 'Page 1 of 1', 'the status line');
+  d.ctrl('d'); d.settle();
+  must([d.text(), d.wd(S.CUR)], ['one two\rthree\r', 14], 'a break at the end of a paragraph puts a return in');
+  must([d.wd(S.NPG), pageStarts(d)], [2, [2]], 'two pages'); pagesOk(d, 'broken'); d.paintOk('a break, drawn');
+  must(statusOf(d).replace(/^.*(Page .*)$/, '$1'), 'Page 2 of 2', 'on the second');
+  d.str('four'); d.settle(); d.paintOk('typed on page 2');
+  d.ctrl('z'); d.settle(); d.ctrl('z'); d.settle(); d.str('x'); d.settle(); pagesOk(d, 'after undo');
+  d.nkPress(NK.del); d.settle(); must([d.text(), d.wd(S.NPG)], ['one two\rthree\r', 2], 'the break stays');
+  // Delete just after a break takes the break first, then the return
+  d.nkPress(NK.del); d.settle(); must([d.text(), d.wd(S.NPG)], ['one two\rthree\r', 1], 'Delete takes the break'); d.paintOk('gone');
+  d.ctrl('z'); d.settle(); must(d.wd(S.NPG), 2, 'and Undo brings it back'); pagesOk(d, 'back');
+  d.nkPress(NK.del); d.nkPress(NK.del); d.settle(); must(d.text(), 'one two\rthree', 'then the return');
+  // in the middle of a paragraph; at a paragraph's start no return is added
+  d.nkPress(NK.left); d.nkPress(NK.left); choose(d, ED.break);
+  must([d.text(), pageStarts(d)], ['one two\rthr\ree', [2]], 'split by a break');
+  choose(d, ED.break); must([d.text(), d.wd(S.NPG)], ['one two\rthr\ree', 2], 'a second time changes nothing');
+  d.nkPress(NK.up); d.nkPress(NK.left, { ctrl: true }); choose(d, ED.break);
+  must([d.text(), pageStarts(d)], ['one two\rthr\ree', [1, 2]], 'at a paragraph start: the return before takes it'); pagesOk(d, 'two breaks'); d.paintOk('two breaks');
+  // a Return inside a paragraph that has a break after it: still one break, at its end
+  d.nkPress(NK.left); d.nkPress(NK.left); d.str('\r'); d.settle();
+  must([d.wd(S.NPG), d.wd(S.NL)], [3, 4], 'Return does not double a break'); pagesOk(d, 'returned');
+  d.ctrl('z'); d.settle(); must(d.wd(S.NPG), 3, 'undone, the breaks stay'); pagesOk(d, 'undone');
+  // saved and opened again
+  d.ctrl('s'); d.press(['\n']); d.settle();
+  const f = unwri(d.disk.get('DOC.WRI'));
+  must([f?.breaks, f?.header, f?.footer], [[7, 11], '', ''], 'the breaks in the file');
+  d.ctrl('n'); d.settle(); must(d.wd(S.NPG), 1, 'new: none');
+  load(w, 'doc.wri'); must([d.text(), pageStarts(d)], ['one two\rthr\ree', [1, 2]], 'opened again'); d.paintOk('opened');
+  printIt(d);
+  const got = parsePs(ps(d, 'DOC.PS'));
+  must(got?.map((p) => p.map((r) => r.text).join('|')), ['one|two', 'thr', 'ee'], 'printed on three pages');
+};
+
+// a long document: pages by their height, printed where they stand, header, footer and numbers
+sections.pg_long = () => {
+  const s = longText(9000), attrs = longAttrs(9000);
+  const w = opened('P.WRI', s, attrs), { d, m } = w;
+  pagesOk(d, 'opened'); ok(d.wd(S.NPG) >= 4, `several pages (${d.wd(S.NPG)})`);
+  printIt(d); samePages(ps(d, 'P.PS'), modelPages(w, 0), 'no header');
+  const type = (t) => { for (const c of t) d.chr(c); d.settle(); };
+  choose(d, ED.header); must(d.b(S.MODE), 8, 'typing a header'); type('A draft, page #'); d.paintOk('the prompt');
+  must(statusOf(d), 'Header (# = page number): A draft, page #_', 'the prompt');
+  d.nkPress(NK.del); type('#'); d.press(['\n']); d.settle(); must([d.b(S.MODE), d.b(S.DIRTY)], [0, 1], 'entered');
+  choose(d, ED.numbers); must(d.mem(S.FTR, 3), [1, 35, 0], 'Page numbers puts # in the footer'); d.paintOk('set');
+  printIt(d); samePages(ps(d, 'P.PS'), modelPages(w, 0, { header: 'A draft, page #', footer: '#' }), 'header and footer');
+  const g = pages(ps(d, 'P.PS'));
+  if (g) must([g.status, g.out, g.n], [0, '', d.wd(S.NPG)], 'ghostscript: the same pages');
+  choose(d, ED.footer); type('zz'); d.esc(); d.settle(); must([d.b(S.MODE), d.mem(S.FTR, 3)], [0, [1, 35, 0]], 'Esc keeps it as it was');
+  choose(d, ED.numbers); must(d.b(S.FTR), 0, 'and takes it away');
+  choose(d, ED.footer); type('The end of #'); d.press(['\n']); d.settle();
+  choose(d, ED.numbers); must(d.b(S.FTR), 12, 'a footer of its own is left alone');
+  d.ctrl('s'); d.settle(); d.settle();
+  const f = unwri(d.disk.get('P.WRI'));
+  must([f.header, f.footer, f.s], ['A draft, page #', 'The end of #', s], 'saved');
+  d.ctrl('n'); d.settle(); must([d.b(S.HDR), d.b(S.FTR)], [0, 0], 'new: none');
+  load(w, 'p.wri'); must([d.b(S.HDR), d.b(S.FTR), msg(d)], [15, 12, 'Opened'], 'opened again');
+  // A4: other pages
+  d.pick(1, 7); d.settle(); must(d.b(S.PAGE), 1, 'A4'); pagesOk(d, 'A4'); d.paintOk('A4');
+  printIt(d); samePages(ps(d, 'P.PS'), modelPages(w, 1, { header: 'A draft, page #', footer: 'The end of #' }), 'A4');
+};
+
+sections.pg_view = () => {
+  const s = longText(9000), attrs = longAttrs(9000);
+  const w = opened('P.WRI', s, attrs), { d } = w;
+  choose(d, ED.header); for (const c of 'head #') d.chr(c); d.press(['\n']); d.settle();
+  choose(d, ED.numbers);
+  d.ctrl('f'); d.settle(); must(d.b(S.PVIEW), 1, 'page view'); d.paintOk('page view, the top');
+  const go = (k, n, what, every = 1) => { for (let i = 0; i < n; i++) { d.nkPress(NK[k]); if (i % every === 0) d.paintOk(`${what} ${i}`); } pagesOk(d, what); };
+  go('pgdn', 14, 'page down', 2); go('down', 30, 'down', 3); go('pgup', 4, 'page up'); go('up', 25, 'up', 4);
+  for (const c of 'typed in page view ') d.chr(c); d.settle(); d.paintOk('typed'); pagesOk(d, 'typed');
+  d.str('\r\r\r'); d.settle(); d.paintOk('returns'); d.ctrl('d'); d.settle(); d.paintOk('a break'); pagesOk(d, 'a break');
+  d.str('after'); d.settle(); d.paintOk('after it'); d.ctrl('z'); d.settle(); d.paintOk('undone');
+  // the scroll bar to the end: the last footer
+  const g = d.g(); d.clickIn(g.w - 8, TY + Math.max(6, g.h - 46) - 1); d.settle(); d.paintOk('the foot of the document');
+  d.nkPress(NK.pgdn); d.nkPress(NK.pgdn); d.settle(); d.paintOk('past it');
+  const at = d.wd(S.TOP); d.click(g.x + TX + 40, 2 * (g.y + TY + 4)); d.settle(); d.paintOk('a click'); ok(d.wd(S.TOP) >= at - 1, 'the click keeps the place');
+  d.ctrl('f'); d.settle(); must(d.b(S.PVIEW), 0, 'off'); d.paintOk('draft again');
+  // a narrow window wraps to itself and says so; printing is still the paper's
+  const h = d.g(); d.drag(h.x + h.w - 5, 2 * (h.y + h.h) - 4, h.x + h.w - 205, 2 * (h.y + h.h) - 4); d.settle();
+  ok(statusOf(d).endsWith('(narrow)'), `narrow said: ${statusOf(d)}`); d.paintOk('narrow');
+  const top = d.wd(S.TOP), lines = lineStarts(d);
+  printIt(d);
+  must([lineStarts(d), d.wd(S.TOP)], [lines, top], 'the window as it was'); d.paintOk('printed from a narrow window');
+  const narrow = ps(d, 'P.PS');
+  d.ctrl('f'); d.settle(); ok(d.g().w >= 498, 'page view widens the window'); ok(!statusOf(d).includes('narrow'), 'as printed'); d.paintOk('widened');
+  printIt(d); ok(ps(d, 'P.PS') === narrow, 'the same file from either');
+};
+
+sections.pg_copy = () => {                          // the autosave copy is emptied by a good Save, and an empty one is free
+  const w = writer({ files: { 'L.WRI': wri('old', [1, 1, 1, 1]) } }), { d } = w;
+  load(w, 'l.wri'); d.str('x'); rest(d);
+  must(saved(d, 'L.ASV'), 'xold', 'a copy');
+  d.ctrl('s'); d.settle(); d.settle(); must([msg(d), d.disk.get('L.ASV')?.length], ['Saved', 0], 'emptied by Save');
+  d.ctrl('n'); d.settle(); load(w, 'l.wri'); must(msg(d), 'Opened', 'an empty copy is not spoken of');
+  d.str('y'); rest(d); must([saved(d, 'L.ASV'), d.disk.get('L.AS2') ?? null], ['yxold', null], 'and its name is used again');
+  for (let i = 0; i < 12; i++) { d.str('z'); rest(d); d.ctrl('s'); d.settle(); d.settle(); }
+  must([d.disk.get('L.AS2') ?? null, d.disk.get('L.ASV').length], [null, 0], 'copies do not pile up');
+};
+
+sections.pg_tabs = () => {                          // many tabs: each stop found at once
+  const s = '\t'.repeat(1000), w = writer({ files: { 'T.WRI': wri(s, Array(1001).fill(1)) } }), { d } = w;
+  load(w, 't.wri'); d.settle();
+  const t = d.m.bus.ticks; d.nk; const start = d.m.bus.ticks;
+  let frames = 0; d.down(['q']); d.run(3); d.up(['q']); frames = 3;
+  while (d.wd(S.LEN) !== 1001 && frames < 600) { d.run(1); frames++; }
+  for (let i = 0; i < 4; i++) d.turn();
+  d.settle();
+  console.log(`     write: a letter before 1000 tabs: ${frames} frames until it is in`);
+  d.str('r'); d.settle(); d.paintOk('tabs');
+  ok(frames < 120, `quick enough: ${frames} frames`);
 };
 
 runSections();

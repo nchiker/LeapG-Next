@@ -5,7 +5,7 @@ import { read, boot, assemble, createMemoryDisk, ok, eq, sections, runSections, 
 const { machineFor } = await import('../vendor/hw-core/core/config.js');
 const { createSlowDisk } = await import('../vendor/hw-core/core/storage-part.js');
 const API = 'tests/fixtures/multi.asm';
-const PAGES = 0x6F00, FOPEN = 0xF076, CLIPBANK = POOL - 1;
+const PAGES = 0x7E00, FOPEN = 0xF076, CLIPBANK = POOL - 1;
 const NC = 2, ND = 3, NP = NC + ND;
 const MULTI = assemble('MULTI', API);
 const OTHER = assemble('OTHER', API, ['-DFILL=100', '-DSMALL']);
@@ -20,7 +20,7 @@ function machine(files = { MULTI }, seed = 1) {
   d.press(['x']); d.press(['x']);
   d.ram = d.memory.ram;
   d.bmap = () => d.bytes(BMAP, NBANK);
-  d.pages = (w) => d.bytes(PAGES + 16 * w, 16);
+  d.pages = (w) => d.bytes(PAGES + 32 * w, 32);
   d.base = (w) => d.bytes(PROGS + 16 * w, 3);
   d.bank = (b) => d.ram.slice(b * BANK, (b + 1) * BANK);
   d.find = (name) => d.order().find((w) => String.fromCharCode(...d.bytes(PROGS + 16 * w + 3, 8).filter(Boolean)) === name);
@@ -50,7 +50,7 @@ function loaded(d, w, file, fill, what) {
   const pages = d.pages(w).slice(0, NP), banks = [...d.base(w), ...pages];
   must(sorted(banks), owned(d, w), what + ': the bank map gives it exactly its banks');
   ok(banks.every((b) => b >= POOL && b < NBANK) && new Set(banks).size === 3 + NP, what + ': banks ' + banks);
-  must(d.pages(w).slice(NP), Array(16 - NP).fill(0), what + ': the rest of its page entry');
+  must(d.pages(w).slice(NP), Array(32 - NP).fill(0), what + ': the rest of its page entry');
   const baselen = file[55] | (file[56] << 8);
   for (let i = 0; i < 2; i++) {
     const want = new Uint8Array(BANK); want.set(file.slice(i * BANK, Math.min(baselen, (i + 1) * BANK)));
@@ -78,8 +78,46 @@ sections.load = () => {
   must([d.get(w, 0xC001)[0], String.fromCharCode(...d.get(w, 0xC110, 5))], [1, 'BASE5'], 'no such page: each call starts with the base slot 5');
   d.press(['^', '8']); d.paintOk('moved: drawn again from the page');
   d.press(['x']);
-  must([d.bmap(), d.pages(w), d.base(w)], [clean, Array(16).fill(0), [0, 0, 0]], 'closed: all banks back');
+  must([d.bmap(), d.pages(w), d.base(w)], [clean, Array(32).fill(0), [0, 0, 0]], 'closed: all banks back');
   for (let i = 0; i < 12; i++) { const v = d.open('MULTI'); loaded(d, v, MULTI, 0, 'again ' + i); d.press(['x']); if (!eq(d.bmap(), clean, 'banks back ' + i)) break; }
+};
+
+// data pages taken and given back while running (API 15)
+sections.take = () => {
+  const d = machine({ MULTI, OTHER });
+  const o = d.open('OTHER'), w = d.open('MULTI');
+  const clean = d.bmap(), before = d.pages(w);
+  const ask = (k, n) => { d.put(w, 0xC100, [n]); d.put(w, 0xC001, [9]); d.press([k]); return d.get(w, 0xC001)[0]; };
+  const count = () => d.pages(w).filter(Boolean).length;
+  must([ask('g', 1), count(), d.bmap()], [1, NP, clean], 'a page it was loaded with is not given back');
+  // banks handed out again must come back as zeros
+  for (let b = 0; b < NBANK; b++) if (!clean[b]) d.ram.fill(0xA5, b * BANK, (b + 1) * BANK);
+  must([ask('t', 4), d.get(w, 0xC110)[0], count()], [0, NP, NP + 4], 'four more: the first is the next number');
+  const got = d.pages(w).slice(NP, NP + 4);
+  ok(got.every((b) => b >= POOL && !d.ram.slice(b * BANK, (b + 1) * BANK).some(Boolean)), 'all zeros');
+  must(sorted([...d.base(w), ...d.pages(w).filter(Boolean)]), owned(d, w), 'the bank map says they are its own');
+  must(d.pages(w).slice(0, NP), before.slice(0, NP), 'the others stay');
+  d.put(w, 0xC100, [NP + 3]); d.press(['b']); must(d.get(w, 0xC001)[0], 0, 'K_BANK reaches the last');
+  must([ask('t', 32 - NP - 4 + 1), count()], [1, NP + 4], 'more than 32 in all: refused');
+  must([ask('t', 32 - NP - 4), count(), d.get(w, 0xC110)[0]], [0, 32, NP + 4], 'to 32');
+  must(sorted([...d.base(w), ...d.pages(w)]), owned(d, w), '35 banks its own');
+  must([ask('t', 0), count()], [0, 32], 'none more');
+  d.put(w, 0xC100, [31]); d.press(['b']); must(d.get(w, 0xC001)[0], 0, 'page 31');
+  must([ask('g', 32 - NP + 1), count()], [1, 32], 'more than were taken: refused');
+  must([ask('g', 2), count()], [0, 30], 'two back');
+  must(sorted([...d.base(w), ...d.pages(w).filter(Boolean)]), owned(d, w), 'the map follows');
+  d.put(w, 0xC100, [30]); d.press(['b']); must(d.get(w, 0xC001)[0], 1, 'given back: no such page');
+  must([ask('g', 30 - NP), d.bmap(), d.pages(w)], [0, clean, before], 'all of them: as it was loaded');
+  // no memory: nothing taken
+  const free = d.bmap().map((v, b) => (v ? -1 : b)).filter((b) => b >= 0), keep = free.slice(0, 2);
+  for (const b of free) if (!keep.includes(b)) d.poke(BMAP + b, 255);
+  const full = d.bmap();
+  must([ask('t', 3), d.bmap(), count()], [1, full, NP], 'two banks free, three asked: refused, none taken');
+  must([ask('t', 2), count()], [0, NP + 2], 'two will do');
+  for (const b of free) if (!keep.includes(b)) d.poke(BMAP + b, 0);
+  d.press(['x']);
+  must([d.pages(w), owned(d, w)], [Array(32).fill(0), []], 'closed: all back');
+  ok(o !== w, 'two windows');
 };
 
 sections.refuse = () => {
@@ -87,7 +125,7 @@ sections.refuse = () => {
   const d = machine({ MULTI });
   d.press(['3']);
   const real = d.bmap(), free = real.map((v, b) => (v ? -1 : b)).filter((b) => b >= 0);
-  const snap = () => [d.order(), d.bmap(), d.bytes(PROGS, 224), d.bytes(PAGES, 224), d.bytes(0xE100, 224)];
+  const snap = () => [d.order(), d.bmap(), d.bytes(PROGS, 224), d.bytes(PAGES, 448), d.bytes(0xE100, 224)];
   for (const n of [0, 2, 3, NP + 2]) {
     const keep = free.slice(-n || free.length);
     for (const b of free) if (n === 0 || !keep.includes(b)) d.poke(BMAP + b, 255);
@@ -116,7 +154,7 @@ sections.badfiles = () => {
   const bad = {
     CUT1: MULTI.slice(0, len - 1), CUTPAGE: MULTI.slice(0, len - BANK), CUTBASE: MULTI.slice(0, baselen - 1), CUTMID: MULTI.slice(0, baselen + 100),
     CUT57: MULTI.slice(0, 57), CUT56: MULTI.slice(0, 56), CUT22: MULTI.slice(0, 22), LONG: grow,
-    NC17: patch(53, 17, 0), ND17: patch(53, 0, 17), SUM17: patch(53, 9, 8), NC255: patch(53, 255, 2),
+    NC33: patch(53, 33, 0), ND33: patch(53, 0, 33), SUM33: patch(53, 17, 16), NC255: patch(53, 255, 2),
     SHORTB: patch(55, 56, 0), LONGB: patch(55, 1, 0x40), MARKY: patch(13, 89), NEW: patch(14, 200),
     NCMORE: patch(53, 3), NCLESS: patch(53, 1),
   };
@@ -130,7 +168,7 @@ sections.badfiles = () => {
     select(name);
     const p0 = d.picture(), z = d.order();
     d.press(['\n']);
-    must([d.order(), d.bmap(), d.bytes(PAGES, 224).some(Boolean)], [z, clean, false], name + ': refused, no bank kept');
+    must([d.order(), d.bmap(), d.bytes(PAGES, 448).some(Boolean)], [z, clean, false], name + ': refused, no bank kept');
     ok(!same(d.picture(), p0), name + ': a line says so');
     d.fileNotOpen(name);
     d.paintOk(name);
@@ -144,7 +182,7 @@ sections.badfiles = () => {
     select('MULTI'); d.press(['\n']);
     d.disk.read = read;
     ok(n > after, after + ': the fault was reached');
-    must([d.find('MULTI'), d.bmap(), d.bytes(PAGES, 224).some(Boolean)], [undefined, clean, false], `read ${after} fails: all given back`);
+    must([d.find('MULTI'), d.bmap(), d.bytes(PAGES, 448).some(Boolean)], [undefined, clean, false], `read ${after} fails: all given back`);
     d.fileNotOpen('failed read');
     d.paintOk('after a failed read'); d.press(['z']);
   }
@@ -283,14 +321,14 @@ sections.break = () => {
   d.put(w, 0xC140, Buffer.from('H.BIN\0'));
   d.down(['h']); d.run(8); d.up(['h']); d.run(60);
   held();
-  must([d.find('MULTI'), d.bmap(), d.bytes(PAGES, 224).some(Boolean)], [undefined, clean, false], 'BREAK with a page shown: closed, banks back');
+  must([d.find('MULTI'), d.bmap(), d.bytes(PAGES, 448).some(Boolean)], [undefined, clean, false], 'BREAK with a page shown: closed, banks back');
   d.fileNotOpen('after BREAK'); d.paintOk('after BREAK');
   // init that never returns, a page shown (HANGIP is the first on the list)
   d.press(['3']); d.press(['k'], 1); d.press(['k'], 1);
   d.down(['\n']); d.run(8); d.up(['\n']); d.run(80);
   must(d.bmap().filter((v) => v).length, POOL + 3 + NP, 'hung with its banks taken');
   held();
-  must([d.order().length, d.bmap(), d.bytes(PAGES, 224).some(Boolean)], [1, clean, false], 'BREAK in init: nothing kept (the list is left)');
+  must([d.order().length, d.bmap(), d.bytes(PAGES, 448).some(Boolean)], [1, clean, false], 'BREAK in init: nothing kept (the list is left)');
   d.paintOk('after BREAK in init');
   d.press(['x']);
   w = d.open('MULTI');
@@ -308,7 +346,7 @@ sections.restart = () => {
   for (const [name, file, fill] of [['MULTI', MULTI, 0], ['OTHER', OTHER, 100]]) {
     const at = e.order().find((w) => String.fromCharCode(...e.bytes(PROGS + 16 * w + 3, 8).filter(Boolean)) === name);
     if (!ok(at !== undefined, name + ' is there')) continue;
-    const x = { ...d, ram: e.memory.ram, bmap: () => e.bytes(BMAP, NBANK), pages: (w) => e.bytes(PAGES + 16 * w, 16), base: (w) => e.bytes(PROGS + 16 * w, 3),
+    const x = { ...d, ram: e.memory.ram, bmap: () => e.bytes(BMAP, NBANK), pages: (w) => e.bytes(PAGES + 32 * w, 32), base: (w) => e.bytes(PROGS + 16 * w, 3),
       bank: (b) => e.memory.ram.slice(b * BANK, (b + 1) * BANK), get: (w, a, n) => e.memory.ram.slice(e.peek(PROGS + 16 * w + 2) * BANK + a - 0xC000, e.peek(PROGS + 16 * w + 2) * BANK + a - 0xC000 + n) };
     loaded(x, at, file, fill, name + ' after the restart');
   }

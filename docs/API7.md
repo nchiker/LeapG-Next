@@ -60,7 +60,7 @@ spacing 1, 1 1/2 or 2, margins, first-line indent and up to 10 tabs. Menus File 
 Letter, A4, Revert to Saved, Autosave copy, About Write), Edit (Undo, Cut, Copy, Paste, Select All, Insert tab, Ruler
 keys), Style (with Show marks), Size (with Bigger and
 Smaller), ticked to match the caret or selection. A toolbar with the same. Status line: line, column, words, messages.
-Right Ctrl + N O S P Z X C V A B I U L E R J G K M T Y, shown in the menus. Selection, arrows, pages and scroll bar as
+Right Ctrl + N O S P Z X C V A B I U L E R J G K M T Y D F, shown in the menus. Selection, arrows, pages and scroll bar as
 in Notepad; a third click takes the paragraph; a selection dragged with the button held moves where it is dropped (one
 Undo; a press on it without moving is a click).
 
@@ -72,11 +72,11 @@ applies to the selected paragraphs; one Undo takes back a whole visit by keys. A
 past the last to the next multiple of 40 pixels. Justified lines are widened at their blanks, after the last tab only;
 a paragraph's last line is not.
 
-**Revert to Saved** asks, then reads the file again. **Autosave copy** (ticked at the start, not remembered): after about
+**Revert to Saved** asks, then reads the file again. **Autosave copy** (ticked at the start, not remembered; after a good Save the copy this document wrote is made empty, and an empty copy counts as none): after about
 15 seconds without a key, with Write in front and no menu or box up, a changed text is written beside the file as
 `NAME.ASV` (`UNTITLED.ASV` with no name). A copy that is there already is never written over unless this document wrote
 it itself, since it was opened or named: otherwise the next free of `NAME.AS2` to `.AS9` is taken. Opening a file with a
-copy beside it says so ("Opened. Copy kept: NAME.ASV", the last of them). Nothing removes a copy: after nine it says
+copy that is not empty beside it says so ("Opened. Copy kept: NAME.ASV", the last of them). No copy is removed (an empty one stays on the card): after nine full ones it says
 "Autosave off: delete old .AS copies". A failed copy says "Autosave failed" and is tried again. Keys pressed while the
 card is writing the copy are lost. A copy opens like any document; Save then asks for a `.WRI` name.
 
@@ -84,11 +84,12 @@ card is writing the copy are lost. A copy opens like any document; Save then ask
 name, ` *` when changed; New, Open and closing ask. The clipboard gets plain text; styles are kept within one Write.
 **Files:** `NAME.WRI` is `WRI2`: `WRI2`, paper (0 Letter, 1 A4), 0, length (word), number of styles (byte), number of
 rulers (byte), 0 (word) (header byte 5 is 1 when a paragraph is justified or has spacing, margins, an indent or tabs,
-so that an older Write refuses the file); the styles, 4 bytes each (font byte: the `G_FTEXT` font, size, bold, underline, italic; typeface 0;
+and 2 when there is a header, a footer or a page break, so that an older Write refuses the file); the styles, 4 bytes each (font byte: the `G_FTEXT` font, size, bold, underline, italic; typeface 0;
 flags 0; 0); the rulers, 32 bytes each (return mark style, alignment (0 left, 1 centre, 2 right, 3 justified), line spacing (0 single, 1 one and a half, 2 double), number of tabs, left, right,
-first-line indent (words), 0 (word), 10 tab words); the text (returns are 13); length + 1 attribute bytes. A character's
+first-line indent (words), flags (byte: bit 0 = a page break after the paragraph), 0, 10 tab words); the text (returns are 13); length + 1 attribute bytes; then, only when header byte 5 is 2, the header and the footer, 52 bytes each (length, up to 50
+characters, spare; `#` stands for the page number). A character's
 attribute is a style's number; a return's (and the last byte's) is a ruler's number. Out of range values are held
-to what there is. A file with header byte 5 above 1, or the word at 10 set, is refused. Styles are
+to what there is. A file with header byte 5 above 2, or the word at 10 set, is refused. Styles are
 brought to their font bytes as a file is read. A new ruler in a full table (192) takes the place of one nothing uses; if
 there is none the paragraph keeps its own and Write says "Too many paragraph styles". `WRI1` (paper, 0, length, text, length + 1 font bytes with alignment in bits 5-6) still opens; it is
 saved as `WRI2`.
@@ -96,14 +97,24 @@ A file that begins `WRI1` or `WRI2` opens as one whatever its name; any other op
 shows as a space), lines ending as the commonest kind. Only `NAME.WRI` is written in Write's form: any other name is saved
 as text, and with styles Save offers `NAME.WRI`.
 A failed Open leaves the text, unless the card stops while a Write file is being read ("Read failed: text lost").
-**Print:** the machine has no printer port. Print writes `NAME.PS` to the card (`K_PRINT`): PostScript, Helvetica, 9, 12,
-18 and 24 point, 72 point margins, on Letter or A4, as many pages as needed. A computer or PostScript printer prints it.
-Print opens a box first: the file it will write, Letter or A4 (kept in the document), Cancel and Print. Print never
-writes over the text's own file, and asks before replacing a `.PS`.
-The printer wraps the lines with its own font, so line breaks differ from the window's. Printing does not yet know the
-ruler: margins, indent, tabs and spacing are left out and justified prints as left (stage 3, the page view).
+**Pages** (API 15): the paper's text area is 468 x 648 points (Letter) or 451 x 698 (A4), and **one screen pixel is one
+point** (so Small, Medium, Large and Huge print as 12, 16, 24 and 32 point). Lines wrap at the paper's width, so the window
+is 512 wide at first; a narrower window wraps to itself and the status line says `(narrow)`. Pages break by height, and where
+asked: **Edit > Page break** (Ctrl D) puts the break after the paragraph before the caret, adding a return if the caret is
+inside a paragraph; Delete just after it takes the break, then the return. **Header...** and **Footer...** are typed in the
+status line (Enter keeps, Esc gives up; `#` = the page number); **Page numbers** is a footer of `#` alone. The status line
+says `Page n of m`. A plain (draft) view shows a break as a rule, dashed where the page was full, solid where asked. **Page
+view** (Ctrl F, not remembered) shows the header, footer and the paper's edge between pages, and widens the window to the
+paper.
+**Print:** the machine has no printer port. Print writes `NAME.PS` to the card: PostScript in Helvetica on Letter or A4,
+72 point margins, the header's baseline 48 points from the top and the footer's 36 from the foot. It is the window's own
+lines, run by run (a word at a time, but underlined runs whole), each at its place and stretched or squeezed to the width
+it has on the screen: margins, indent, tabs, spacing, justification, line and page breaks are as shown, also when printed
+from a narrow window (it is laid out at the paper's width for the printing). Print opens a box first: the file it will
+write, Letter or A4 (kept in the document), Cancel and Print. Print never writes over the text's own file, and asks before
+replacing a `.PS`.
 
-**Limits:** 32,000 characters. 6,144 lines are laid out and shown; a text with more says "Too many lines", and all of it
+**Limits:** 32,000 characters. 6,144 lines are laid out, shown and printed; a text with more says "Too many lines", and all of it
 is kept and saved. BREAK/Esc held does not stop a long operation; during printing it cancels ("Not printed"). One level of Undo, for any deletion or paste however large. Undo of a change of style or alignment
 holds 2,048 runs; a bigger change is made and says "Too long to Undo". Undo is lost when the Open / Save As list is opened.
 The clipboard holds 4,096 characters: a bigger copy or cut says "Too big to copy (4096)" and does nothing. A paste that
@@ -111,5 +122,5 @@ does not fit goes in as far as there is room and says "The text is full (32000)"
 text it may say "Paste: delete the selection first". A paste keeps styles for up to 96 changes of style, and each paragraph's ruler with it (up to 32 different ones), into another document too. With no mouse
 there are no arrow keys (as in Notepad).
 
-**Memory:** `LX`, 15 pages (2 of code: commands, and layout and view; 8 of text as character and attribute pairs, 3 of line table, 1 of styles and rulers,
-1 of scratch), 18 banks in all. Too few free: "Not enough memory", nothing taken.
+**Memory:** `LX`, 16 pages (3 of code: commands; layout and view; pages and printing; 8 of text as character and attribute pairs, 3 of line table, 1 of styles and rulers,
+1 of scratch), 19 banks in all. Too few free: "Not enough memory", nothing taken.

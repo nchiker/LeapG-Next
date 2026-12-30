@@ -176,8 +176,17 @@ launch: ld a,(PNAME)
         ld a,(LWIN)
         call pagerec            ; (its entry is zeros)
         ld de,(LNC)
+        ld a,(LWIN)             ; how many it was loaded with (K_PGGIVE)
+        ld c,a
+        ld b,0
+        push hl
+        ld hl,PGBASE
+        add hl,bc
         ld a,e
         add a,d
+        ld (hl),a
+        pop hl
+        or a
         jr z,.taken
         ld b,a
 .pg:    call take

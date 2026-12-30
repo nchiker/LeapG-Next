@@ -1,4 +1,4 @@
-; Write, a program for the desktop (docs/API7.md, "Write"): a word processor. api.inc only; API 14.
+; Write, a program for the desktop (docs/API7.md, "Write"): a word processor. api.inc only; API 15.
 ; - Four sizes, bold, italic, underline by character; left, centred, right by paragraph. Words wrap at the window's width.
 ; - Menus File, Edit, Style, Size, ticks showing where the caret (or the selection) stands; a toolbar with the same.
 ; - With right Ctrl: N new, O open, S save, P print, Z undo, X cut, C copy, V paste, A select all, B bold, I italic,
@@ -9,7 +9,10 @@
 ; - Files NAME.WRI: "WRI2" (docs/API7.md), or an older "WRI1", read but no longer written. A file that begins with either
 ;   opens as one, whatever its name; any other opens as plain text. Only NAME.WRI is saved in Write's form; any other
 ;   name is saved as text (with styles, Save offers NAME.WRI).
-; - Print writes NAME.PS: PostScript in Helvetica that lays the paragraphs out itself on Letter or A4.
+; - Print writes NAME.PS: PostScript in Helvetica, the window's lines and pages on Letter or A4 (one pixel is one point;
+;   each word at its place, stretched or squeezed to the screen's width). Lines wrap at the paper's width, or at the
+;   window's if that is narrower (the status line says "(narrow)").
+; - Pages break by themselves or where asked; a header and a footer (# = the page number); page view shows them.
 ;
 ; Memory (docs/LOADING.md, "LX"): this resident core is in slot 4 ($8000-$9FFF). Slot 5 shows the base image's other
 ; half (files, boxes, printing) or a code page (the commands, clipboard, pointer and the window's chrome); calls
@@ -24,6 +27,9 @@
         IFNDEF OUT2
         DEFINE OUT2 "/dev/null"
         ENDIF
+        IFNDEF OUT3
+        DEFINE OUT3 "/dev/null"
+        ENDIF
 
         MACRO FARC page, target
         call far
@@ -36,7 +42,7 @@
         jp key
         jp tick
         db "LX", API_VER
-        dw 32 : db 10, 170 : dw 448
+        dw 0 : db 10, 170 : dw 512
         db title_-title
 title:  db "Untitled"
 title_:
@@ -141,6 +147,10 @@ measure:ld ix,(WINP)
         jr nc,.w
 .min:   ld hl,32
 .w:     ld (MAXW),hl
+        call pagew              ; never wider than the paper
+        ld de,(MAXW)
+        call umin
+        ld (MAXW),hl
         ld a,(ix+WIN_H)
         ld (LASTH),a
         sub TY+STH
@@ -178,9 +188,21 @@ key:    ld (WINP),ix
         cp KEY_DIALOG
         jp z,.dialog
         ld a,(MODE)             ; a box asked for: its answer is all that counts
-        or a
+        cp 8
+        jr c,.nhf
+        ld a,c                  ; a header or footer being typed
+        cp KEY_CLOSE
+        jr z,.hfclose
+        FARC 2, hfkey
+        ret
+.hfclose:
+        FARC 2, hfdone
+        ld a,KEY_CLOSE
+        ld c,a
+        jr .idle
+.nhf:   or a
         ret nz
-        ld a,c
+.idle:  ld a,c
         cp KEY_CLOSE
         jr nz,.open
         FARC 255, closing
@@ -271,7 +293,7 @@ key.cmd:call do_cmd
 ; right Ctrl + letter: the menu's code
 ctrls:  db "n"-96,1, "o"-96,2, "s"-96,3, "p"-96,5, "z"-96,8, "x"-96,9, "c"-96,10, "v"-96,11, "a"-96,12
         db "b"-96,13, "i"-96,14, "u"-96,15, "l"-96,16, "e"-96,17, "r"-96,18, "g"-96,23, "k"-96,24
-        db "j"-96,25, "m"-96,29, "t"-96,30, "y"-96,31, 0
+        db "j"-96,25, "m"-96,29, "t"-96,30, "y"-96,31, "d"-96,35, "f"-96,39, 0
 
 
 ; A = a command (a menu's code)
@@ -314,6 +336,7 @@ cmds:   CM 255,do_new : CM 255,do_open : CM 255,do_save : CM 255,do_saveas : CM 
         CM 0,c_s0 : CM 0,c_s1 : CM 0,c_s2 : CM 0,c_s3 : CM 0,c_bigger : CM 0,c_smaller
         CM 0,c_just : CM 0,c_single : CM 0,c_half : CM 0,c_double : CM 0,c_marks : CM 0,c_tabkey : CM 0,c_rkeys
         CM 255,c_revert : CM 255,c_auto : CM 255,c_about
+        CM 2,c_break : CM 2,c_header : CM 2,c_footer : CM 2,c_pnum : CM 2,c_pview
 
 ; all of the window again, and what it shows remembered
 repaint:ld hl,$FFFF
@@ -566,7 +589,7 @@ menus:  db 4
         MI 32, f_revert, "Revert to Saved"
         MI 33, f_auto, "Autosave copy"
         MI 34, f_about, "About Write..."
-        db 4,"Edit" : db 9
+        db 4,"Edit" : db 15
         MI 8, f_undo, "Undo   (Ctrl Z)"
         MD
         MI 9, f_cut, "Cut   (Ctrl X)"
@@ -576,6 +599,12 @@ menus:  db 4
         MD
         MI 30, f_tab, "Insert tab   (Ctrl T)"
         MI 31, f_rkeys, "Ruler keys   (Ctrl Y)"
+        MD
+        MI 35, f_break, "Page break   (Ctrl D)"
+        MI 36, f_header, "Header..."
+        MI 37, f_footer, "Footer..."
+        MI 38, f_pnum, "Page numbers"
+        MI 39, f_pview, "Page view   (Ctrl F)"
         db 5,"Style" : db 14
         MI 13, f_bold, "Bold   (Ctrl B)"
         MI 14, f_ital, "Italic   (Ctrl I)"
@@ -723,3 +752,12 @@ ov2end:
         ds $C000-$,0
         ENT
         SAVEBIN OUT2,$C000,$2000
+        org $C000
+        DISP $A000
+        INCLUDE "write/pages.asm"
+ov3end:
+        ASSERT ov3end <= $C000
+        DISPLAY "write: code page 3 ", /D, $C000-ov3end, " bytes free"
+        ds $C000-$,0
+        ENT
+        SAVEBIN OUT3,$C000,$2000

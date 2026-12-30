@@ -81,6 +81,11 @@ widthsinit:
 
 ; The tables as a new text has them: a style for each font byte (0-31: style = font), and ruler 0 with today's look.
 newtables:
+        ld hl,HDR               ; no header, no footer
+        ld de,HDR+1
+        ld bc,2*HFSZ-1
+        ld (hl),0
+        ldir
         call newstyles
         ld hl,RBUF
         ld de,RBUF+1
@@ -177,6 +182,7 @@ fresh:  ld hl,0
         ld (ASVNAME),a
         inc a
         ld (WDIRTY),a
+        call measure            ; (the paper may be another)
         call cursty
         call layout0
         call retitle
@@ -386,8 +392,8 @@ checkwri:
         ld a,(ISWRI)
         dec a
         jr z,.len
-        ld a,(HEAD+5)           ; 0, or 1: rulers an older Write would not lay out
-        cp 2
+        ld a,(HEAD+5)           ; 0, 1: rulers an older Write would not lay out; 2: header, footer, page breaks
+        cp 3
         jr nc,.bad
         xor a
         ld hl,HEAD+10
@@ -426,7 +432,20 @@ checkwri:
         ld de,1
         add hl,de
         adc a,0
-        ld de,(FD_SIZE)
+        ld e,a
+        ld a,(ISWRI)
+        cp 2
+        ld a,e
+        jr nz,.nohf
+        ld a,(HEAD+5)
+        cp 2
+        ld a,e
+        jr nz,.nohf
+        ld de,2*HFSZ            ; the header and footer at the end
+        add hl,de
+        adc a,0
+.nohf:  ld de,(FD_SIZE)
+        or a
         sbc hl,de
         jr nz,.bad
         ld hl,FD_SIZE+2
@@ -526,7 +545,21 @@ loadwri:ld de,HEAD
         sbc hl,de
         jr nz,.a1
         call newstyles          ; (the file's styles are gone from the text: each is its font byte now)
-        or a
+        ld a,(ISWRI)
+        cp 2
+        jr nz,.nhf
+        ld a,(HEAD+5)
+        cp 2
+        jr nz,.nhf
+        ld de,HDR
+        ld bc,2*HFSZ
+        call rd
+        ret c
+        ld hl,HDR
+        call hfsane
+        ld hl,FTR
+        call hfsane
+.nhf:   or a
         ret
 .a1:    call upto256
         push bc
@@ -619,6 +652,12 @@ loadwri:ld de,HEAD
         add hl,bc
         ld (CRI),hl
         jp .a
+; HL = a header or footer read: its length held to what there is
+hfsane: ld a,(hl)
+        cp HFMAX+1
+        ret c
+        ld (hl),0
+        ret
 ; HL = how many are left (not 0): BC = up to 256 of them
 upto256:ld b,h
         ld c,l
@@ -757,7 +796,13 @@ sane:   ld hl,RBUF+1
         cp 11
         jr c,.n
         ld (hl),10
-.n:     ld hl,RBUF+12           ; a tab far off would not be reached in a sitting: held
+.n:     ld hl,RBUF+RULFLAG
+        ld a,(hl)
+        and 1
+        ld (hl),a
+        inc hl
+        ld (hl),0
+        ld hl,RBUF+12           ; a tab far off would not be reached in a sitting: held
         push bc                 ; (the caller's count)
         ld b,10
 .t:     inc hl
@@ -1016,10 +1061,25 @@ writewri:
         ld a,1
         call wpairs
         ret c
-        jp K_WCLOSE
+        ld a,(HEAD+5)
+        cp 2
+        jr nz,.nhf
+        ld de,HDR
+        ld bc,2*HFSZ
+        call kwrite
+        ret c
+.nhf:   jp K_WCLOSE
 
-; A = 1 if a paragraph is justified or has spacing, margins, an indent or tabs
+; A = 2 with a header, a footer or a page break; else 1 if a paragraph is justified or has spacing, margins, an indent
+; or tabs; else 0
 extended:
+        xor a
+        ld (.ext),a
+        ld a,(HDR)
+        ld hl,FTR
+        or (hl)
+        ld a,2
+        ret nz
         ld hl,(LEN)
         inc hl
         ld b,h
@@ -1037,6 +1097,10 @@ extended:
         call getrul
         pop de
         pop bc
+        ld a,(RBUF+RULFLAG)
+        or a
+        ld a,2
+        ret nz
         ld a,(RBUF+1)
         cp 3
         jr z,.yes
@@ -1055,10 +1119,12 @@ extended:
         ld a,b
         or c
         jr nz,.l
-        xor a
+        ld a,(.ext)
         ret
 .yes:   ld a,1
-        ret
+        ld (.ext),a
+        jr .n
+.ext:   db 0
 
 ; the document to NAME. Z = saved, with everything in it
 save:   ld hl,NAME
@@ -1125,7 +1191,8 @@ save:   ld hl,NAME
         call setdirty           ; written, but the styles are only here: still changed
         ld hl,m_lost
         jr .say
-.saved: xor a
+.saved: call dropcopy           ; the copy this document wrote is out of date
+        xor a
         ld (DIRTY),a
         ld (CHANGED),a
         call retitle
@@ -1137,6 +1204,42 @@ save:   ld hl,NAME
 .say:   ld (MSG),hl
         or 1
         ret
+; this document's own autosave copy emptied: an empty copy counts as none. Never the file just saved.
+dropcopy:
+        ld a,(ASVNAME)
+        or a
+        ret z
+        ld hl,ASVNAME
+        ld de,NAME
+.c:     ld a,(de)
+        cp (hl)
+        jr nz,.other
+        inc hl
+        inc de
+        or a
+        jr nz,.c
+        ret
+.other: ld hl,ASVNAME
+        call K_WOPEN
+        ret c
+        call K_WCLOSE
+        ret c
+        xor a
+        ld (ASVNAME),a
+        ret
+; after fd_find found a file: Z = it is empty
+isempty:push hl
+        ld hl,FD_SIZE
+        ld a,(hl)
+        inc hl
+        or (hl)
+        inc hl
+        or (hl)
+        inc hl
+        or (hl)
+        pop hl
+        ret
+
 ; HL = bytes of the table page from DE: written. Carry = failed.
 wtable: ld a,h
         or l
@@ -1213,6 +1316,10 @@ wpairs: ld (TMP+4),a
 
 ; Z = no character has anything but the usual style
 plaindoc:
+        ld a,(HDR)
+        ld hl,FTR
+        or (hl)
+        ret nz
         ld hl,(LEN)
         inc hl
         ld b,h
@@ -1312,20 +1419,12 @@ print:  call psname
         ld a,3
         ld hl,repbox
         jp box
-.go:    ld hl,(LEN)
-        ld (PBLOCK+6),hl
-        ld a,(PAGE)
-        or $80                  ; the text in pages (API 14)
-        ld (PBLOCK+8),a
-        ld hl,PSNAME
-        ld (PBLOCK),hl
-        ld hl,DOCP
-        ld (PBLOCK+2),hl
-        ld hl,STYF
-        ld (PBLOCK+4),hl
-        ld hl,PBLOCK
-        call K_PRINT
-        jp c,.fail
+.go:    FARC 2, doprint          ; A = 0 done, 1 cancelled, 2 failed
+        push af
+        call repaint
+        pop af
+        or a
+        jr nz,.fail
         ld hl,s_printed
         ld de,STMSG
         call ui_cat
@@ -1592,6 +1691,8 @@ autosave:
         jr z,.fail              ; no card
         or a
         jr nz,.go               ; free
+        call isempty
+        jr z,.go
         call asvnext
         jr nz,.f
         ld hl,m_asvfull
@@ -1697,6 +1798,8 @@ opened: ld hl,NAME
         call fd_find
         or a
         jr nz,.n
+        call isempty
+        jr z,.n
         ld hl,PSNAME
         ld de,STBUF
         ld bc,13
@@ -1727,6 +1830,10 @@ c_page: ld hl,PAGE
         ret z
         ld (hl),a
         call setdirty
+        call measure
+        call layout0
+        call keeptop
+        call visible
         call repaint
         jp update
 ; the boxes' answers

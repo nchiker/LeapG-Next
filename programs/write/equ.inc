@@ -15,7 +15,16 @@ STYMASK equ $1F
 ALMASK  equ $60
 CR      equ 13
 LF      equ 10
-NCMD    equ 34
+NCMD    equ 39
+PGW_LET equ 468                 ; the text's width on paper (points = pixels): Letter and A4 less 72 point margins
+PGW_A4  equ 451
+PGH_LET equ 324                 ; and its height in units (648 and 698 points)
+PGH_A4  equ 349
+GAPTOP  equ 10                  ; page view, units: above the first line (its header), between pages (footer, rule,
+GAPMID  equ 22                  ; header) and under the last line (its footer)
+GAPFOOT equ 10
+HFMAX   equ 50                  ; a header's or footer's letters
+HFSZ    equ 52                  ; the length, the letters, one spare: as in the file
 MAXSTY  equ 255
 MAXRUL  equ 192
 CLIPCAP equ 4096                ; the kernel's clipboard
@@ -23,18 +32,26 @@ CLIPCAP equ 4096                ; the kernel's clipboard
 RLEMAX  equ 2048                ; runs of attributes Undo can keep
 
 ; ---- pages (docs/LOADING.md): code pages first, then data
-NCODE   equ 2                   ; code pages for slot 5 (0 commands, 1 layout and view), besides the base image's half
+NCODE   equ 3                   ; code pages for slot 5 (0 commands, 1 layout and view, 2 pages and printing), besides
+                                ; the base image's half
 DOCP    equ NCODE               ; 8: the text, a (character, attribute) pair each, 4096 to a page
 LINEP   equ DOCP+8              ; 3: the line table
 TABP    equ LINEP+3             ; 1: styles (0) and rulers ($400)
 SCRP    equ TABP+1              ; 1: Undo of styles ($1000), clipboard text ($0000), rotating
 NDATA   equ SCRP+1-DOCP
-        ASSERT NCODE+NDATA <= 16
+        ASSERT NCODE+NDATA <= 32
 TABRUL  equ $400                ; rulers in the table page
 TABCLIP equ TABRUL+MAXRUL*32    ; then the clipboard's rulers
 CLIPR   equ 32
         ASSERT TABCLIP+CLIPR*32 <= $2000
 RLEOFF  equ $1000               ; Undo's runs in the scratch page
+
+; A line of the table: start (word), a byte of height in units (bits 0-5), bit 6 it starts a page, bit 7 a page ends
+; after it (its paragraph asks); then its paragraph's ruler.
+LH_UNITS equ $3F
+LH_PAGE  equ $40
+LH_BREAK equ $80
+RULFLAG  equ 10                 ; a ruler's byte: bit 0 = a page break after the paragraph
 
 ; ---- the program's data ($C000-$D7FF; the file box's 2K at $D800 is left alone)
 STYF    equ $C000               ; 256: a style's font byte (size, bold, underline, italic)
@@ -134,7 +151,6 @@ SEOL    equ V+235               ; the line ends of the file being written
 PY0     equ V+250               ; the window's units being painted
 PY1     equ V+251
 SIGS    equ $D680               ; MAXR x SIGLEN = 384, up to $D800
-PBLOCK  equ $D250               ; K_PRINT's: name, first page, styles, length, paper
 STBUF   equ $D260               ; 96
 CRLE    equ $D2C0               ; CRMAX x (count, attribute)
 CRMAX   equ 96
@@ -212,5 +228,18 @@ CLIPN   equ $D61A               ; how many rulers the clipboard keeps, and which
 CLIPRN  equ $D61B               ; CLIPR
 PMAP    equ $D63B               ; CLIPR: their numbers in this text ($FF not yet)
 ENDV    equ $D660
+HDR     equ $D140               ; HFSZ: the header, and after it the footer (the two go to the file together)
+FTR     equ HDR+HFSZ
+HFBAK   equ FTR+HFSZ            ; HFSZ: the one being typed, as it was
+PVIEW   equ HFBAK+HFSZ          ; byte: 1 = page view
+NPG     equ PVIEW+1             ; word: how many pages
+STNPG   equ NPG+2               ; word, word: what the status line last said of the pages
+STPG    equ STNPG+2
+PGN     equ STPG+2              ; word: the page a header or footer is made for
+RGAP    equ PGN+2               ; byte: the row's gap above, and below
+RFOOT   equ RGAP+1
+PRN     equ RFOOT+1             ; byte: 1 = the row is being printed, not drawn
+RBASE   equ PRN+1               ; byte: the row's letters' room, in units
+        ASSERT RBASE < $D250
         ASSERT ENDV <= SIGS && SIGS+MAXR*SIGLEN <= $D800
-        ASSERT PBLOCK+9 <= STBUF && CRLE+CRMAX*2 <= PSB && PSB+PSBN <= RBUF
+        ASSERT CRLE+CRMAX*2 <= PSB && PSB+PSBN <= RBUF

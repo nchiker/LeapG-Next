@@ -84,7 +84,13 @@ x_fd_open:      OVER ov_box, box.fd_open
 x_fd_draw:      OVER ov_box, box.fd_draw
 x_fd_key:       OVER ov_box, box.fd_key
 x_fd_find:      OVER ov_box, box.fd_find
-x_print:        OVER ov_prt, prt.K_PRINT
+x_prstart:      OVER ov_prt, prt.K_PRSTART
+x_prline:       OVER ov_prt, prt.K_PRLINE
+x_prpage:       OVER ov_prt, prt.K_PRPAGE
+x_prend:        OVER ov_prt, prt.K_PREND
+x_noprint:      xor a                   ; K_PRINT (API 9-14) is gone: it fails
+        scf
+        ret
 x_pointerl:     OVER ov_pic, pict.K_POINTERL
 x_blit:         OVER ov_pic, pict.K_BLIT
 x_view:         OVER ov_pic, pict.K_VIEW

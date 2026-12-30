@@ -14,7 +14,7 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 |---|---|---|
 | 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | built, lab only; Opus review next |
 | 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | built, lab only; Opus review done, fixes in |
-| 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | approved |
+| 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print (`API7.md`, "Pages"; API 15) | built, lab only; Opus review next |
 | 4 | Find and Change | approved |
 | 5 | Font menu: serif, sans, typewriter; outline and shadow | approved |
 | 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only |
@@ -124,6 +124,16 @@ screen (stage 1). The tests below were not reported one by one.
 | 36 | Triple click a paragraph, drag it elsewhere, Ctrl+Z | it moves and comes back |
 | 37 | Type in a long document, then leave it 20 s; note how long the card is busy | "Autosaved copy (.ASV)". Keys pressed while the card writes are lost (known): say how long that is |
 | 38 | Change, then File > Revert to Saved | the saved text is back |
+
+### Stage 3 (pages, API 15; send the set and every `.LGP` together)
+| # | Do | Good if |
+|---|---|---|
+| 39 | Open `WELCOME.WRI`; Edit > Header..., type, Enter; Edit > Page numbers; Ctrl+F | header above, number below; the window is full width |
+| 40 | Ctrl+D in the middle of the text; Delete twice | two pages with the paper's edge between; then one |
+| 41 | Open a long text; page view; hold the arrows and Page Down | scrolling and typing speed are acceptable; nothing left behind |
+| 42 | Ctrl+P; open the `.PS` on a computer beside a photo of the screen | same line breaks, page breaks, header, numbers, tabs, justified lines |
+| 43 | Print a long `.WRI`: time it; hold CAPS SHIFT + SPACE during a second print | the time; the second cancels and the old file stays |
+| 44 | Autosave, then Save; look at the card's list | the `.ASV` is there, empty, and the next copy uses its name |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 

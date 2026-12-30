@@ -66,8 +66,8 @@ WINS    equ $E100               ; NWIN x 16
 ZLIST   equ $E1E0               ; the open windows' numbers, front first
 PROGS   equ $E200               ; NWIN x 16: code bank, code bank, data bank, the name (8, zero filled)
 BMAP    equ $E2E0               ; a byte an added bank: 0 = free, $FF = the kernel's, else the window + 1 that owns it
-NPAGE   equ 16                  ; a loaded program's extra banks ("pages"), at most
-PAGES   equ $6F00               ; NWIN x NPAGE: its pages' banks, code first, then data; 0 = no more
+NPAGE   equ 32                  ; a loaded program's extra banks ("pages"), at most
+PAGES   equ $7E00               ; NWIN x NPAGE: its pages' banks, code first, then data; 0 = no more
 TITLES  equ $E320               ; NWIN x 32, to $E4DF: the programs' titles
 PEND    equ $E700               ; a program asked for by K_RUN
 PNAME   equ $E701               ; its name, 8 bytes, zero filled
@@ -213,7 +213,7 @@ isr:    push af
         ENTRY api.K_WOPEN, K_WOPEN
         ENTRY api.K_WRITE, K_WRITE
         ENTRY api.K_WCLOSE, K_WCLOSE
-        ENTRY api.K_PRINT, x_print
+        ENTRY api.K_PRINT, x_noprint
         ENTRY api.K_PAINTING, K_PAINTING
         ENTRY api.K_UIAT, ui_at
         ENTRY api.K_UIFILL, ui_fill
@@ -250,6 +250,12 @@ isr:    push af
         ENTRY api.K_PICPUT, x_picput
         ENTRY api.K_PICINFO, x_picinfo
         ENTRY api.K_BUSY, K_BUSY
+        ENTRY api.K_PRSTART, x_prstart
+        ENTRY api.K_PRLINE, x_prline
+        ENTRY api.K_PRPAGE, x_prpage
+        ENTRY api.K_PREND, x_prend
+        ENTRY api.K_PGTAKE, K_PGTAKE
+        ENTRY api.K_PGGIVE, K_PGGIVE
 
 K_VERSION:
         ld a,api.API_VER
@@ -2642,14 +2648,14 @@ K_PAINTING:
         INCLUDE "api7.asm"
         ASSERT $ <= PRBUF
         DISPLAY "resident 2: ", /D, PRBUF-$, " bytes free"
-        ASSERT PAGES+NWIN*NPAGE <= $7000
 
         org $7000               ; resident, part 3: the rest of slot 3
         INCLUDE "load.asm"
         INCLUDE "banks.asm"
         INCLUDE "picres.asm"
-        ASSERT $ <= $8000
-        DISPLAY "resident 3: ", /D, $8000-$, " bytes free"
+        ASSERT $ <= PAGES
+        DISPLAY "resident 3: ", /D, PAGES-$, " bytes free"
+        ASSERT (PAGES&255) == 0 && PAGES+NWIN*NPAGE <= $8000
 
 ; ---- the overlays: SYS is at its own address (bank 2); the others are assembled for $4000 and laid after the kernel
         org $4000

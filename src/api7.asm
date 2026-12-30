@@ -71,7 +71,7 @@ FVB     equ KV+185
 FINK    equ KV+186
 GBUF    equ KV+192              ; 64: a glyph's rows
         ASSERT RCODE+NROWS <= TBUF && RFLAG+NROWS <= RCODE && TBUF+NPMENU*(TMAX+1) <= OLDWHO && GBUF+64 <= KV+512
-        ASSERT MBUF+NITEMS*32 <= KV && KV+512 <= PAGES
+        ASSERT MBUF+NITEMS*32 <= KV && KV+512 <= $7000
         ASSERT NITEMS+2 <= NROWS
 
 ; ---- the calls ----

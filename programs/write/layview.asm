@@ -3,6 +3,120 @@
 
 ; ---- layout ----------------------------------------------------------------------------------------------------------
 _layout0:ld hl,0
+        call layout
+        jp paginate
+_relayout:
+        call relay_
+        jp paginate
+; which lines start a page, and how many pages (NPG). A page takes what fits its height; a paragraph that asks ends it.
+paginate:
+        ld a,(PAGE)
+        or a
+        ld hl,PGH_LET
+        jr z,.p
+        ld hl,PGH_A4
+.p:     ld (.max+1),hl
+        ld hl,1
+        ld (NPG),hl
+        dec hl
+        ld (PGL),hl             ; the block's first line
+        ld d,h
+        ld e,l                  ; DE = how high the page is so far (0 only before the first line)
+        ld c,l                  ; C = the byte of the line before (its break)
+.blk:   push de
+        push bc
+        ld hl,(PGL)
+        call linerec
+        inc hl
+        inc hl
+        push hl
+        ld hl,(NL)
+        ld de,(PGL)
+        or a
+        sbc hl,de               ; lines left
+        ld a,h
+        or a
+        ld a,64
+        jr nz,.cnt
+        ld a,l
+        cp 64
+        jr c,.cnt
+        ld a,64
+.cnt:   pop hl
+        pop bc
+        pop de
+        ld b,a
+        xor a
+        ld (PGCH),a
+.l:     ld a,(hl)
+        and $FF-LH_PAGE
+        ld ixl,a
+        ld a,d
+        or e
+        jr z,.first
+        bit 7,c
+        jr nz,.new
+        ld a,ixl
+        and LH_UNITS
+        add a,e
+        ld e,a
+        jr nc,.sum
+        inc d
+.sum:   push hl
+.max:   ld hl,PGH_LET
+        or a
+        sbc hl,de
+        pop hl
+        jr nc,.same
+.new:   push hl
+        ld hl,NPG
+        call incw
+        pop hl
+        ld a,ixl
+        or LH_PAGE
+        ld ixl,a
+.first: ld a,ixl
+        and LH_UNITS
+        ld e,a
+        ld d,0
+.same:  ld a,ixl
+        ld c,a
+        cp (hl)
+        jr z,.u
+        ld (hl),a
+        ld a,1
+        ld (PGCH),a
+.u:     inc hl
+        inc hl
+        inc hl
+        inc hl
+        djnz .l
+        ld a,(PGCH)
+        or a
+        jr z,.next
+        push de                 ; the block back to its page
+        push bc
+        ld hl,(LBASE)
+        call lineaddr
+        ld de,LCACHE
+        ld bc,256
+        call topage
+        pop bc
+        pop de
+.next:  ld hl,(PGL)
+        push bc
+        ld bc,64
+        add hl,bc
+        ld (PGL),hl
+        ld bc,(NL)
+        or a
+        sbc hl,bc
+        pop bc
+        jp c,.blk
+        ret
+PGL:    dw 0
+PGCH:   db 0
+
 ; HL = a line whose start is still right: the lines from there on, again
 layout: ld (BLINE),hl
         push hl
@@ -34,7 +148,7 @@ layout: ld (BLINE),hl
         call keepline
         ld a,(ONEL)
         or a
-        jr nz,flushl
+        jp nz,flushl
         ld hl,(NL)
         ld bc,NLMAX
         or a
@@ -91,7 +205,15 @@ keepline:
         add a,e
         jr .sp1
 .sp2:   add a,a
-.sp1:   ld (hl),a
+.sp1:   ld e,a
+        ld a,(ONER)             ; a paragraph's last line, and it asks for a page break
+        or a
+        jr z,.nbk
+        ld a,(CRB+RULFLAG)
+        and 1
+        jr z,.nbk
+        set 7,e
+.nbk:   ld (hl),e
         inc hl
         ld a,(PRUL)
         ld (hl),a
@@ -280,8 +402,7 @@ _oneline:ld (LSTART),de
 
 ; The lines from E_FROM on after a change at RLP that put RLI characters for RLD: laid out until a line starts where an
 ; old one did (moved), and the old ones from there on are kept, their starts moved.
-_relayout:
-        ld a,(LTRUNC)
+relay_: ld a,(LTRUNC)
         or a
         jp nz,.all
         ld hl,(E_FROM)
@@ -645,6 +766,18 @@ rowsig: ld hl,NEW
         ld c,l                  ; BC = its length
         ld (NEW+10),bc
         call hashtext           ; HL, IY
+        push hl                 ; what the row shows of the pages: the page bits, and in a gap the numbers
+        push iy
+        ld hl,(RLINE)
+        call pagesig            ; DE
+        pop iy
+        pop hl
+        ld a,l
+        xor e
+        ld l,a
+        ld a,h
+        xor d
+        ld h,a
         ld (NEW+12),hl
         push iy                 ; (folded into the selection's high byte and the length's)
         pop de
@@ -655,6 +788,38 @@ rowsig: ld hl,NEW
         xor e
         ld (NEW+3),a
         ret
+; HL = a line: DE = what its row says of the pages (its page bits, its page, the count)
+pagesig:call lineflags
+        and LH_PAGE|LH_BREAK
+        ld b,a
+        ld a,(RGAP)
+        ld c,a
+        ld a,(RFOOT)
+        or c
+        or b
+        ld d,a
+        ld e,a
+        ret z
+        call pageof             ; DE = its page
+        ld a,(NPG)
+        rrca
+        rrca
+        rrca
+        xor b
+        xor d
+        ld d,a
+        ld a,h
+        or l
+        ret z
+        dec hl
+        call lineflags          ; the break before it asked for, or not
+        inc hl
+        and LH_BREAK
+        rlca
+        xor d
+        ld d,a
+        ret
+
 ; DE = a position, BC = how many: HL = a hash of the characters and attributes, IY = a second one (the sum of the sums)
 hashtext:
         ld hl,0
@@ -712,6 +877,11 @@ rowinfo:ld a,(RI)
 .h:     ld hl,(RLINE)
         call lineh
         ld (RH),a
+        call gaps
+        ld a,d
+        ld (RGAP),a
+        ld a,e
+        ld (RFOOT),a
         ld hl,(RLINE)
         call extent
         ld (RST),de
@@ -1024,6 +1194,17 @@ _status: ld hl,(MSG)             ; what must be said whatever else was
         jr nz,.new
         ld de,(MSG)
         call .w
+        jr nz,.new
+        ld hl,(CL)
+        call pageof
+        ld hl,(STPG)
+        or a
+        sbc hl,de
+        jr nz,.new
+        ld hl,(STNPG)
+        ld de,(NPG)
+        or a
+        sbc hl,de
         ret z
 .new:   ld hl,(CL)
         call start
@@ -1035,7 +1216,12 @@ _status: ld hl,(MSG)             ; what must be said whatever else was
         ld (STSIG+4),hl
         ld hl,(MSG)
         ld (STSIG+6),hl
-        ld ix,(WINP)
+        ld hl,(CL)
+        call pageof
+        ld (STPG),de
+        ld hl,(NPG)
+        ld (STNPG),hl
+.stb:   ld ix,(WINP)
         ld a,(ix+WIN_H)
         dec a
         ld c,a
@@ -1317,11 +1503,8 @@ _visible:call _findcl
         ret
 
 ; row RI
-drawrow:call rowinfo
-        ld hl,(RLINE)
-        call lsetup
-        ; the letters' height without the spacing (the room it adds is above them)
-        ld a,(CRB+2)
+; the letters' height without the spacing (the room it adds is above them): RBASE from RH and the ruler set up
+rbase:  ld a,(CRB+2)
         ld c,a
         ld a,(RH)
         dec c
@@ -1338,6 +1521,49 @@ drawrow:call rowinfo
         jr .d3
 .d3e:   ld a,b
 .base:  ld (RBASE),a
+        ret
+; A = RBASE's size: 0-3
+rbsize: ld a,(RBASE)            ; (units to size: 6 8 12 16)
+        cp 8
+        ld c,0
+        jr c,.s0
+        inc c
+        cp 12
+        jr c,.s0
+        inc c
+        cp 16
+        jr c,.s0
+        inc c
+.s0:    ld a,c
+        ret
+
+drawrow:xor a
+        ld (PRN),a
+        call rowinfo
+        ld a,(RGAP)             ; the page's marks and gaps, then the letters' room
+        ld b,a
+        ld a,(RFOOT)
+        or b
+        jr nz,.deco
+        ld hl,(RLINE)
+        call lineflags
+        and LH_PAGE
+        jr z,.nodeco
+.deco:  call deco
+.nodeco:ld a,(RGAP)
+        ld b,a
+        ld a,(RY)
+        add a,b
+        ld (RY),a
+        ld a,(RFOOT)
+        add a,b
+        ld b,a
+        ld a,(RH)
+        sub b
+        ld (RH),a
+        ld hl,(RLINE)
+        call lsetup
+        call rbase
         ; the selection's ground
         ld hl,(RBB)
         ld de,(RAA)
@@ -1373,7 +1599,9 @@ drawrow:call rowinfo
         ld b,a
         ld a,8
         call ui_fill
-.text:  ld hl,0
+.text:
+; the line set up, RST, RLN, RAA, RBB: its runs, drawn (or, PRN, printed)
+runs:   ld hl,0
         ld (RK),hl
         call xreset
         ; runs of one style, in or out of the selection; a tab ends one, and a widened blank
@@ -1381,7 +1609,7 @@ drawrow:call rowinfo
         ld de,(RLN)
         or a
         sbc hl,de
-        jp nc,.marks
+        jp nc,drawrow.marks
         ld hl,(RST)
         ld de,(RK)
         add hl,de
@@ -1394,7 +1622,7 @@ drawrow:call rowinfo
         call incw
         jr .run
 .ink:   ld hl,(RK)
-        call .style             ; A = style and F_INVERSE
+        call drawrow.style      ; A = style and F_INVERSE
         ld (RF),a
         call xcur
         ld (RX),hl
@@ -1413,6 +1641,12 @@ drawrow:call rowinfo
         ld a,(LJ)
         or a
         jr nz,.go
+        ld a,(PRN)              ; printing: a word at a time, each where it stands (underlined runs stay whole)
+        or a
+        jr z,.m1
+        ld a,(RF)
+        and F_ULINE
+        jr z,.go
 .m1:    ld hl,(RK)
         ld a,(RN)
         ld e,a
@@ -1424,7 +1658,7 @@ drawrow:call rowinfo
         add hl,de
         jr nc,.go
         push hl
-        call .style
+        call drawrow.style
         pop hl
         ld e,a
         ld a,(RF)
@@ -1455,7 +1689,12 @@ drawrow:call rowinfo
         inc hl
         inc de
         djnz .cp
-        ld hl,RUNBUF
+        ld a,(PRN)
+        or a
+        jr z,.screen
+        call prrun
+        jr .done
+.screen:ld hl,RUNBUF
         ld (GA+4),hl
         ld a,(RN)
         ld (GA+6),a
@@ -1468,18 +1707,9 @@ drawrow:call rowinfo
         add hl,de
         ld (GA),hl
         ; the letters' foot on the line's: down by (line's ascent - theirs + 1) / 2 units
-        ld a,(RBASE)            ; (units to size: 6 8 12 16)
-        cp 8
-        ld c,0
-        jr c,.s0
-        inc c
-        cp 12
-        jr c,.s0
-        inc c
-        cp 16
-        jr c,.s0
-        inc c
-.s0:    ld b,0
+        call rbsize
+        ld c,a
+        ld b,0
         ld hl,t_asc
         add hl,bc
         ld a,(RF)
@@ -1504,17 +1734,21 @@ drawrow:call rowinfo
         ld a,(RF)
         or F_BARE
         call G_FTEXT
-        ld hl,(RK)
+.done:  ld hl,(RK)
         ld a,(RN)
         ld e,a
         ld d,0
         add hl,de
         ld (RK),hl
         jp .run
-.marks: ld a,(MARKS)
+drawrow.marks:
+        ld a,(PRN)
+        or a
+        ret nz
+        ld a,(MARKS)
         or a
         call nz,marks
-.caret: ld hl,(RLINE)
+drawrow.caret: ld hl,(RLINE)
         ld de,(CL)
         or a
         sbc hl,de
@@ -1541,7 +1775,8 @@ drawrow:call rowinfo
         ld a,0
         jp ui_fill
 ; HL = a character of the row: A = its style, with F_INVERSE if it is chosen. Keeps BC.
-.style: push bc
+drawrow.style:
+        push bc
         push hl
         ld de,(RST)
         add hl,de
@@ -1679,9 +1914,33 @@ mbox:   pop hl
         ld (GA+6),de
         push hl
         jp G_FILLN
+prrun:  FARC 2, _prrun
+        ret
+; HL = a line: printed
+_prline1:
+        ld (RLINE),hl
+        call lineflags
+        and LH_UNITS
+        ld (RH),a
+        call lsetup
+        call rbase
+        ld hl,(LNS)
+        ld (RST),hl
+        ld hl,(LNC)
+        ld (RLN),hl
+        ld a,h
+        or l
+        ret z
+        ld hl,0
+        ld (RAA),hl
+        ld (RBB),hl
+        call rbsize
+        FARC 2, prbegin
+        call runs
+        FARC 2, prflush
+        ret
 MKX:    dw 0
 MKY:    dw 0
-RBASE:  db 0
 
 ; Carry = only the scroll bar's own columns are being painted, within its height: no row need be drawn (the bar lies over
 ; whatever a row would put there)

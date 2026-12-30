@@ -145,7 +145,19 @@ key:    cp "b"
         jp z,get
         cp "h"
         jp z,hang
+        cp "t"
+        jp z,takep
+        cp "g"
+        jp z,givep
         ret
+
+takep:  ld a,(ARG)              ; K_PGTAKE: what it gave, and carry
+        call K_PGTAKE
+        ld (SHOWN),a
+        jp carry
+givep:  ld a,(ARG)
+        call K_PGGIVE
+        jp carry
 
 bank:   ld a,(ARG)
         call K_BANK
