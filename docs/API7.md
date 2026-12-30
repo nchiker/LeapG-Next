@@ -104,7 +104,7 @@ flags 0; 0); the rulers, 32 bytes each (return mark style, alignment (0 left, 1 
 first-line indent (words), flags (byte: bit 0 = a page break after the paragraph), 0, 10 tab words); the text (returns are 13); length + 1 attribute bytes; then, only when header byte 5 is 2, the header and the footer, 52 bytes each (length, up to 50
 characters, spare; `#` stands for the page number). A character's
 attribute is a style's number; a return's (and the last byte's) is a ruler's number. Out of range values are held
-to what there is. A file with header byte 5 above 3 (2 before API 16), or the word at 10 set, is refused. Styles are
+to what there is. A file with header byte 5 above 3 (2 before API 16) is refused, and so is the word at 10 set, except for pictures (below). Styles are
 brought to their font bytes as a file is read. A new ruler in a full table (192) takes the place of one nothing uses; if
 there is none the paragraph keeps its own and Write says "Too many paragraph styles". `WRI1` (paper, 0, length, text, length + 1 font bytes with alignment in bits 5-6) still opens; it is
 saved as `WRI2`.
@@ -112,6 +112,22 @@ A file that begins `WRI1` or `WRI2` opens as one whatever its name; any other op
 shows as a space), lines ending as the commonest kind. Only `NAME.WRI` is written in Write's form: any other name is saved
 as text, and with styles Save offers `NAME.WRI`.
 A failed Open leaves the text, unless the card stops while a Write file is being read ("Read failed: text lost").
+**Pictures** (stage 7, API 17; lab only). File > Insert picture... (a Paint `.PNT` file) or Paste picture (Paint's picture
+clipboard; greyed when there is none) puts a picture at the caret. It is one character in the text on a line of its own:
+selected (a double click takes it alone), deleted, cut, copied, pasted, undone and aligned like any other. It is made
+smaller once, as it comes in, by the least whole number that fits 448 x 240 (Paint's whole canvas becomes 256 x 192);
+the file and the print hold that smaller picture. Its dots are kept in pages taken with `K_PGTAKE` (at most 16, 128K:
+two of the largest, five halved canvases) and given back when nothing uses it (text, Undo, clipboard); 12 pictures at
+most. Short of pages or banks: "Not enough memory for the picture", and nothing changes. The window shows it in the
+desktop's colours; the file and the print keep the picture's own 16. A window too narrow shows a box saying `Picture`.
+**In the file:** header byte 5 is 3 and the word at 10 is the number of different pictures (an older Write refuses both).
+In the text a picture is the character `$80 + n` with attribute `$FF`, n from 0 in order of first appearance; after all
+else, for each: width (word, even, 2-448), height (word, 1-240), palette (48 bytes), then height rows of width/2 bytes.
+The autosave copy holds them too. Saved as text they are left out ("Saved as text: pictures not kept") and the document
+stays changed. Opening reads to the end of the file and takes the memory before the old text goes.
+**Limits:** a picture copied in Write pastes as a picture only in the same Write window (elsewhere it is a stray
+character). A card that fails while a picture's dots are being read leaves "Read failed: text lost", as for any Write file.
+
 **Pages** (API 15): the paper's text area is 468 x 648 points (Letter) or 451 x 698 (A4), and **one screen pixel is one
 point** (so Small, Medium, Large and Huge print as 12, 16, 24 and 32 point). Lines wrap at the paper's width, so the window
 is 512 wide at first; a narrower window wraps to itself and the status line says `(narrow)`. Pages break by height, and where

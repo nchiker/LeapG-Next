@@ -181,6 +181,13 @@ flags:  ld a,(MODE)
         xor a
         ld (de),a
         djnz .z
+        xor a
+        ld bc,0
+        call K_PICINFO          ; "Paste picture": greyed with nothing copied in Paint
+        ld a,1
+        jr c,.np
+        xor a
+.np:    ld (f_ppic),a
         ld a,(UKIND)
         or a
         ld a,1
@@ -316,7 +323,7 @@ flags:  ld a,(MODE)
         ld hl,f_s3
 .sz:    ld (hl),2
         ret
-t_all:  dw f_new, f_open, f_save, f_as, f_print, f_letter, f_a4, f_undo, f_cut, f_copy, f_paste, f_all
+t_all:  dw f_ipic, f_ppic, f_new, f_open, f_save, f_as, f_print, f_letter, f_a4, f_undo, f_cut, f_copy, f_paste, f_all
         dw f_bold, f_ital, f_uline, f_left, f_centre, f_right, f_s0, f_s1, f_s2, f_s3
         dw f_just, f_single, f_half, f_double, f_marks, f_tab, f_rkeys, f_revert, f_auto, f_about
         dw f_break, f_header, f_footer, f_pnum, f_pview
@@ -813,6 +820,11 @@ copy:   call range
         scf
         ret
 .fits:  ld (CSIGN),bc
+        push bc
+        ld de,(SELA)
+        call picmask
+        ld (CLIPPIC),hl
+        pop bc
         ld hl,0                 ; the characters to the scratch page, 256 at a time
 .g:     push hl
         ld de,(CSIGN)
@@ -1093,9 +1105,7 @@ paste:  ld bc,CLIPCAP           ; anything there?
 ; it put there, else the style at the caret (returns with the paragraph's alignment)
 pstyles:xor a
         ld (CSEL),a
-        ld a,(CSTY)
-        or a
-        jr z,.go
+        ld (CMATCH),a
         ld hl,(TMP)             ; the clipboard's length, and nothing taken out of it
         ld bc,(CSIGN)
         or a
@@ -1115,6 +1125,8 @@ pstyles:xor a
         inc hl
         djnz .h
         ld a,1
+        ld (CMATCH),a
+        ld a,(CSTY)
         ld (CSEL),a
 .go:    ld hl,PMAP              ; no clipboard ruler has its number here yet
         ld de,PMAP+1
@@ -1196,7 +1208,25 @@ pstyles:xor a
         jr z,.ret
         ld a,(CRA)
         ret
-.plain: ld a,(iy+0)
+.plain: ld a,(CMATCH)           ; pictures are still pictures when the styles could not be kept
+        or a
+        jr z,.p1
+        ld a,(iy+0)
+        sub PICCH
+        cp PICN_
+        jr nc,.p1
+        ld hl,0
+        call picbit_n
+        ld de,(CLIPPIC)
+        ld a,l
+        and e
+        jr nz,.pic
+        ld a,h
+        and d
+        jr z,.p1
+.pic:   ld a,PICATT
+        ret
+.p1:    ld a,(iy+0)
         cp CR
         ld a,(CURSTY)
         ret nz
@@ -1233,7 +1263,6 @@ pstyles:xor a
 .have:  ld (hl),a
         ret
 CSEL:   db 0
-
 ; C = an arrow or a page key, B = it as it came
 move:   ld a,b
         cp 128
@@ -1551,7 +1580,12 @@ click:  ld a,(RKEY)             ; a click ends the ruler's keys
 .in:    jp posat
 
 ; DE = a position: its word chosen
-word:   ld h,d
+word:   call ispic
+        jr nz,.w
+        ld (ANCH),de            ; a picture is taken alone
+        inc de
+        jr .set
+.w:     ld h,d
         ld l,e
 .b:     ld a,h
         or l
@@ -1581,7 +1615,10 @@ letter: push de
         ld e,l
         call getc
         pop de
-        cp 33
+        inc c
+        jr nz,.ch
+        xor a                   ; (a picture ends a word)
+.ch:    cp 33
         ret
 
 ; A = units down the scroll bar: that part of the text
@@ -2228,6 +2265,8 @@ stychg: ld a,e
         cp CR
         ld a,(hl)
         jr z,.ret
+        cp PICATT               ; a picture keeps what says it is one
+        ret z
         call newsty
         ld (hl),a
         ret

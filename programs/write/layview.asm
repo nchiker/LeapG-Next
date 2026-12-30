@@ -56,8 +56,7 @@ paginate:
         jr z,.first
         bit 7,c
         jr nz,.new
-        ld a,ixl
-        and LH_UNITS
+        call .units
         add a,e
         ld e,a
         jr nc,.sum
@@ -75,8 +74,7 @@ paginate:
         ld a,ixl
         or LH_PAGE
         ld ixl,a
-.first: ld a,ixl
-        and LH_UNITS
+.first: call .units
         ld e,a
         ld d,0
 .same:  ld a,ixl
@@ -113,6 +111,20 @@ paginate:
         sbc hl,bc
         pop bc
         jp c,.blk
+        ret
+; IXL = the line's height byte, HL -> it: A = its units. Keeps DE, HL.
+.units: ld a,ixl
+        and LH_UNITS
+        ret nz
+        push de
+        push hl
+        dec hl
+        ld d,(hl)
+        dec hl
+        ld e,(hl)
+        call picunits
+        pop hl
+        pop de
         ret
 PGL:    dw 0
 PGCH:   db 0
@@ -190,6 +202,10 @@ keepline:
         inc hl
         ld a,(PRUL)
         call currul
+        ld de,(LSTART)
+        call ispic              ; a picture's line: 0 units, its height is its own
+        ld e,0
+        jr z,.spic
         ld a,(LSIZE)
         call unitsof
         ld e,a
@@ -206,7 +222,7 @@ keepline:
         jr .sp1
 .sp2:   add a,a
 .sp1:   ld e,a
-        ld a,(ONER)             ; a paragraph's last line, and it asks for a page break
+.spic:  ld a,(ONER)             ; a paragraph's last line, and it asks for a page break
         or a
         jr z,.nbk
         ld a,(CRB+RULFLAG)
@@ -282,7 +298,25 @@ _oneline:ld (LSTART),de
         or a
         sbc hl,de
         jp z,.atend
-        call getl               ; A = font, C = char
+        call ispic
+        jr nz,.text
+        ld hl,(LSTART)          ; a picture is a line of its own: the line before it ends
+        or a
+        sbc hl,de
+        ret nz
+        inc de
+        ld hl,(LEN)
+        or a
+        sbc hl,de
+        jr z,.picend
+        call getc               ; a return after it belongs to its line
+        cp CR
+        ret nz
+        jp .r1
+.picend:ld a,1
+        ld (ONEL),a
+        ret
+.text:  call getl               ; A = font, C = char
         ld b,a
         ld a,c
         cp CR
@@ -330,7 +364,7 @@ _oneline:ld (LSTART),de
         ld (SPACEP),de
         ld a,(LSIZE)
         ld (SPSIZE),a
-        jr .c
+        jp .c
 ; a tab: to the next stop, and like a blank it can hang over the edge and be broken after
 .tab:   push de
         ld hl,(LEND)
@@ -625,7 +659,7 @@ _effect: xor a
         or (hl)
         ld (EFF),a
         ld hl,(CUR)
-        jr .spc
+        jp .spc
 .sel:   ld de,(SELA)
         ld hl,(SELB)
         or a
@@ -633,13 +667,25 @@ _effect: xor a
         ld (CNT),hl
         xor a
         ld (EFFFM),a
-        call getl
+.skip:  call ispic              ; pictures have no style
+        jr nz,.first
+        inc de
+        ld hl,(CNT)
+        dec hl
+        ld (CNT),hl
+        ld a,h
+        or l
+        jr nz,.skip
+        dec de
+.first: call getl
         and 3
         ld h,a                  ; H = the size
         ld l,$1C                ; L = what all have
         ld a,(GFACE)
         ld (EFFF),a
 .l:     call busy
+        call ispic
+        jr z,.s
         call getl
         ld b,a
         and l
@@ -713,7 +759,10 @@ _cursty: ld hl,(CUR)
         ld l,c
         ld h,RMARK/256
         ld a,(hl)
-.set:   ld (CURSTY),a
+.set:   cp PICATT
+        jr nz,.sty
+        ld a,DEFATT
+.sty:   ld (CURSTY),a
         ret
 
 ; Write: the rows on the screen, what changed on them, what the chip can move, and the rows' painting (resident).
@@ -1581,7 +1630,15 @@ drawrow:xor a
         ld hl,(RLINE)
         call lsetup
         call rbase
-        ; the selection's ground
+        ld de,(RST)
+        ld a,(RLN)
+        or a
+        jr z,.words
+        call ispic
+        jr nz,.words
+        call picrow
+        jp drawrow.marks
+.words: ; the selection's ground
         ld hl,(RBB)
         ld de,(RAA)
         or a
@@ -1949,8 +2006,7 @@ prrun:  FARC 2, _prrun
 ; HL = a line: printed
 _prline1:
         ld (RLINE),hl
-        call lineflags
-        and LH_UNITS
+        call lunits
         ld (RH),a
         call lsetup
         call rbase

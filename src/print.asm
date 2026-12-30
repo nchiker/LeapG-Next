@@ -227,6 +227,12 @@ K_PRPAGE:
         call ostr
         jp status
 
+K_PRFLUSH:
+        call begun
+        ld (PSP_),sp
+        call oflush
+        jp status
+
 K_PREND:call begun
         ld (PSP_),sp
         ld hl,ps_end

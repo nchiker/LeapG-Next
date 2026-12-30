@@ -171,7 +171,9 @@ tabstop:push bc
 ; DE = a position, at place NATX: HL = its width there, A = the character. Keeps BC, DE.
 stepadv:push bc
         call getc
+        inc c
         pop bc
+        jr z,.pic
         cp 9
         jr z,.tab
         push af
@@ -188,6 +190,12 @@ stepadv:push bc
         sbc hl,de
         pop de
         ld a,9
+        ret
+.pic:   push ix
+        call picent
+        ld l,(ix+2)
+        ld h,(ix+3)
+        pop ix
         ret
 
 ; HL = a line: ready for xreset. Keeps HL.
@@ -279,6 +287,8 @@ lsetup: push hl
         jr nc,.last
         ex de,hl
         call getc
+        inc c                   ; (a picture next: the line was cut short for it)
+        jr z,.last
         cp CR
         jr z,.last
         ld bc,(XTRA)

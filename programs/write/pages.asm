@@ -436,10 +436,23 @@ doprint:ld hl,(TOP)
         call prhead
 .same:  ld hl,(PLINE)
         call K_BUSY
-        FARC 1, _prline1
+        call start
+        ld a,(LEN)              ; (the end of the text is no picture)
+        ld l,a
+        ld a,(LEN+1)
+        ld h,a
+        or a
+        sbc hl,de
+        jr z,.letters
+        call ispic
+        jr nz,.letters
+        call prpic
+        jr .down
+.letters:
         ld hl,(PLINE)
-        call lineflags
-        and LH_UNITS
+        FARC 1, _prline1
+.down:  ld hl,(PLINE)
+        call lunits
         ld e,a
         ld d,0
         ld hl,(PY)

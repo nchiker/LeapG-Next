@@ -166,6 +166,7 @@ measure:ld ix,(WINP)
         INCLUDE "write/layout.asm"
         INCLUDE "write/geom.asm"
         INCLUDE "write/edit.asm"
+        INCLUDE "write/picres.asm"
 ; ---- drawing --------------------------------------------------------------------------------------------------------
 draw:   ld (WINP),ix
         ld (UI_WIN),ix
@@ -343,6 +344,7 @@ cmds:   CM 255,do_new : CM 255,do_open : CM 255,do_save : CM 255,do_saveas : CM 
         CM 2,c_break : CM 2,c_header : CM 2,c_footer : CM 2,c_pnum : CM 2,c_pview
         CM 2,c_find : CM 2,c_next : CM 2,c_prev : CM 2,c_chg
         CM 0,c_plain : CM 0,c_serif : CM 0,c_sans : CM 0,c_type : CM 0,c_outline : CM 0,c_shadow
+        CM 2,c_ipic : CM 2,c_ppic
 
 ; all of the window again, and what it shows remembered
 repaint:ld hl,$FFFF
@@ -492,7 +494,10 @@ count:  ld de,(WPOS)
         jr z,.end
         push bc
         call getc
-        pop bc
+        inc c
+        jr nz,.ch
+        xor a                   ; (a picture is no word)
+.ch:    pop bc
         cp 33
         jr c,.sp
         ld a,(WIN_)
@@ -574,12 +579,15 @@ flag:   db 0, .e-.s
         ENDM
 
 menus:  db 5
-        db 4,"File" : db 12
+        db 4,"File" : db 15
         MI 1, f_new, "New   (Ctrl N)"
         MI 2, f_open, "Open...   (Ctrl O)"
         MI 3, f_save, "Save   (Ctrl S)"
         MI 4, f_as, "Save As..."
         MI 5, f_print, "Print to .PS   (Ctrl P)"
+        MD
+        MI 50, f_ipic, "Insert picture..."
+        MI 51, f_ppic, "Paste picture"
         MD
         MI 6, f_letter, "Letter paper"
         MI 7, f_a4, "A4 paper"
@@ -639,6 +647,8 @@ s_untitled: db "Untitled",0
 s_untitled8:db "UNTITLED",0
 s_star:     db " *",0
 s_wri:      db "WRI",0
+s_pnt:      db "PNT",0
+s_nil:      db 0
 s_ps:       db ".PS",0
 s_magic:    db "WRI1",0
 s_newname:  db "DOC.WRI",0
@@ -756,6 +766,10 @@ m_noundo:   db "Too long to Undo",0
 m_clipbig:  db "Too big to copy (4096)",0
 m_bigpaste: db "Paste: delete the selection first",0
 m_fail:                             ; (these are also said in a box)
+m_nopicc:   db "No picture: Copy one in Paint first",0
+m_picmem:   db "Not enough memory for the picture",0
+m_notpnt:   db "Not a picture file",0
+m_picread:  db "Cannot read the picture",0
 m_nocard:   db "No card",0
 m_lost_read:db "Read failed: text lost",0
 m_notfound: db "Not found",0
@@ -766,6 +780,7 @@ m_nosave:   db "Not saved: card full or locked",0
 m_psself:   db "Not printed: this file is the .PS",0
 m_noprint:  db "Not printed: card full or locked",0
 m_lost:     db "Saved as text: styles not kept",0
+m_lostp:    db "Saved as text: pictures not kept",0
 m_chgfull:  db "Not changed: over 32000 characters",0
 m_chgmany:  db "Not changed: too many to Undo",0
 m_fail_end:
@@ -802,6 +817,7 @@ ov2end:
         DISP $A000
         INCLUDE "write/pages.asm"
         INCLUDE "write/find.asm"
+        INCLUDE "write/pict.asm"
 ov3end:
         ASSERT ov3end <= $C000
         DISPLAY "write: code page 3 ", /D, $C000-ov3end, " bytes free"

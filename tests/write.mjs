@@ -10,7 +10,7 @@ import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PR
 import { docReaders, wri, unwri, plain } from './writedoc.mjs';
 
 const SEED = Number(process.env.SEED ?? 1);
-const LGP = { WRITE: read('build/lgp/WRITE.LGP'), NOTEPAD: read('build/lgp/NOTEPAD.LGP') };
+const LGP = { WRITE: read('build/lgp/WRITE.LGP'), NOTEPAD: read('build/lgp/NOTEPAD.LGP'), PAINT: read('build/lgp/PAINT.LGP') };
 const WIDTHS = read('build/fwidth.bin');
 const SYM = `${tmpdir()}/write-test-${process.pid}.sym`;
 execFileSync('sjasmplus', ['--nologo', '--msg=none', '-Isrc', '-Iprograms', `-DOUT="${SYM}.bin"`, `--sym=${SYM}`, 'programs/write.asm'], { cwd: root });
@@ -582,7 +582,7 @@ sections.print = () => {
   if (g) { must([g.status, g.out], [0, ''], 'ghostscript: no errors'); ok(g.n >= 2, `several pages (${g.n})`); }
   w.check('after it');
   // the paper from the menu
-  d.pick(1, 6); w.m.dirty = true; must(d.b(S.PAGE), 0, 'Letter chosen'); must(d.b(S.f_letter) & 2, 2, 'ticked'); w.check('Letter');
+  d.pick(1, 9); w.m.dirty = true; must(d.b(S.PAGE), 0, 'Letter chosen'); must(d.b(S.f_letter) & 2, 2, 'ticked'); w.check('Letter');
   // the paper chosen in the Print box: the second radio button
   d.ctrl('p'); d.arm(); d.click(d.peek(DBX) + d.peek(DBX + 1) * 256 + d.peek(DTX) + 6, 2 * (d.peek(DBY) + d.peek(DIY) + 14)); d.paintOk('A4 marked'); d.press(['\n']); d.settle();
   must([d.b(S.PAGE), d.b(S.DIRTY)], [1, 1], 'A4 chosen in the box: the text is changed');
@@ -599,7 +599,7 @@ sections.close = () => {
   w.str('unsaved');
   d.closeBox(); ok(d.isOpen(), 'changed: it stays'); must(d.b(S.MODE), 2, 'and asks'); d.paintOk('the question');
   d.press([' ', '^']); d.settle(); ok(d.isOpen() && !d.b(S.MODE), 'Esc: still there'); w.check('text kept');
-  d.pick(1, 13); ok(d.isOpen(), 'File > Close window asks too'); must(d.b(S.MODE), 2, 'asking');
+  d.pick(1, 16); ok(d.isOpen(), 'File > Close window asks too'); must(d.b(S.MODE), 2, 'asking');
   d.dlgClick(1); ok(d.isOpen() && !d.b(S.MODE), 'Cancel'); w.check('still there');
   d.closeBox(); d.press(['\n']); must(d.b(S.MODE), 1, 'Save of an unnamed text: Save As'); d.paintOk('the list');
   d.esc(); d.settle(); ok(d.isOpen() && !d.b(S.MODE), 'cancelled: the window stays'); w.check('kept', { paint: false });
@@ -1230,10 +1230,10 @@ sections.s2_files = () => {
   must(unwri(d.disk.get('DOC.ASV'))?.s, 'first and more', 'DOC.ASV');
   must(Array.from(d.disk.get('DOC.WRI')), saved, 'DOC.WRI untouched');
   d.ctrl('s'); d.settle(); must(unwri(d.disk.get('DOC.WRI')).s, 'first and more', 'Save writes the file itself');
-  d.str(' lost'); d.pick(1, 9); d.settle(); must(d.b(S.MODE), 6, 'Revert asks'); d.paintOk('the question');
+  d.str(' lost'); d.pick(1, 12); d.settle(); must(d.b(S.MODE), 6, 'Revert asks'); d.paintOk('the question');
   d.press(['\n']); d.settle(); must(d.text(), 'first and more lost', 'Enter is Cancel');
-  d.pick(1, 9); d.settle(); d.dlgClick(1); d.settle(); must([d.text(), !!d.b(S.DIRTY)], ['first and more', false], 'reverted'); d.paintOk('reverted');
-  d.pick(1, 11); d.settle(); must(d.b(S.MODE), 7, 'About'); d.paintOk('the About box'); d.press(['\n']); d.settle(); must(d.b(S.MODE), 0, 'gone');
+  d.pick(1, 12); d.settle(); d.dlgClick(1); d.settle(); must([d.text(), !!d.b(S.DIRTY)], ['first and more', false], 'reverted'); d.paintOk('reverted');
+  d.pick(1, 14); d.settle(); must(d.b(S.MODE), 7, 'About'); d.paintOk('the About box'); d.press(['\n']); d.settle(); must(d.b(S.MODE), 0, 'gone');
   // another's file with that name is never written over
   d.ctrl('n'); d.str('x'); d.ctrl('s'); for (const c of 'mine.wri') d.chr(c); d.press(['\n']); d.settle();
   d.str('y'); wait();
@@ -1474,7 +1474,7 @@ sections.pg_long = () => {
   d.ctrl('n'); d.settle(); must([d.b(S.HDR), d.b(S.FTR)], [0, 0], 'new: none');
   load(w, 'p.wri'); must([d.b(S.HDR), d.b(S.FTR), msg(d)], [15, 12, 'Opened'], 'opened again');
   // A4: other pages
-  d.pick(1, 7); d.settle(); must(d.b(S.PAGE), 1, 'A4'); pagesOk(d, 'A4'); d.paintOk('A4');
+  d.pick(1, 10); d.settle(); must(d.b(S.PAGE), 1, 'A4'); pagesOk(d, 'A4'); d.paintOk('A4');
   printIt(d); samePages(ps(d, 'P.PS'), modelPages(w, 1, { header: 'A draft, page #', footer: 'The end of #' }), 'A4');
 };
 
@@ -1740,5 +1740,238 @@ sections.find_wide = () => {
   }
 };
 const UIW = read('build/font.bin');
+
+// ---- stage 7: pictures ------------------------------------------------------------------------------------------
+const PIC = { ins: 6, paste: 7 };
+const PAL7 = [...Array(16)].flatMap((_, i) => [(i * 16) & 255, (255 - i * 13) & 255, (i * 77) & 255]);
+const dot = (x, y) => ((x >> 3) + (y >> 2) * 3 + ((x * y) >> 9)) % 14 + 1;
+// Paint's picture clipboard, as K_PICPUT leaves it
+function setClip(d, w, h, px = dot, pal = PAL7) {
+  const block = [...Buffer.from('LPIC'), 1, 0, w & 255, w >> 8, h & 255, h >> 8, ...pal];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x += 2) block.push((px(x, y) << 4) | px(x + 1, y));
+  const need = Math.ceil(block.length / BANK);
+  const bmap = () => d.bytes(BMAP, NBANK);
+  let first = -1;
+  for (let b = NBANK - need; b >= POOL && first < 0; b--) if (bmap().slice(b, b + need).every((v) => !v)) first = b;
+  for (let i = 0; i < need; i++) d.poke(BMAP + first + i, 255);
+  d.memory.ram.set(block, first * BANK);
+  const at = (n, i) => 6 * BANK + (sym.get('pict.' + n) & 0x1FFF) + i;
+  d.memory.ram[at('PICB', 0)] = first; d.memory.ram[at('PICN', 0)] = need;
+  for (const [n, v] of [['PICWW', w], ['PICHH', h]]) { d.memory.ram[at(n, 0)] = v & 255; d.memory.ram[at(n, 1)] = v >> 8; }
+  d.run(3); d.settle();                               // (the menu is greyed from the next turn)
+}
+// the size a picture is kept at, and the factor
+const fit = (w, h) => { let f = 1; while ((Math.floor(w / f) & ~1) > 448 || Math.floor(h / f) > 240) f++; return { f, w: Math.max(2, Math.floor(w / f) & ~1), h: Math.max(1, Math.floor(h / f)) }; };
+const entry = (d, slot) => { const [page, n, wl, wh, hl, hh, stride, rpp] = d.mem(0xD1F0 + 8 * slot, 8); return { page, n, w: wl | (wh << 8), h: hl | (hh << 8), stride, rpp }; };
+const pageOf = (d, p) => d.peek(0x7E00 + 32 * d.w + p) * BANK;
+const rowOf = (d, e, y) => Array.from(d.memory.ram.slice(pageOf(d, e.page + Math.floor(y / e.rpp)) + 64 + (y % e.rpp) * e.stride, pageOf(d, e.page + Math.floor(y / e.rpp)) + 64 + (y % e.rpp) * e.stride + e.stride));
+const wantRow = (w, h, y, px = dot) => { const k = fit(w, h); return Array.from({ length: k.w / 2 }, (_, i) => (px(2 * i * k.f, y * k.f) << 4) | px((2 * i + 1) * k.f, y * k.f)); };
+const picIs = (d, slot, w, h, what, px = dot) => {
+  const k = fit(w, h), e = entry(d, slot);
+  must([e.w, e.h], [k.w, k.h], what + ': the size');
+  let bad = -1;
+  for (let y = 0; y < k.h && bad < 0; y++) if (String(rowOf(d, e, y)) !== String(wantRow(w, h, y, px))) bad = y;
+  must(bad, -1, what + ': the first wrong row');
+};
+const chs = (d) => Array.from({ length: d.wd(S.LEN) }, (_, i) => d.pairAt(i)).map(([c, a]) => (a === 255 ? '#' + (c - 128) : String.fromCharCode(c))).join('');
+// where row y of the picture at line l is on the screen, and whether the dots there are its own
+const onScreen = (d, l, slot, what) => {
+  const g = d.g(), e = entry(d, slot), ls = d.lines();
+  const units = (i) => d.memory.ram[pageOf(d, S.LINEP + (i >> 11)) + (i & 2047) * 4 + 2] & 0x3F;
+  let y = TY;
+  for (let i = d.wd(S.TOP); i < l; i++) y += units(i) || ((entry(d, d.pairAt(ls[i].s)[0] - 128).h + 1) >> 1) + 1;
+  const x = g.x + TX, line = 2 * (g.y + y), room = 2 * (TY + Math.max(6, g.h - 46) - y);
+  let bad = null;
+  for (let r = 3; r < Math.min(e.h, room) - 3 && !bad; r += 5) for (let c = 3; c < e.w - 3; c += 7) { const b = rowOf(d, e, r)[c >> 1], want = c & 1 ? b & 15 : b >> 4; if (d.pixel(x + c, line + r) !== want) { bad = [c, r, d.pixel(x + c, line + r), want]; break; } }
+  must(bad, null, what + ': the dots on the screen');
+};
+const fresh7 = (d) => { d.ctrl('n'); d.settle(); if (d.b(S.MODE) === 2) { d.arm(); d.press(['d']); d.settle(); } };
+const paste7 = (d) => { d.pick(1, PIC.paste); d.settle(); d.settle(); };
+const boxGone = (d) => { d.settle(); if (d.b(S.MODE) === 5) { d.press(['\n']); d.settle(); return true; } return false; };
+
+sections.pic_paste = () => {
+  const w = writer(), { d } = w;
+  d.str('before'); d.settle();
+  paste7(d); must([chs(d), d.b(S.MODE)], ['before', 0], 'nothing copied yet: greyed');
+  setClip(d, 100, 60);
+  paste7(d);
+  must(chs(d), 'before#0', 'in the text'); picIs(d, 0, 100, 60, 'as it is (1:1)');
+  must(d.lines().length, 2, 'a line of its own'); onScreen(d, 1, 0, 'shown'); d.paintOk('pasted');
+  d.str('after'); d.settle();
+  must([chs(d), d.lines().length], ['before#0after', 3], 'typing goes on under it'); d.paintOk('typed after');
+  d.ctrl('e'); d.settle(); d.paintOk('centred');
+  d.ctrl('a'); d.ctrl('b'); d.settle();
+  must([chs(d), d.pairAt(6)[1]], ['before#0after', 255], 'a style over it leaves it a picture'); d.paintOk('chosen and bold');
+  d.esc(); d.ctrl('z'); d.ctrl('z'); d.settle();
+  setClip(d, 512, 384, (x, y) => ((x >> 4) + (y >> 4)) % 14 + 1);
+  paste7(d);
+  must(chs(d).includes('#1'), true, 'a second one'); picIs(d, 1, 512, 384, 'Paint\'s whole canvas, halved', (x, y) => ((x >> 4) + (y >> 4)) % 14 + 1);
+  d.paintOk('two pictures');
+  setClip(d, 500, 100);
+  paste7(d); picIs(d, 2, 500, 100, 'too wide, halved'); d.paintOk('three');
+  setClip(d, 30, 384);
+  paste7(d); picIs(d, 3, 30, 384, 'too tall, halved'); d.paintOk('four');
+};
+
+sections.pic_edit = () => {                          // delete, Undo, cut, paste, drag, double click
+  const w = writer(), { d } = w;
+  setClip(d, 80, 40);
+  d.str('ab'); paste7(d); d.str('cd'); d.settle();
+  must(chs(d), 'ab#0cd', 'set up');
+  d.nkPress(NK.left); d.nkPress(NK.left); d.nkPress(NK.del); d.settle();
+  must(chs(d), 'abcd', 'Delete takes it'); d.paintOk('deleted');
+  d.ctrl('z'); d.settle(); must(chs(d), 'ab#0cd', 'Undo brings it back'); picIs(d, 0, 80, 40, 'whole'); d.paintOk('undone');
+  // double click: the picture alone; cut and paste move it
+  const g = d.g(), lineY = (u) => g.y + u;
+  d.run(50); d.settle(); d.clickIn(TX + 20, TY + 14); d.clickIn(TX + 20, TY + 14); d.settle();
+  must([Math.min(d.wd(S.ANCH), d.wd(S.CUR)), Math.max(d.wd(S.ANCH), d.wd(S.CUR))], [2, 3], 'double click takes it alone'); d.paintOk('chosen');
+  d.ctrl('x'); d.settle(); must(chs(d), 'abcd', 'cut'); d.paintOk('cut');
+  d.nkPress(NK.left); d.nkPress(NK.left); d.nkPress(NK.left); d.nkPress(NK.left);
+  d.ctrl('v'); d.settle(); must(chs(d), '#0abcd', 'pasted at the start'); d.paintOk('moved');
+  d.ctrl('v'); d.settle(); must(chs(d), '#0#0abcd', 'and again: the same picture twice'); d.paintOk('twice');
+  d.ctrl('z'); d.settle();
+  // a new document keeps what the clipboard holds
+  fresh7(d); must(chs(d), '', 'New');
+  d.ctrl('v'); d.settle(); must(chs(d), '#0', 'pasted into the new one'); picIs(d, 0, 80, 40, 'its dots'); d.paintOk('in the new one');
+};
+
+sections.pic_scroll = () => {                        // rows with pictures moved by the chip are what a repaint shows
+  const w = writer(), { d } = w;
+  setClip(d, 200, 90);
+  for (let i = 0; i < 4; i++) d.str('line\r');
+  paste7(d);
+  for (let i = 0; i < 14; i++) { d.str('\rxx'); if (i === 6) paste7(d); }
+  d.settle(); d.paintOk('typed past');
+  for (let i = 0; i < 26; i++) { d.nkPress(NK.up); if (i % 3 === 0) d.paintOk('up ' + i); }
+  for (let i = 0; i < 24; i++) { d.nkPress(NK.down); if (i % 3 === 0) d.paintOk('down ' + i); }
+  d.nkPress(NK.pgup); d.paintOk('page up'); d.nkPress(NK.pgdn); d.paintOk('page down');
+  // a narrow window shows its place; a low one cuts it off above the status line
+  const h = d.g(); d.drag(h.x + h.w - 5, 2 * (h.y + h.h) - 4, h.x + h.w - 355, 2 * (h.y + h.h) - 90); d.settle(); d.paintOk('narrow and low');
+  for (let i = 0; i < 12; i++) { d.nkPress(NK.up); if (i % 3 === 0) d.paintOk('narrow up ' + i); }
+  d.ctrl('f'); d.settle(); d.paintOk('page view');
+};
+
+sections.pic_file = () => {
+  const w = writer({ files: { 'BADP.WRI': Buffer.from('x') } }), { d } = w, disk = d.disk;
+  setClip(d, 80, 40);
+  d.str('ab'); paste7(d); d.str('cd'); setClip(d, 40, 20, (x) => 3 + (x > 20)); paste7(d); d.settle();
+  d.ctrl('a'); d.ctrl('c'); d.esc(); d.ctrl('v'); d.settle();
+  const text = chs(d);
+  must(text, 'ab#0cd#1ab#0cd#1', 'set up');
+  d.ctrl('s'); d.press(['\n']); d.settle();
+  const f = disk.get('DOC.WRI');
+  must([f[5], f[10], f[11]], [3, 2, 0], 'header byte 5 is 3 and the word at 10 counts two: an older Write refuses it');
+  must(f.length, 12 + 4 * f[8] + 32 * f[9] + 2 * (f[6] | (f[7] << 8)) + 1 + 104 + (4 + 48 + 40 * 40) + (4 + 48 + 20 * 20), 'its length');
+  must(msg(d), 'Saved', 'said');
+  fresh7(d); must(chs(d), '', 'New');
+  load(w, 'doc.wri'); d.settle();
+  const shape = (s) => { const seen = []; return s.replace(/#(\d+)/g, (_, n) => { if (!seen.includes(n)) seen.push(n); return '#' + seen.indexOf(n); }); };
+  must(shape(chs(d)), text, 'read back'); picIs(d, d.pairAt(2)[0] - 128, 80, 40, 'the first'); picIs(d, d.pairAt(5)[0] - 128, 40, 20, 'the second', (x) => 3 + (x > 20));
+  d.paintOk('opened');
+  // the autosave copy has them
+  d.str('z'); rest(d);
+  must(d.disk.get('DOC.ASV')?.length, f.length + 2, 'the copy holds the pictures');
+  // as text: they are left out, and that is said
+  disk.put('T.TXT', Buffer.from('plain'));
+  fresh7(d); load(w, 't.txt');
+  must(chs(d), 'plain', 'a text'); paste7(d); d.ctrl('s'); d.settle();
+  if (d.b(S.MODE) === 1) { d.esc(); d.settle(); }
+  // a cut file is refused and the text stays
+  const cut = f.slice(0, f.length - 30);
+  disk.put('CUT.WRI', cut);
+  fresh7(d); d.str('keep'); d.settle();
+  d.ctrl('o'); if (d.b(S.MODE) === 2) { d.arm(); d.press(['d']); d.settle(); } for (const c of 'cut.wri') d.chr(c); d.press(['\n']); d.settle(); d.settle();
+  must([chs(d), msg(d)], ['keep', 'Cannot read the card'], 'a cut file leaves the text');
+};
+
+sections.pic_memory = () => {                        // short of memory: refused with a message, nothing lost
+  const w = writer(), { d } = w;
+  setClip(d, 448, 240);
+  d.str('keep'); paste7(d); paste7(d); d.settle();
+  d.ctrl('s'); d.press(['\n']); d.settle(); must(msg(d), 'Saved', 'two pictures saved');
+  d.ctrl('n'); d.settle(); d.str('mine'); d.settle();
+  const bmap = () => d.bytes(BMAP, NBANK), held = [];
+  bmap().forEach((v, b) => { if (!v && b >= POOL) held.push(b); });
+  for (const b of held) d.poke(BMAP + b, 255);
+  paste7(d); must([chs(d), msg(d)], ['mine', 'Not enough memory for the picture'], 'paste refused');
+  ok(boxGone(d), 'said in a box'); d.paintOk('after');
+  d.ctrl('o'); d.arm(); d.press(['d']); d.settle(); for (const c of 'doc.wri') d.chr(c); d.press(['\n']); d.settle(); d.settle();
+  must([chs(d), msg(d)], ['mine', 'Not enough memory for the picture'], 'opening refused: the text stays'); boxGone(d);
+  for (const b of held) d.poke(BMAP + b, 0);
+  // the pages Write may have run out: said, and nothing lost
+  let n = 0;
+  while (n < 14) { const before = chs(d); paste7(d); if (chs(d) === before) break; n++; }
+  must([msg(d), n], ['Not enough memory for the picture', 2], `full after ${n} (16 pages: two of the largest)`); boxGone(d); d.paintOk('full');
+  // pictures deleted for good are given back
+  d.ctrl('a'); d.nkPress(NK.del); d.str('q'); d.settle(); d.ctrl('n'); d.arm(); d.press(['d']); d.settle();
+  paste7(d); must(chs(d), '#0', 'room again');
+};
+
+sections.pic_print = () => {
+  const w = writer(), { d } = w;
+  setClip(d, 120, 64);
+  d.str('Above the picture\r'); paste7(d); d.ctrl('e'); d.str('Below it'); d.settle();
+  printIt(d);
+  const f = d.disk.get('UNTITLED.PS');
+  ok(!!f, 'printed'); if (!f) return;
+  const dir = `${tmpdir()}/write-pic-${process.pid}`; mkdirSync(dir, { recursive: true });
+  writeFileSync(dir + '/in.ps', f);
+  const r = spawnSync('gs', ['-q', '-dBATCH', '-dNOPAUSE', '-dSAFER', '-sDEVICE=ppmraw', '-r72', '-g612x792', `-sOutputFile=${dir}/p.ppm`, dir + '/in.ps'], { encoding: 'utf8' });
+  if (r.error) { console.log('     (no ghostscript)'); return; }
+  must([r.status, (r.stdout + r.stderr).trim()], [0, ''], 'ghostscript: no errors');
+  const ppm = readFileSync(dir + '/p.ppm'), data = ppm.subarray(ppm.length - 612 * 792 * 3);
+  rmSync(dir, { recursive: true });
+  const text = Buffer.from(f).toString('latin1'), m = text.match(/gsave (\d+) M add PH (\d+) sub translate 120 64 scale/);
+  ok(!!m, 'the image in the file'); if (!m) return;
+  const left = 72 + +m[1], top = +m[2] - 64;
+  ok(+m[1] === (468 - 120) / 2, `centred: ${m[1]}`);
+  let bad = 0, first = null;
+  for (let y = 2; y < 62; y += 3) for (let x = 2; x < 118; x += 3) {
+    const c = dot(x, y), same = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => dot(x + a, y + b) === c);
+    const at = ((top + y) * 612 + left + x) * 3;
+    if (same && ![0, 1, 2].every((i) => Math.abs(data[at + i] - PAL7[c * 3 + i]) < 6)) { bad++; first ??= [x, y, c, [...data.slice(at, at + 3)]]; }
+  }
+  must([bad, first], [0, null], 'in its own colours, at its place');
+  // the words above and below are clear of it
+  const inked = (a, b) => { for (let y = a; y < b; y++) for (let x = 72; x < 300; x++) if (data[(y * 612 + x) * 3] < 128) return true; return false; };
+  ok(inked(72, top - 1) && inked(top + 65, top + 90), 'text above and below');
+};
+
+sections.pic_pnt = () => {                           // Insert picture... from a .PNT file
+  const rowsOf = Array.from({ length: 384 }, (_, y) => Array.from({ length: 256 }, (_, i) => (y >= 200 && y < 240 ? 0x22 : y % 16 < 8 ? ((dot(2 * i, y >> 3) << 4) | dot(2 * i + 1, y >> 3)) : (i & 1 ? 0x5A : 0xFF))));
+  const out = [...Buffer.from('PNT1'), 0, 2, 128, 1, 0, ...PAL7, ...Array(128).fill(0)];
+  rowsOf.forEach((r, y) => {
+    const is = (n) => y >= n && String(r) === String(rowsOf[y - n]);
+    if (is(1)) out.push(1); else if (is(8)) out.push(2);
+    else { out.push(0); for (let i = 0; i < 256;) { let n = 1; while (i + n < 256 && n < 128 && r[i + n] === r[i]) n++; if (n > 2) { out.push(257 - n, r[i]); i += n; } else { n = Math.min(128, 256 - i, 2); out.push(n - 1, ...r.slice(i, i + n)); i += n; } } }
+  });
+  const px = (x, y) => (x & 1 ? rowsOf[y][x >> 1] & 15 : rowsOf[y][x >> 1] >> 4);
+  const file = Buffer.from(out);
+  const w = writer({ files: { 'PIC.PNT': file, 'CUT.PNT': file.slice(0, file.length - 40), 'BAD.PNT': Buffer.from('no picture at all') } }), { d } = w;
+  const insert = (name) => { d.pick(1, PIC.ins); d.settle(); for (const c of name) d.chr(c); d.press(['\n']); d.settle(); d.run(100); d.settle(); };
+  d.str('x'); d.settle();
+  insert('cut.pnt'); must([chs(d), msg(d)], ['x', 'Cannot read the picture'], 'a cut file'); boxGone(d);
+  insert('bad.pnt'); must([chs(d), msg(d)], ['x', 'Not a picture file'], 'a wrong file'); boxGone(d);
+  insert('pic.pnt'); must(chs(d), 'x#0', 'inserted'); picIs(d, 0, 512, 384, 'halved', px); d.paintOk('inserted');
+  onScreen(d, 1, 0, 'shown');
+  d.ctrl('z'); d.settle(); must(chs(d), 'x', 'Undo');
+};
+
+sections.pic_paint = () => {                         // Paint's own Copy, Paint closed, then pasted in Write
+  const d = open({ programs: ['PAINT'], files: { 'WRITE.LGP': LGP.WRITE } });
+  d.run(60); d.settle();
+  d.drag(100, 120, 250, 250); d.settle();
+  d.ctrl('a'); d.ctrl('c'); d.run(60); d.settle();
+  const at = (n, k) => d.memory.ram[6 * BANK + (sym.get('pict.' + n) & 0x1FFF) + k];
+  const cw = at('PICWW', 0) | (at('PICWW', 1) << 8), ch = at('PICHH', 0) | (at('PICHH', 1) << 8);
+  must([cw, ch], [512, 384], 'Paint copied its canvas');
+  const clip = d.memory.ram.slice(at('PICB', 0) * BANK + 58, at('PICB', 0) * BANK + 58 + 96 * 1024);
+  const px = (x, y) => { const c = clip[y * 256 + (x >> 1)]; return x & 1 ? c & 15 : c >> 4; };
+  ok(clip.some((v) => v !== clip[0]), 'something drawn');
+  d.closeBox(); d.settle(); if (d.dlg().state) { d.arm(); d.press(['d']); d.settle(); }
+  d.w = d.load(['WRITE'], { keepList: true }).WRITE; d.run(60); d.settle();
+  paste7(d); must(chs(d), '#0', 'pasted'); picIs(d, 0, 512, 384, 'the canvas, halved', px); d.paintOk('shown');
+  onScreen(d, 0, 0, 'on screen');
+};
 
 runSections();

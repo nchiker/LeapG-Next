@@ -259,6 +259,7 @@ isr:    push af
         ENTRY api.G_XTEXT, x_xtext
         ENTRY api.G_XTEXTW, x_xtextw
         ENTRY api.K_WIDTHS, x_widths
+        ENTRY api.K_PRFLUSH, x_prflush
 
 K_VERSION:
         ld a,api.API_VER

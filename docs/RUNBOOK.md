@@ -18,7 +18,7 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | 4 | Find and Change (Write; Find in Notepad) | built, lab only; Opus review next |
 | 5 | Font menu: serif, sans, typewriter; outline and shadow (`API16.md`) | built, lab only; Opus review next |
 | 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only |
-| 7 | Pictures from Paint in Write documents | approved |
+| 7 | Pictures from Paint in Write documents (`API7.md`, "Pictures"; API 17) | built, lab only; Opus review next |
 
 ## Before stage 2: room
 `MEMORY_PLAN.md` (Opus): kernel overlays, bigger programs, Write restructured. In that order, each reviewed.
@@ -153,6 +153,14 @@ screen (stage 1). The tests below were not reported one by one.
 | 53 | Save, open again; Print and open the `.PS` on a computer | faces come back; Times, Courier, outline and shadow on the page |
 | 54 | Start any other program and Notepad | text and menus as before |
 
+### Stage 7 (pictures in Write, API 17; send the set and every `.LGP` together)
+| # | Do | Good if |
+|---|---|---|
+| 55 | In PAINT draw, select all (Ctrl A), copy (Ctrl C), close Paint; open WRITE, File > Paste picture | the picture, half size, clean; note how long it takes |
+| 56 | File > Insert picture..., a saved `.PNT` | the same; note the time |
+| 57 | Type above and below; arrows and Page Up / Down past it; drag the window; make it narrow and low | it scrolls cleanly, no stray rows; a narrow window shows a box |
+| 58 | Double click it, Ctrl X, move, Ctrl V, Ctrl Z; save, New, open; then Print and open the `.PS` on a computer | moved, undone, back after opening; the picture in colour on the page |
+
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 
 **Known, small (Opus review, lab):** if the card takes more than about 13 s over a save, it says "Not saved" and the next
@@ -160,4 +168,6 @@ card action says "No card" once. In Write, a mouse button held while Ctrl+S is p
 list (Undo restores what a letter then replaces).
 
 ## Decisions waiting for the owner
+- Write shows a picture in the desktop's colours; its own palette is used in the file and on paper. Showing it in its own
+  colours would recolour the whole desktop while Write is in front. Want that?
 - In Notepad and Write the arrow keys move the text cursor, not the pointer, when a mouse is there. Keep?
