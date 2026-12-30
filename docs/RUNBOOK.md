@@ -19,7 +19,7 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | 5 | Font menu: serif, sans, typewriter; outline and shadow (`API16.md`) | built, lab only; Opus reviewed, fixes in |
 | 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only; Opus reviewed, fixes in |
 | 7 | Pictures from Paint in Write documents (`API7.md`, "Pictures"; API 17) | built, lab only; Opus reviewed, fixes in |
-| 8 | Files: every file on the card in a window; open by kind, duplicate, rename, delete, free space (`FILES.md`; API 18) | built, lab only; not yet Opus reviewed |
+| 8 | Files: every file on the card in a window; open by kind, duplicate, rename, delete, free space (`FILES.md`; API 18) | built, lab only; Opus reviewed, fixes in (last two fix commits not re-reviewed) |
 
 ## Before stage 2: room
 `MEMORY_PLAN.md` (Opus): kernel overlays, bigger programs, Write restructured. In that order, each reviewed.

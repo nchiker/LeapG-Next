@@ -1,4 +1,4 @@
-# Hand-off (2026-12-30): stage 8, Files, is built; review and the board are next
+# Hand-off (2026-12-30): stage 8, Files, is built; the board is next
 
 Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md`. Design: `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window
 kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.md`; for program writers `PROGRAMS.md` and
@@ -7,7 +7,10 @@ kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.m
 ## Start here
 Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program
 (`programs/files-mgr.asm` to `FILES.LGP`, `tests/files.mjs`; `programs/files.asm` is the other thing, the built-in
-"Programs"). **Open:** Opus review of the program; the owner's board checks (`RUNBOOK.md`, stage 8: spare card first).
+"Programs"). Opus reviewed the
+kernel calls, editors, launcher and Files, and the findings are fixed. **Open:** the last two fix commits (`a8c0b07`
+launcher, `ee5381e` card and Files) have had no Opus review (auto mode blocked the request); not pushed; the owner's
+board checks (`RUNBOOK.md`, stage 8: spare card first).
 
 ## Rules for this work (owner)
 - Orchestrate with subagents: Haiku runs tests, Sonnet builds, **Opus reviews all code**. A problem not solved after two
@@ -18,7 +21,7 @@ Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking docu
 - Never edit `~/Projects/2068-Hardware-IDE`, `~/Projects/LeapNext` or `~/Projects/LeapG`.
 
 ## Where it stands
-Stages 1-7 are built, Opus reviewed, fixed, pushed (8: built, not yet reviewed): windows and dialogs, Write (ruler, pages, Find and Change, faces,
+Stages 1-7 are built, Opus reviewed, fixed, pushed (8: see above): windows and dialogs, Write (ruler, pages, Find and Change, faces,
 pictures), Paint, API 17, all 1,792K. All suites passed on the last code. **From these stages the board has run only the
 Paint probe** (all passed); the owner's board tests in `RUNBOOK.md` are still to report. A fault found there comes before
 new work, above all anything in saving to the card.
