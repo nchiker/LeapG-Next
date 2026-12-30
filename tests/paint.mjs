@@ -296,6 +296,18 @@ sections.select = () => {
   d.same('inverted'); d.paintOk('inverted'); d.kept('select');
 };
 
+sections.copy_drag = () => {
+  const d = machine(9);
+  d.ink(9); menu(d, 'Options', 3); d.pick(T.rect); d.path([d.at(20, 20), d.at(50, 50)]);
+  saveAs(d); must(d.b8('DIRTY'), 0, 'saved');
+  d.pick(T.select); d.path([d.at(20, 20), d.at(52, 52)]);
+  d.down(['^']); d.path([d.at(30, 30), d.at(130, 90)]); d.up(['^']); d.settle();
+  eq([d.b8('FLOAT'), d.b8('DIRTY')], [1, 1], 'a CAPS SHIFT drag copy is a change');
+  d.click(...d.at(300, 250)); d.drawn();
+  eq([d.dot(25, 25), d.dot(125, 85)], [9, 9], 'copied: the old place kept, the new one drawn');
+  d.same('copied'); d.paintOk('copied');
+};
+
 sections.fatbits = () => {
   const d = machine(10);
   d.ink(9); d.pick(T.line); d.path([d.at(200, 140), d.at(260, 140)]);
@@ -365,7 +377,7 @@ sections.files = () => {
   d.ctl('n'); d.drawn(); eq(d.count(15), W * H, 'New: white');
   openFile(d, 'p', 100);
   eq(Buffer.from(rows(d)).equals(Buffer.from(before)), true, 'loaded as saved'); d.same('loaded');
-  d.ctl('z'); eq(d.count(15), W * H, 'Undo after Open: the picture before');
+  d.ctl('z'); eq(Buffer.from(rows(d)).equals(Buffer.from(before)), true, 'no Undo after Open: the file stays on the screen');
   d.paintOk('after files'); d.kept('files');
 };
 sections.files_noise = () => {

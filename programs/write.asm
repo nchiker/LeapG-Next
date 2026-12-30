@@ -783,6 +783,7 @@ m_picread:  db "Cannot read the picture",0
 m_nocard:   db "No card",0
 m_lost_read:db "Read failed: text lost",0
 m_notfound: db "Not found",0
+m_emptycopy:db "That copy is empty: text kept",0
 m_big:      db "Too big to open",0
 m_notwri:   db "Not a Write file",0
 m_read:     db "Cannot read the card",0

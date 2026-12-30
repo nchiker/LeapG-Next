@@ -1637,8 +1637,8 @@ fresh:  ld hl,0
         jp repaint
 
 ; ---- a document from another program (docs/PROGRAMS.md, "Files and documents") ----------------------------------------
-; Taken at once, its name in capitals as the file box gives them. A newer one replaces it; while the question about
-; changes for one is up (PEND 4) its answer loads the newer.
+; Taken at once, its name in capitals as the file box gives them. A newer one replaces one still waiting for the idle
+; turn. None arrives while a box is up (the kernel holds K_RUNDOC): the test of PEND 4 is only a safeguard.
 takedoc:ld hl,DOCN
         call K_DOCGET
         ret c
@@ -2049,7 +2049,11 @@ answer: cp 1
 .as:    ld a,(PEND)             ; no name yet: Save As first, then on
         push af
         call do_saveas
-        pop af
+        pop bc
+        ld a,(MODE)             ; no file box was to be had: nothing is to follow
+        or a
+        ret z
+        ld a,b
         ld (PEND),a
         ret
 .fail:  call .cancel

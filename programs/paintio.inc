@@ -444,6 +444,8 @@ load:   ld a,(FLOAT)
         call applypal
         xor a
         ld (DIRTY),a
+        ld (UNDOK),a            ; Undo would bring the old picture back under the new name
+        call menuflags
         ld hl,0
         ld (SCX),hl
         ld (SCY),hl

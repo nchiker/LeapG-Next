@@ -1,7 +1,7 @@
 // Notepad, Write and Paint taking a document (K_DOCGET, KEY_DOC; docs/PROGRAMS.md, "Files and documents"): closed, open
 // and clean, open with changes (Save, Don't save, Cancel), bad files, and a program busy with a box of its own. The
 // documents are asked for with K_RUNDOC, as tests/filecalls.mjs does. Build first: node tools/build-desk.mjs
-//   node tests/docopen.mjs        ONLY=notepad,notepad_bad,write,write_bad,paint,paint_bad,...   PLANT=1
+//   node tests/docopen.mjs        ONLY=notepad,notepad_bad,write,write_copy,write_bad,paint,paint_bad,...   PLANT=1
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -46,6 +46,8 @@ function machine(files = {}, disk = createMemoryDisk()) {
   d.b = (a) => d.memory.ram[at(a)];
   d.wd = (a) => d.b(a) | (d.b(a + 1) << 8);
   d.str_ = (a) => { let t = ''; for (let i = 0; i < 60 && d.b(a + i); i++) t += String.fromCharCode(d.b(a + i)); return t; };
+  d.pokew = (a, v) => { d.memory.ram[at(a)] = v; };
+  d.poke16w = (a, v) => { d.pokew(a, v & 255); d.pokew(a + 1, v >> 8); };
   d.mem = (a, n) => Buffer.from(d.memory.ram.slice(at(a), at(a) + n));
   d.ctl = (c) => { d.nk[2] |= 2; d.press([c]); d.nk[2] &= ~2; d.settle(); };
   d.type = (t) => { for (const c of t) d.press([c], 1); };
@@ -53,6 +55,13 @@ function machine(files = {}, disk = createMemoryDisk()) {
   d.button = (i) => { d.arm(); d.dlgClick(i); d.later(); };             // Don't save, Cancel, Save
   d.enter = () => { d.arm(); d.press(['\n']); d.later(); };
   d.esc = () => { d.arm(); d.press(['^', ' ']); d.later(); };
+  // fn with K_FILEBOX refusing (scf; ret), as when another program's box is up
+  d.noFileBox = (fn) => {
+    const rom = d.m.bus.map.read[0], was = [rom[0x1A5], rom[0x1A6]];
+    rom[0x1A5] = 0x37; rom[0x1A6] = 0xC9;
+    fn();
+    [rom[0x1A5], rom[0x1A6]] = was;
+  };
   d.open = (name) => { d.load([name], { keepList: true }); d.w = d.order()[0]; d.later(); };
   return d;
 }
@@ -98,6 +107,13 @@ sections.notepad = () => {
   d.rundoc('NOTEPAD', 'A.TXT'); d.button(2); d.enter();
   noteIs(d, AT, 'A.TXT', 0, 'named in Save As, then loaded');
   must(Buffer.from(d.disk.get('NOTE.TXT') ?? []).toString(), 'new', 'NOTE.TXT holds the old text');
+  // Save on an unnamed text, and no file box to be had: nothing stays owed
+  d = machine(FILES);
+  d.open('NOTEPAD'); d.type('new');
+  d.rundoc('NOTEPAD', 'A.TXT'); d.noFileBox(() => d.button(2));
+  must([note(d).mode, d.b(N.PEND), d.asked()], [0, 0, false], 'refused: forgotten');
+  d.ctl('s'); d.enter();
+  noteIs(d, 'new', 'NOTE.TXT', 0, 'a later Save As loads nothing');
 };
 
 sections.notepad_busy = () => {
@@ -184,6 +200,32 @@ sections.write = () => {
   d.rundoc('WRITE', 'A.WRI'); d.button(2); d.enter();
   d.is('alpha', 'A.WRI', 0, 'named in Save As, then loaded');
   must(unwri(d.disk.get('DOC.WRI'))?.s, 'new', 'DOC.WRI holds the old text');
+  d = writer(WF);
+  d.open('WRITE'); d.type('new');
+  d.rundoc('WRITE', 'A.WRI'); d.noFileBox(() => d.button(2));
+  must([d.st().mode, d.b(W.PEND), d.asked()], [0, 0, false], 'refused: forgotten');
+  d.ctl('s'); d.enter();
+  d.is('new', 'DOC.WRI', 0, 'a later Save As loads nothing');
+};
+
+// Write's own autosave copy asked for while the text it copies is changed: Save empties the copy, which must not be loaded
+sections.write_copy = () => {
+  const d = writer(WF);
+  d.rundoc('WRITE', 'A.WRI'); d.type('x');
+  for (let i = 0; i < 100 && !d.disk.get('A.ASV'); i++) d.run(100);
+  d.settle();
+  must(unwri(d.disk.get('A.ASV'))?.s, 'xalpha', 'the autosave copy');
+  d.rundoc('WRITE', 'A.ASV'); must(d.asked(), true, 'asked');
+  d.button(2);
+  must([d.asked(), d.st().msg, d.st().text, d.st().name, d.st().dirty], [true, 'That copy is empty: text kept', 'xalpha', 'A.WRI', 0], 'saved, the text kept and said');
+  d.paintOk('the message');
+  d.enter();
+  d.is('xalpha', 'A.WRI', 0, 'OK');
+  must(unwri(d.disk.get('A.WRI'))?.s, 'xalpha', 'A was saved');
+  // a drag's place is forgotten with the drag
+  d.poke16w(W.DROPP, 3); d.pokew(W.DRAGON, 4);
+  d.rundoc('WRITE', 'B.TXT');
+  must([d.wd(W.DROPP), d.b(W.DRAGON)], [0xFFFF, 0], 'DROPP cleared');
 };
 
 sections.write_busy = () => {
@@ -253,6 +295,8 @@ sections.paint = () => {
   d.paintOk('loaded');
   d.rundoc('PAINT', 'B.PNT');
   d.is(12, 'B.PNT', 0, 'open and clean: loaded');
+  d.ctl('z');
+  d.is(12, 'B.PNT', 0, 'Undo does not bring the old picture back under the new name');
   d.draw(); d.rundoc('PAINT', 'A.PNT');
   must([d.asked(), d.st().mode], [true, 3], 'changed: asked');
   d.paintOk('the question');
