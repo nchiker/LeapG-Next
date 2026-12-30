@@ -837,7 +837,7 @@ sections.long_lines = () => {                      // more than 2048 lines (a se
 };
 
 sections.long_memory = () => {                     // too few banks: refused, nothing taken; just enough: loaded
-  const need = 3 + 14;
+  const need = 3 + 15;
   const d = boot(diskOf({ WRITE: LGP.WRITE }), { seed: SEED });
   const bmap = () => d.bytes(BMAP, NBANK), free = bmap().map((v, b) => (v ? -1 : b)).filter((b) => b >= 0);
   ok(free.length >= need, `free banks ${free.length}`);

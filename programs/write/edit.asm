@@ -225,21 +225,9 @@ insert: ld (ONE),a
         ld hl,(E_POS)           ; a new return belongs to the paragraph it splits
         call rulat
         ld d,a
-        ld l,a
-        ld h,RALN/256
-        ld a,(hl)
-        rrca
-        rrca
-        rrca
-        and ALMASK
-        ld e,a
         ld a,(CURSTY)
-        ld l,a
-        ld h,STYF/256
-        ld a,(hl)
-        or e
         ld e,a
-        call rulfor
+        call rulmark
         ld (ONE+1),a
 .n:     ld hl,1
         ld (E_INS),hl

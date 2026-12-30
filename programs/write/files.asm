@@ -89,6 +89,9 @@ newtables:
         ld (RBUF),a
         xor a
         ld (RCOK),a
+        dec a
+        ld (PFOFF),a            ; (no change set)
+        xor a
         call putrul
         ld a,1
         ld (NRUL),a
@@ -553,8 +556,22 @@ loadwri:ld de,HEAD
         and STYMASK
         jr .set
 .ret:   push hl
+        push bc
+        ld a,e
+        and STYMASK
+        ld (PFTMP),a
+        ld a,e
+        rlca
+        rlca
+        rlca
+        and 3
+        ld (PFTMP+1),a
+        ld hl,PFTMP
+        ld bc,2                 ; (mark and alignment)
+        call pfset
         ld d,0
-        call rulfor
+        call rulmod
+        pop bc
         pop hl
         jr .set
 .two:   ld a,(ix+0)             ; WRI2: an index, held to the table; a style's becomes its font byte
@@ -1123,11 +1140,35 @@ plaindoc:
         pop bc
         cp DEFATT
         ret nz
-        inc de
+        push bc
+        call getc
+        cp CR
+        ld a,c
+        pop bc
+        jr nz,.nx
+        call plainrul
+        ret nz
+.nx:    inc de
         dec bc
         ld a,b
         or c
         jr nz,.l
+        ret
+
+; A = a ruler: Z = it has nothing but the usual (left, single, no margins, no tabs; any mark style). Keeps BC, DE.
+plainrul:
+        push bc
+        push de
+        call getrul
+        ld hl,RBUF+1
+        ld b,31
+        xor a
+.z:     or (hl)
+        inc hl
+        djnz .z
+        or a
+        pop de
+        pop bc
         ret
 
 ; ---- printing -----------------------------------------------------------------------------------------------------

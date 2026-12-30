@@ -1,3 +1,4 @@
+; Write: reading the line table and measuring (resident). The layout itself is in layview.asm (code page 1).
 ; Write: the line table, layout, the selection and the style shown (resident).
 ; A line: start (word), its height in units, its paragraph's ruler (which has the alignment). The table is in three
 ; pages; 64 entries of it at a time are copied to LCACHE.
@@ -298,445 +299,6 @@ alignat:call rulat
         and ALMASK
         ret
 
-; ---- layout ----------------------------------------------------------------------------------------------------------
-layout0:ld hl,0
-; HL = a line whose start is still right: the lines from there on, again
-layout: ld (BLINE),hl
-        push hl
-        ld hl,(MAXW)
-        ld (LAIDW),hl
-        pop hl
-        xor a
-        ld (LTRUNC),a
-        ld (NBUF),a
-        ld a,h
-        or l
-        jr nz,.from
-        ld de,0
-        jr .s
-.from:  call start              ; DE = where it starts
-.s:     ld hl,(BLINE)
-        ld (NL),hl
-        push de
-        ex de,hl
-        call paraend
-        call getc
-        ld a,c
-        ld (PRUL),a
-        pop de
-.line:  call oneline
-        ld a,(NBUF)
-        cp 128
-        call z,flushl
-        call keepline
-        ld a,(ONEL)
-        or a
-        jr nz,flushl
-        ld hl,(NL)
-        ld bc,NLMAX
-        or a
-        sbc hl,bc
-        jr nc,.full
-        ld a,(ONER)
-        or a
-        call nz,nextrul
-        jr .line
-.full:  call flushl
-        ld a,1
-        ld (LTRUNC),a
-        ld hl,m_lines
-        ld (MSG),hl
-        ret
-; DE = the start of the next paragraph: PRUL = its ruler. Keeps DE.
-nextrul:push de
-        ex de,hl
-        call paraend
-        call getc
-        ld a,c
-        ld (PRUL),a
-        pop de
-        ret
-; the line LSTART, LSIZE, PRUL into NEWBUF, NL counted. Keeps DE.
-keepline:
-        push de
-        ld a,(NBUF)
-        ld l,a
-        ld h,0
-        add hl,hl
-        add hl,hl
-        ld bc,NEWBUF
-        add hl,bc
-        ld de,(LSTART)
-        ld (hl),e
-        inc hl
-        ld (hl),d
-        inc hl
-        ld a,(LSIZE)
-        call unitsof
-        ld (hl),a
-        inc hl
-        ld a,(PRUL)
-        ld (hl),a
-        ld hl,NBUF
-        inc (hl)
-        ld hl,(NL)
-        inc hl
-        ld (NL),hl
-        pop de
-        ret
-; NEWBUF to the table (the last NBUF lines, ending at NL)
-flushl: call K_BUSY             ; (every 128 lines of a layout)
-        ld a,(NBUF)
-        or a
-        ret z
-        push de
-        ld c,a
-        ld b,0
-        ld hl,(NL)
-        or a
-        sbc hl,bc
-        call putlines           ; HL = the first line, BC = how many
-        xor a
-        ld (NBUF),a
-        pop de
-        ret
-; HL = the first line, BC = how many, from NEWBUF
-putlines:
-        call lineaddr           ; A = page, HL = offset
-        push af
-        ld d,b
-        ld e,c
-        ex de,hl
-        add hl,hl
-        add hl,hl
-        ld b,h
-        ld c,l
-        ex de,hl
-        pop af
-        ld de,NEWBUF
-        call topage
-        ld hl,$FFFF
-        ld (LBASE),hl
-        ret
-
-; DE = where a line starts: one line. DE = the next one's start; ONEL = it was the last; ONER = it ended with a return;
-; LSTART, LSIZE set.
-oneline:ld (LSTART),de
-        xor a
-        ld (LSIZE),a
-        ld (SPSIZE),a
-        ld (ONEL),a
-        ld (ONER),a
-        ld hl,0
-        ld (SPACEP),hl
-        ld iy,(MAXW)            ; IY = the room left
-.c:     call busy
-        ld hl,(LEN)
-        or a
-        sbc hl,de
-        jp z,.atend
-        call getl               ; A = font, C = char
-        ld b,a
-        ld a,c
-        cp CR
-        jp z,.ret
-        cp 127                  ; its advance
-        jr nc,.nc
-        cp 32
-        jr nc,.ch
-.nc:    ld a," "
-.ch:    bit 2,b
-        jr z,.nb
-        or $80
-.nb:    ld l,a
-        ld a,b
-        and 3
-        add a,FONTW/256
-        ld h,a
-        ld l,(hl)               ; L = its advance
-        ld a,c
-        cp " "
-        jr z,.sp
-        ld a,iyl                ; does it fit?
-        sub l
-        ld iyl,a
-        jr nc,.fit
-        ld a,iyh
-        or a
-        jr z,.over
-        dec iyh
-.fit:   call .size
-        inc de
-        jr .c
-.sp:    ld a,iyl                ; a space may hang past the edge
-        sub l
-        ld iyl,a
-        jr nc,.sp2
-        ld a,iyh
-        or a
-        jr z,.hang
-        dec iyh
-        jr .sp2
-.hang:  ld iyl,0
-.sp2:   call .size
-        inc de
-        ld (SPACEP),de
-        ld a,(LSIZE)
-        ld (SPSIZE),a
-        jr .c
-; the line's size grows to the letter whose font is B
-.size:  ld a,b
-        and 3
-        ld hl,LSIZE
-        cp (hl)
-        ret c
-        ld (hl),a
-        ret
-.over:  ld hl,(SPACEP)          ; after the last space
-        ld a,h
-        or l
-        jr z,.hard
-        ex de,hl
-        ld a,(SPSIZE)
-        ld (LSIZE),a
-        ret
-.hard:  ld hl,(LSTART)          ; a word wider than the line: broken here
-        or a
-        sbc hl,de
-        ret c
-        ld iy,0                 ; not even one fits: it stays
-        call .size
-        inc de
-        jp .c
-.ret:   ld hl,(LSTART)          ; an empty line is as high as its return
-        or a
-        sbc hl,de
-        jr nz,.r1
-        call .size
-.r1:    inc de
-        ld a,1
-        ld (ONER),a
-        ret                     ; (a return at the end: one more, empty line)
-.atend: ld hl,(LSTART)
-        or a
-        sbc hl,de
-        jr nz,.last
-        call getl               ; (the end's own)
-        ld b,a
-        call .size
-.last:  ld a,1
-        ld (ONEL),a
-        ret
-
-; The lines from E_FROM on after a change at RLP that put RLI characters for RLD: laid out until a line starts where an
-; old one did (moved), and the old ones from there on are kept, their starts moved.
-relayout:
-        ld a,(LTRUNC)
-        or a
-        jp nz,.all
-        ld hl,(E_FROM)
-        call start              ; DE = where it starts
-        ld a,(RLSCAN)
-        or a
-        jr nz,.scan
-        call linerul
-        ld (PRUL),a
-        jr .go
-.scan:  push de
-        ex de,hl
-        call paraend
-        call getc
-        ld a,c
-        ld (PRUL),a
-        pop de
-.go:    xor a
-        ld (NNEW),a
-        ld (NBUF),a
-        ld hl,(E_FROM)
-        inc hl
-        ld (KOLD),hl
-.line:  call oneline
-        push de
-        ld hl,(NL)              ; (keepline counts into NL: not now)
-        push hl
-        call keepline
-        pop hl
-        ld (NL),hl
-        pop de
-        ld a,(ONEL)
-        or a
-        jr nz,.toend
-        ld a,(ONER)
-        or a
-        call nz,nextrul
-        ; past the change: an old line starting where this next one does, but moved?
-        ld hl,(RLP)
-        ld bc,(RLI)
-        add hl,bc
-        or a
-        sbc hl,de
-        jr z,.try
-        jr nc,.next
-.try:   ld h,d                  ; t = next - ins + del
-        ld l,e
-        ld bc,(RLI)
-        or a
-        sbc hl,bc
-        ld bc,(RLD)
-        add hl,bc               ; HL = t
-.k:     push de
-        push hl
-        ld hl,(KOLD)
-        ld bc,(NL)
-        or a
-        sbc hl,bc
-        add hl,bc
-        jr nc,.nok
-        call start              ; DE = an old start
-        pop hl
-        push hl
-        or a
-        sbc hl,de               ; t - old
-        pop hl
-        jr z,.sync
-        jr c,.later
-        push hl
-        ld hl,KOLD
-        call incw
-        pop hl
-        pop de
-        jr .k
-.later: pop de
-        jr .next
-.nok:   pop hl
-        pop de
-        jr .next
-.sync:  pop de
-        jr .splice
-.next:  ld a,(NBUF)
-        cp 128
-        jr c,.line
-.all:   ld hl,(E_FROM)          ; too much to splice: from here on, whole
-        jp layout
-.toend: ld hl,(NL)
-        ld (KOLD),hl
-.splice:
-        ; NL' = F + n + (NL - k)
-        ld a,(NBUF)
-        ld l,a
-        ld h,0
-        ld de,(E_FROM)
-        add hl,de
-        ld (NKEEP),hl           ; F + n
-        ld de,(NL)
-        add hl,de
-        ld de,(KOLD)
-        or a
-        sbc hl,de               ; NL'
-        push hl
-        ld de,NLMAX+1
-        or a
-        sbc hl,de
-        pop hl
-        jp nc,.all
-        push hl
-        ld hl,(NKEEP)
-        ld de,(KOLD)
-        or a
-        sbc hl,de
-        jr z,.same
-        ; the lines kept: [k, NL) to F + n
-        ld hl,(NL)
-        ld de,(KOLD)
-        or a
-        sbc hl,de
-        jr z,.same
-        add hl,hl
-        add hl,hl
-        ld (MVB+6),hl
-        ld hl,(KOLD)
-        call lineaddr
-        ld (MVB),a
-        ld (MVB+1),hl
-        ld hl,(NKEEP)
-        call lineaddr
-        ld (MVB+3),a
-        ld (MVB+4),hl
-        call kmove
-.same:  ld a,(NBUF)
-        ld c,a
-        ld b,0
-        or a
-        jr z,.nn
-        ld hl,(E_FROM)
-        call putlines
-.nn:    pop hl
-        ld (NL),hl
-        ld hl,$FFFF
-        ld (LBASE),hl
-        xor a
-        ld (NBUF),a
-        ld hl,(RLI)             ; the kept ones' starts moved by ins - del
-        ld de,(RLD)
-        or a
-        sbc hl,de
-        ret z
-        ex de,hl                ; DE = delta
-        ld hl,(NKEEP)
-.d:     ld bc,(NL)
-        or a
-        sbc hl,bc
-        add hl,bc
-        ret nc
-        ld a,l                  ; C = how many of the block's entries from line HL on are lines
-        and $3F
-        ld b,a
-        ld a,64
-        sub b
-        ld c,a
-        push hl
-        push de
-        ex de,hl
-        ld hl,(NL)
-        or a
-        sbc hl,de
-        ld a,h
-        or a
-        jr nz,.all64
-        ld a,l
-        cp c
-        jr nc,.all64
-        ld c,l
-.all64: pop de
-        pop hl
-        push hl
-        push bc
-        call linerec            ; HL = its entry
-        ld b,c
-.e:     ld a,(hl)
-        add a,e
-        ld (hl),a
-        inc hl
-        ld a,(hl)
-        adc a,d
-        ld (hl),a
-        inc hl
-        inc hl
-        inc hl
-        djnz .e
-        push de
-        ld hl,(LBASE)           ; the block back
-        call lineaddr
-        ld de,LCACHE
-        ld bc,256
-        call topage
-        pop de
-        pop bc
-        pop hl
-        ld b,0
-        add hl,bc
-        jr .d
-
 ; HL = a word: one more
 incw:   inc (hl)
         ret nz
@@ -908,80 +470,51 @@ umin:   or a                    ; HL = min(HL, DE)
         ex de,hl
         ret
 
-; EFF, EFFMIX: the style the menus and the toolbar show
-effect: xor a
-        ld (EFFMIX),a
-        call range
-        jr nz,.sel
-        ld hl,(CUR)
-        call alignat
-        push af
-        ld a,(CURSTY)
+; the same over memory (the clipboard): DE = bytes, BC = how many; HL, IY as below
+hashon: ld a,b
+        or c
+        ret z
+        push de
+.h:     add hl,hl
+        jr nc,.n
+        inc l
+.n:     ld a,(de)
+        add a,l
         ld l,a
-        ld h,STYF/256
-        pop af
-        or (hl)
-        ld (EFF),a
-        ret
-.sel:   ld de,(SELA)
-        ld hl,(SELB)
-        or a
-        sbc hl,de
-        ld (CNT),hl
-        call getl
-        and 3
-        ld h,a                  ; H = the size
-        ld l,$1C                ; L = what all have
-.l:     call busy
-        call getl
-        ld b,a
-        and l
-        ld l,a
+        jr nc,.m
+        inc h
+.m:     ex de,hl
+        add iy,de               ; the sum of the sums
+        ex de,hl
+        inc de
+        dec bc
         ld a,b
-        and 3
-        cp h
-        jr z,.s
-        ld a,1
-        ld (EFFMIX),a
-        ld a,l                  ; mixed, and nothing shared: it can change no more
-        or a
-        jr z,.done
-.s:     inc de
-        push hl
-        ld hl,(CNT)
-        dec hl
-        ld (CNT),hl
-        ld a,h
-        or l
-        pop hl
-        jr nz,.l
-.done:  push hl
-        ld hl,(SELA)
-        call alignat
-        pop hl
-        or h
-        or l
-        ld (EFF),a
+        or c
+        jr nz,.h
+        pop de
         ret
-
-; CURSTY from the letter before the caret, or, first in its paragraph, the one after
-cursty: ld hl,(CUR)
-        ld a,h
-        or l
-        jr z,.at
-        dec hl
-        ld d,h
-        ld e,l
-        call getc
-        cp CR
-        jr nz,.got
-.at:    ld de,(CUR)
-        call getc
-.got:   cp CR                   ; a return: its paragraph mark's
-        ld a,c
-        jr nz,.set
-        ld l,c
-        ld h,RMARK/256
-        ld a,(hl)
-.set:   ld (CURSTY),a
+; ---- the layout and view code is in code page 1; these are its doors (far keeps every register and flag)
+allsigs: FARC 1, _allsigs
+        ret
+cursty:  FARC 1, _cursty
+        ret
+effect:  FARC 1, _effect
+        ret
+findcl:  FARC 1, _findcl
+        ret
+lasttop: FARC 1, _lasttop
+        ret
+layout0: FARC 1, _layout0
+        ret
+oneline: FARC 1, _oneline
+        ret
+relayout: FARC 1, _relayout
+        ret
+rows:    FARC 1, _rows
+        ret
+status:  FARC 1, _status
+        ret
+update:  FARC 1, _update
+        ret
+visible: FARC 1, _visible
         ret

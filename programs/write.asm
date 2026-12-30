@@ -21,6 +21,9 @@
         IFNDEF OUT1
         DEFINE OUT1 "/dev/null"
         ENDIF
+        IFNDEF OUT2
+        DEFINE OUT2 "/dev/null"
+        ENDIF
 
         MACRO FARC page, target
         call far
@@ -62,7 +65,7 @@ far:    ex (sp),hl              ; HL = the page and target after the call
         ex (sp),hl              ; HL as it was, the return address on the stack
         push af
         ld a,(FSP)              ; (deeper than the stack holds cannot be: then nothing is called)
-        cp (FSTK+8)&255
+        cp (FSTK+10)&255
         jr nz,.room
         pop af
         ret
@@ -84,7 +87,7 @@ far:    ex (sp),hl              ; HL = the page and target after the call
 FPG:    db 0
 FTGT:   dw 0
 FSP:    dw FSTK
-FSTK:   ds 8
+FSTK:   ds 10
 fpush:  push hl
         ld hl,(FSP)
         ld (hl),a
@@ -150,44 +153,7 @@ measure:ld ix,(WINP)
 
         INCLUDE "write/doc.asm"
         INCLUDE "write/layout.asm"
-        INCLUDE "write/view.asm"
         INCLUDE "write/edit.asm"
-; Carry = only the scroll bar's own columns are being painted, within its height: no row need be drawn (the bar lies over
-; whatever a row would put there)
-baronly:ld ix,(WINP)
-        ld l,(ix+WIN_X)
-        ld h,(ix+WIN_X+1)
-        ld e,(ix+WIN_W)
-        ld d,(ix+WIN_W+1)
-        add hl,de
-        ld de,-10
-        add hl,de
-        ex de,hl                ; DE = the bar's left
-        ld hl,(PCL)
-        or a
-        sbc hl,de
-        jr c,.no
-        ld hl,6
-        add hl,de
-        ld de,(PCR)
-        or a
-        sbc hl,de
-        jr c,.no
-        ld a,(PY0)
-        cp TY
-        jr c,.no
-        ld a,(AREAH)
-        add a,TY
-        ld hl,PY1
-        cp (hl)
-        jr c,.no
-        scf
-        ret
-.no:    or a
-        ret
-PCL:    dw 0                    ; the screen's x being painted
-PCR:    dw 0
-
 ; ---- drawing --------------------------------------------------------------------------------------------------------
 draw:   ld (WINP),ix
         ld (UI_WIN),ix
@@ -198,78 +164,7 @@ draw:   ld (WINP),ix
         or a
         ret nz
 .d:     call enter
-        call findcl
-        call rows
-        call K_PAINTING         ; B to C of the screen: from the window's top
-        ld (PCL),hl
-        ld (PCR),de
-        ld ix,(WINP)
-        ld a,b
-        sub (ix+WIN_Y)
-        jr nc,.p0
-        xor a
-.p0:    ld (PY0),a
-        ld a,c
-        sub (ix+WIN_Y)
-        jr nc,.p1
-        xor a
-.p1:    ld (PY1),a
-        call baronly
-        jp c,.bar
-        ld a,TY                 ; A = the row's top
-        ld (RY),a
-        xor a
-        ld (RI),a
-.r:     ld a,(RI)
-        ld hl,NR
-        cp (hl)
-        jr nc,.bar
-        ld l,a
-        ld h,0
-        ld de,(TOP)
-        add hl,de
-        call lineh
-        ld c,a
-        ld a,(RY)
-        ld b,a                  ; B = its top, C = its height
-        add a,c
-        ld (RY),a
-        ld hl,PY0
-        cp (hl)
-        jr c,.skip              ; wholly above what is painted
-        jr z,.skip
-        ld a,(PY1)
-        cp b
-        jr c,.bar               ; and below it: so are the rest
-        jr z,.bar
-        ld a,(RY)
-        push af
-        call drawrow
-        pop af
-        ld (RY),a
-.skip:  ld hl,RI
-        inc (hl)
-        jr .r
-.bar:   ld hl,(NL)
-        ld (UI_TOTAL),hl
-        ld hl,(TOP)
-        ld (UI_FIRST),hl
-        call lasttop
-        ex de,hl
-        ld hl,(NL)
-        or a
-        sbc hl,de
-        ld (UI_SHOWN),hl
-        ld ix,(WINP)
-        ld l,(ix+WIN_W)
-        ld h,(ix+WIN_W+1)
-        ld de,-10
-        add hl,de
-        ld a,(AREAH)
-        ld b,a
-        ld c,TY
-        call ui_bar
-        FARC 0, chrome
+        FARC 1, _drawbody
         ret
 
 ; ---- keys -----------------------------------------------------------------------------------------------------------
@@ -723,3 +618,12 @@ ov1end:
         ds $C000-$,0
         ENT
         SAVEBIN OUT1,$C000,$2000
+        org $C000
+        DISP $A000
+        INCLUDE "write/layview.asm"
+ov2end:
+        ASSERT ov2end <= $C000
+        DISPLAY "write: code page 2 ", /D, $C000-ov2end, " bytes free"
+        ds $C000-$,0
+        ENT
+        SAVEBIN OUT2,$C000,$2000

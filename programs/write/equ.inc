@@ -21,7 +21,7 @@ CLIPCAP equ 4096                ; the kernel's clipboard
 RLEMAX  equ 2048                ; runs of attributes Undo can keep
 
 ; ---- pages (docs/LOADING.md): code pages first, then data
-NCODE   equ 1                   ; command overlay(s) in slot 5, besides the one in the base image
+NCODE   equ 2                   ; code pages for slot 5 (0 commands, 1 layout and view), besides the base image's half
 DOCP    equ NCODE               ; 8: the text, a (character, attribute) pair each, 4096 to a page
 LINEP   equ DOCP+8              ; 3: the line table
 TABP    equ LINEP+3             ; 1: styles (0) and rulers ($400)
@@ -29,6 +29,9 @@ SCRP    equ TABP+1              ; 1: Undo of styles ($1000), clipboard text ($00
 NDATA   equ SCRP+1-DOCP
         ASSERT NCODE+NDATA <= 16
 TABRUL  equ $400                ; rulers in the table page
+TABCLIP equ TABRUL+MAXRUL*32    ; then the clipboard's rulers
+CLIPR   equ 32
+        ASSERT TABCLIP+CLIPR*32 <= $2000
 RLEOFF  equ $1000               ; Undo's runs in the scratch page
 
 ; ---- the program's data ($C000-$D7FF; the file box's 2K at $D800 is left alone)
@@ -199,6 +202,13 @@ RFULL   equ $D5C2               ; a ruler was wanted and the table is full
 MFAIL   equ $D5C3               ; a K_MOVE was refused
 PCLIP   equ $D5C4               ; word: the clipboard's whole length
 STLINE  equ $D5C6               ; word: where the status's line starts
-ENDV    equ $D600
+PFOFF   equ $D600               ; the change rulmod makes: offset ($FF none), length, bytes
+PFLEN   equ $D601
+PFVAL   equ $D602               ; 22
+PFTMP   equ $D618               ; 2
+CLIPN   equ $D61A               ; how many rulers the clipboard keeps, and which of the text's they were
+CLIPRN  equ $D61B               ; CLIPR
+PMAP    equ $D63B               ; CLIPR: their numbers in this text ($FF not yet)
+ENDV    equ $D660
         ASSERT ENDV <= $D800
         ASSERT SIGS+MAXR*SIGLEN <= PBLOCK && PBLOCK+9 <= STBUF && CRLE+CRMAX*2 <= PSB && PSB+PSBN <= RBUF

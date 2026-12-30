@@ -140,8 +140,7 @@ cfill:  push bc
         pop bc
         ret
 
-; DE = a position: A = its style as it was in WRI1 (the font byte; on a return or the end also the alignment in bits
-; 5-6), C = its character. Keeps B, DE, HL.
+; DE = a position: A = its font byte (a return's is its paragraph mark's), C = its character. Keeps B, DE, HL.
 getl:   push hl
         call getc
         ld l,c
@@ -152,20 +151,10 @@ getl:   push hl
         ld a,(hl)
         pop hl
         ret
-.ret:   ld h,RALN/256
-        ld a,(hl)
-        rrca
-        rrca
-        rrca
-        and ALMASK
-        push bc
-        ld c,a
-        ld h,RMARK/256
+.ret:   ld h,RMARK/256
         ld l,(hl)
         ld h,STYF/256
         ld a,(hl)
-        or c
-        pop bc
         ld c,CR
         pop hl
         ret
@@ -473,9 +462,42 @@ freerul:ld hl,RUSED
         ld (hl),1
         ret
 
-; D = a ruler, E = a legacy byte (font and alignment) wanted on a return: A = the ruler with that mark and alignment and
-; the rest of D's. Keeps BC, HL.
-rulfor: push bc
+; ---- a ruler with some of its bytes changed --------------------------------------------------------------------------
+; B = the offset in a ruler, C = how many bytes (up to 22), HL = what they become: for rulmod. Keeps BC.
+pfset:  ld a,(PFOFF)
+        cp b
+        jr nz,.new
+        ld a,(PFLEN)
+        cp c
+        jr nz,.new
+        push bc
+        push hl
+        ld de,PFVAL
+        ld b,c
+.c:     ld a,(de)
+        cp (hl)
+        jr nz,.ne
+        inc de
+        inc hl
+        djnz .c
+.ne:    pop hl
+        pop bc
+        ret z                   ; the same change as before: what was found holds
+.new:   push bc
+        ld a,b
+        ld (PFOFF),a
+        ld a,c
+        ld (PFLEN),a
+        ld b,0
+        ld de,PFVAL
+        ldir
+        xor a
+        ld (RCOK),a
+        pop bc
+        ret
+; D = a ruler: A = it with the change set by pfset (found in the table, else added). Table full: A = D, and it is said.
+; Keeps BC, HL.
+rulmod: push bc
         push hl
         ld a,(RCOK)
         or a
@@ -484,39 +506,30 @@ rulfor: push bc
         cp d
         jr nz,.new
         ld a,(RC+1)
-        cp e
-        jr nz,.new
-        ld a,(RC+2)
         jr .done
-.new:   ld (RC),de              ; E then D
-        ld a,d
+.new:   ld a,d
         ld (RC),a
-        ld a,e
-        ld (RC+1),a
-        push de
-        ld a,d
         call getrul
-        pop de
-        ld a,e
-        and $1F
-        ld b,a
-        call findsty
-        ld (RBUF),a
-        ld a,e
-        and ALMASK
-        rlca
-        rlca
-        rlca
-        ld (RBUF+1),a
+        ld a,(PFOFF)
+        ld l,a
+        ld h,0
+        ld de,RBUF
+        add hl,de
+        ex de,hl
+        ld hl,PFVAL
+        ld a,(PFLEN)
+        ld c,a
+        ld b,0
+        ldir
         call findrul
         jr nc,.have
         ld a,1                  ; no room for another: the paragraph keeps the one it has
         ld (RFULL),a
         xor a
-        ld (RCOK),a             ; (RC holds the new question and the old answer)
+        ld (RCOK),a
         ld a,(RC)
         jr .done
-.have:  ld (RC+2),a
+.have:  ld (RC+1),a
         push af
         ld a,1
         ld (RCOK),a
@@ -524,3 +537,16 @@ rulfor: push bc
 .done:  pop hl
         pop bc
         ret
+; D = a ruler, E = a style: A = the ruler with that mark style. Keeps BC, HL.
+rulmark:push bc
+        push hl
+        push de
+        ld a,e
+        ld (PFTMP),a
+        ld hl,PFTMP
+        ld bc,1                 ; (offset 0)
+        call pfset
+        pop de
+        pop hl
+        pop bc
+        jp rulmod

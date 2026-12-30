@@ -84,8 +84,8 @@ is kept and saved. BREAK/Esc held does not stop a long operation; during printin
 holds 2,048 runs; a bigger change is made and says "Too long to Undo". Undo is lost when the Open / Save As list is opened.
 The clipboard holds 4,096 characters: a bigger copy or cut says "Too big to copy (4096)" and does nothing. A paste that
 does not fit goes in as far as there is room and says "The text is full (32000)"; over a large selection in a nearly full
-text it may say "Paste: delete the selection first". A paste keeps styles for up to 96 changes of style. With no mouse
+text it may say "Paste: delete the selection first". A paste keeps styles for up to 96 changes of style, and each paragraph's ruler with it (up to 32 different ones), into another document too. With no mouse
 there are no arrow keys (as in Notepad).
 
-**Memory:** `LX`, 14 pages (1 of code, 8 of text as character and attribute pairs, 3 of line table, 1 of styles and rulers,
-1 of scratch), 17 banks in all. Too few free: "Not enough memory", nothing taken.
+**Memory:** `LX`, 15 pages (2 of code: commands, and layout and view; 8 of text as character and attribute pairs, 3 of line table, 1 of styles and rulers,
+1 of scratch), 18 banks in all. Too few free: "Not enough memory", nothing taken.

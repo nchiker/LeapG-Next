@@ -630,6 +630,8 @@ copy:   call range
         ld bc,4
         ldir                    ; (H1, H2 lie together)
         ; the styles as runs
+        xor a
+        ld (CLIPN),a
         ld de,(SELA)
         ld ix,CRLE
         ld bc,(CSIGN)
@@ -663,9 +665,66 @@ copy:   call range
         ld (MSG),hl
         or a
         ret
-.get:   push bc                 ; (getl keeps no C)
-        call getl
+.get:   push bc                 ; what is kept: a character's style, a return's place in the clipboard's rulers
+        push hl
+        call getc
+        cp CR
+        ld a,c
+        call z,cliprul
+        pop hl
         pop bc
+        ret
+; A = a ruler of the text: A = its number among those the clipboard keeps (their 32 bytes in the table page, so that a
+; paste brings margins, tabs and spacing with it even into another document). Over CLIPR kinds: the first's. Keeps DE.
+cliprul:push de
+        ld c,a
+        ld hl,CLIPRN
+        ld a,(CLIPN)
+        ld b,a
+        or a
+        jr z,.add
+.f:     ld a,(hl)
+        cp c
+        jr z,.got
+        inc hl
+        djnz .f
+        ld a,(CLIPN)
+        cp CLIPR
+        jr c,.add
+        xor a
+        pop de
+        ret
+.add:   ld (hl),c
+        push hl
+        ld a,c
+        call getrul
+        ld a,(CLIPN)
+        call clipat
+        ld de,RBUF
+        ld bc,32
+        ld a,TABP
+        call topage
+        ld hl,CLIPN
+        inc (hl)
+        pop hl
+.got:   ld de,CLIPRN
+        or a
+        sbc hl,de
+        ld a,l
+        pop de
+        ret
+; A = a clipboard ruler: HL = its place in the table page. Keeps BC, DE.
+clipat: ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        push de
+        ld de,TABCLIP
+        add hl,de
+        pop de
         ret
 cut:    call range
         ret z
@@ -751,14 +810,6 @@ paste:  ld bc,CLIPCAP           ; anything there?
         ld hl,(CUR)             ; while the table is whole: the paragraph's ruler and first line
         call rulat
         ld (PASTER),a
-        ld l,a
-        ld h,RALN/256
-        ld a,(hl)
-        rrca
-        rrca
-        rrca
-        and ALMASK
-        ld (PALIGN),a
         ld hl,(CUR)
         call parastart
         call lineof
@@ -823,7 +874,12 @@ pstyles:xor a
         djnz .h
         ld a,1
         ld (CSEL),a
-.go:    ld hl,CRLE
+.go:    ld hl,PMAP              ; no clipboard ruler has its number here yet
+        ld de,PMAP+1
+        ld bc,CLIPR-1
+        ld (hl),$FF
+        ldir
+        ld hl,CRLE
         ld (CRP),hl
         xor a
         ld (CRL),a
@@ -893,27 +949,47 @@ pstyles:xor a
         ld (CRP),hl
 .w:     ld hl,CRL
         dec (hl)
-        ld a,(CRA)
-        ld e,a                  ; the legacy byte
         ld a,(iy+0)
         cp CR
         jr z,.ret
-        ld a,e
-        and STYMASK
-        ld b,a
-        jp findsty
+        ld a,(CRA)
+        ret
 .plain: ld a,(iy+0)
         cp CR
         ld a,(CURSTY)
         ret nz
-        ld l,a
-        ld h,STYF/256
-        ld a,(PALIGN)
-        or (hl)
-        ld e,a
-.ret:   ld a,(PASTER)
+        ld a,(PASTER)           ; the paragraph's ruler, marked in the typing style
         ld d,a
-        jp rulfor
+        ld a,(CURSTY)
+        ld e,a
+        jp rulmark
+; a return: the clipboard's ruler CRA, found or made in this text's table
+.ret:   ld a,(CRA)
+        ld l,a
+        ld h,0
+        ld de,PMAP
+        add hl,de
+        ld a,(hl)
+        cp $FF
+        ret nz
+        push hl
+        push bc
+        ld a,(CRA)
+        call clipat
+        ld de,RBUF
+        ld bc,32
+        ld a,TABP
+        call frompage
+        call findrul
+        pop bc
+        pop hl
+        jr nc,.have
+        ld a,1
+        ld (RFULL),a
+        ld a,(PASTER)
+        ret
+.have:  ld (hl),a
+        ret
 CSEL:   db 0
 
 ; C = an arrow or a page key, B = it as it came
@@ -1641,23 +1717,10 @@ setsty: push bc
         ret
 .empty: pop bc
         ld d,c                  ; D = the ruler
-        ld l,c
-        ld h,RALN/256
-        ld a,(hl)
-        rrca
-        rrca
-        rrca
-        and ALMASK
-        ld e,a
         ld a,(CURSTY)
-        ld l,a
-        ld h,STYF/256
-        ld a,(hl)
-        or e
-        ld e,a                  ; E = the legacy byte wanted
-        ld a,d
+        ld e,a
         push de
-        call rulfor
+        call rulmark
         pop de
         cp d
         ret z
@@ -1716,26 +1779,18 @@ stychg: ld bc,(SPROF)
 .ret:   ld d,e                  ; D = the ruler
         push hl
         ld l,d
-        ld h,RALN/256
-        ld a,(hl)
-        rrca
-        rrca
-        rrca
-        and ALMASK
-        ld e,a
         ld h,RMARK/256
         ld l,(hl)
         ld h,STYF/256
-        ld a,(hl)
-        or e
+        ld a,(hl)               ; its mark's font now
         pop hl
-        ld e,a                  ; the legacy byte now
+        ld e,a
         and c
         or b
         cp e
         ret z
         ld e,a
-        call rulfor
+        call rulmark
         ld (hl),a
         ret
 
@@ -1747,7 +1802,16 @@ setalign:
         ld hl,(CUR)
         ld (SELA),hl
         ld (SELB),hl
-.sel:   ld hl,(SELA)
+.sel:   ld a,(PALIGN)
+        rlca
+        rlca
+        rlca
+        and 3
+        ld (PFTMP),a
+        ld hl,PFTMP
+        ld bc,$0101             ; (the alignment's byte)
+        call pfset
+        ld hl,(SELA)
         call parastart
         ld (SELA),hl            ; the first paragraph's start
         ld hl,(SELB)
@@ -1768,14 +1832,7 @@ setalign:
         push de
         call getc               ; C = its ruler
         ld d,c
-        ld l,c
-        ld h,RMARK/256
-        ld l,(hl)
-        ld h,STYF/256
-        ld a,(PALIGN)
-        or (hl)
-        ld e,a
-        call rulfor
+        call rulmod
         pop de
         ld (ONE+1),a
         ld a,CR
