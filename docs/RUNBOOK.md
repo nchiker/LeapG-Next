@@ -1,4 +1,4 @@
-# Runbook: Write towards MacWrite 1.0 (2026-12-29)
+# Runbook: Write towards MacWrite 1.0, then Files (from 2026-12-29)
 
 Commands, keys and traps are in `HANDOFF.md`.
 
@@ -19,6 +19,7 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | 5 | Font menu: serif, sans, typewriter; outline and shadow (`API16.md`) | built, lab only; Opus reviewed, fixes in |
 | 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only; Opus reviewed, fixes in |
 | 7 | Pictures from Paint in Write documents (`API7.md`, "Pictures"; API 17) | built, lab only; Opus reviewed, fixes in |
+| 8 | Files: every file on the card in a window; open by kind, duplicate, rename, delete, free space (`FILES.md`; API 18) | **next: not built** (asked 2026-12-30; hand-off in `HANDOFF.md`) |
 
 ## Before stage 2: room
 `MEMORY_PLAN.md` (Opus): kernel overlays, bigger programs, Write restructured. In that order, each reviewed.
