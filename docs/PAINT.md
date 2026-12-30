@@ -1,4 +1,13 @@
-# Paint (contract, 2026-12-29; stage 6 of `RUNBOOK.md`; nothing built)
+# Paint (contract, 2026-12-29; stage 6 of `RUNBOOK.md`)
+
+**Built 2026-12-29, lab only, not yet seen on the board** (`programs/paint.asm`, `src/pic.asm`, `tests/paint.mjs`). Where
+it differs from the text below, which is kept as written:
+- The kernel calls are **API 14** (12 and 13 were taken), named `K_VIEW`, `K_VDRAW`, `K_VFLOOD`, `K_PATTERN` for the
+  `G_` names; `docs/PROGRAMS.md` lists them.
+- No `K_PICGET` (`K_BLIT` reads the clipboard) and no `K_PRINTPIC` (Paint writes its own PostScript).
+- FatBits has no 1:1 inset. Its bucket shows the place 1:1 for the moment of the fill, so it uses the chip too.
+- A colour is edited as six hex digits (RRGGBB), not +/- rows.
+- The bucket is not mirrored.
 
 A program along the lines of MacPaint, in 16 colours: `programs/paint.asm`, `PAINT.LGP`. It uses the chip wherever the
 chip can do the job (`CLAUDE.md`). Chip facts: Hardware-IDE `docs/SCLD2_REGISTERS.md`, `docs/DMA.md`, `CHIP_AUDIT.md`.
