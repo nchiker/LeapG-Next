@@ -238,6 +238,13 @@ sections.mouse = () => {
   d.click(g.x + 60, row(1));
   must([d.msg(), d.sel()], ['', 1], 'the next click takes the message away');
   d.paintOk('message gone');
+  // two clicks with the choice moved between them are no double click: they choose again
+  d.run(60); d.settle();
+  d.click(g.x + 60, row(3)); d.nk[0] = ARROW.down; d.turn(); d.nk[0] = 0; d.turn();
+  must(d.sel(), 4, 'the arrow moved the choice');
+  d.click(g.x + 60, row(3));
+  must([d.msg(), d.sel()], ['', 3], 'a click after a key opens nothing');
+  d.run(60); d.settle(); d.click(g.x + 60, row(1));
   // the scroll bar: a page each way, and the thumb dragged
   const bar = g.x + g.w - 6, foot = 2 * (g.y + g.h - 13), head = 2 * (g.y + 23);
   d.click(bar, foot); must([d.top(), d.sel()], [fit, 1], 'below the thumb: a page, the choice stays');
@@ -446,6 +453,14 @@ sections.failures = () => {
   must([d.line(0), d.line(1)], ['Copied to B.BIN', 'The old file is still there: A.BIN'], 'the old one stays');
   ok(same(d.inner.get('A.BIN'), big) && same(d.inner.get('B.BIN'), big), 'both whole');
   d.paintOk('said'); d.enter();
+  // the old one's delete gets no answer: whether it is still there is not known
+  let mute = false;
+  d = machine({ 'A.BIN': big }, { wrap: (x) => ({ ...x, status: () => x.status(), erase: (...a) => (mute ? PENDING : x.erase(...a)) }) });
+  d.wait();
+  d.go('A.BIN'); d.ctl('r'); d.wipe(); d.type('b.bin'); mute = true;
+  d.arm(); d.down(['\n']); d.run(8); d.up(['\n']); d.run(900); mute = false; d.run(60); d.wait();
+  must([d.line(0), d.line(1), d.str_(d.wd(S.ml3))], ['Copied to B.BIN', 'It may or may not be done: see the list.', 'The card did not answer.'], 'no answer to the delete');
+  ok(same(d.inner.get('B.BIN'), big), 'the new one is whole');
   // a card that stops answering in the copy: the outcome is not known, the source is not deleted
   let hang = false;
   d = machine({ 'A.BIN': big }, { wrap: (x) => ({ ...x, status: () => x.status(), write: (...a) => (hang ? PENDING : x.write(...a)) }) });

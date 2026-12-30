@@ -1,5 +1,5 @@
 // API 18: K_DELETE, K_FREE, K_FCOPY, K_RUNDOC, K_DOCGET, KEY_DOC. Build first: node tools/build-desk.mjs
-//   node tests/filecalls.mjs        (ONLY=delete,free,copy,failures,close,silent,dead,break,rundoc,restart,refused)
+//   node tests/filecalls.mjs        (ONLY=delete,free,copy,failures,close,silent,dead,break,stale,rundoc,restart,refused)
 import { assemble, boot, createMemoryDisk, eq, ok, sections, runSections, sym, Stop, DLG, PEND, PROGS } from './harness.mjs';
 const { createSlowDisk, createFailingDisk, PENDING } = await import('../vendor/hw-core/core/storage-part.js');
 
@@ -371,6 +371,36 @@ sections.break = () => {
     ok(same(disk.get('OUT.BIN'), old) && same(disk.get('BIG.BIN'), src), what + ': the files stand');
     shut(d, disk, 'BREAK while stuck at ' + what);
     ok(!d.copy('BIG.BIN', 'OUT.BIN').carry && same(disk.get('OUT.BIN'), src), what + ': and the next copy works');
+  }
+};
+
+// BREAK between a name's being sent and its command: the name stays in the part's handle, and the next command there
+// must not take it (a wrong file deleted, or written over)
+sections.stale = () => {
+  const victim = pattern(500, 1), a = pattern(9, 2), src = pattern(3000, 4), h = (d, n) => d.m.added.storage.handles[n];
+  // (stepped by hand until the name is there, then BREAK's way out)
+  const cut = (d, addr, regs, n, there) => {
+    const sp = (d.state.sp - 2) & 0xFFFF;
+    d.poke(sp, IDLE & 255); d.poke(sp + 1, IDLE >> 8);
+    Object.assign(d.state, regs, { sp, pc: addr, halted: 0, prefix: 0 });
+    for (let i = 0; !there(h(d, n)); i++) { if (i > 1e6) throw new Stop('no name in handle ' + n); d.m.stepInstruction(); }
+    Object.assign(d.state, { pc: sym.get('recover'), halted: 0, prefix: 0 });
+    d.run(20); d.settle();
+  };
+  for (const [when, there] of [['all of the name', (x) => x.nameDone], ['one letter', (x) => x.name.length === 1]]) {
+    // handle 0: K_LOAD's name
+    let disk = createMemoryDisk({ 'VICTIM.TXT': victim, 'A.TXT': a }), d = machine(disk);
+    d.str(NAME1, 'VICTIM.TXT');
+    cut(d, K.LOAD, { h: NAME1 >> 8, l: NAME1 & 255, d: 0xC0, e: 0, b: 2, c: 0 }, 0, there);
+    ok(!d.del('A.TXT').carry && !disk.get('A.TXT') && same(disk.get('VICTIM.TXT'), victim), `handle 0, ${when}: A went, VICTIM stands`);
+    shut(d, disk, 'stale handle 0, ' + when);
+    // handle 1: the copy's "to"
+    disk = createMemoryDisk({ 'VICTIM.TXT': victim, 'FROM.BIN': src }); d = machine(disk);
+    d.str(NAME1, 'FROM.BIN'); d.str(NAME2, 'VICTIM.TXT');
+    cut(d, K.FCOPY, { h: NAME1 >> 8, l: NAME1 & 255, d: NAME2 >> 8, e: NAME2 & 255 }, 1, there);
+    const r = d.copy('FROM.BIN', 'TO.BIN');
+    ok(!r.carry && same(disk.get('TO.BIN'), src) && same(disk.get('VICTIM.TXT'), victim), `handle 1, ${when}: copied to TO (A = ${r.a}), VICTIM stands`);
+    shut(d, disk, 'stale handle 1, ' + when);
   }
 };
 

@@ -1181,12 +1181,16 @@ doit:   ld hl,0
         call ui_cat
         ld hl,DST
         call ui_cat
+        call reason
+        ld a,(CODE)                     ; no answer: the delete may yet happen
+        cp CARD_NOANSWER
+        ld hl,s_maybe
+        jr z,.two
         ld hl,s_butold
         ld de,L2
         call ui_cat
         ld hl,SRC
         call ui_cat
-        call reason
         jr .say
 .new:   call .select
         jp scan
@@ -1497,6 +1501,13 @@ click:  call K_MOUSE                    ; HL = x, B = y, from the window's corne
         pop de                          ; DE = the place, HL = now
         push de
         push hl
+        ld bc,(SEL)                     ; a double click opens only what is still chosen (a key or a sort moves it)
+        ld a,e
+        cp c
+        jr nz,.first
+        ld a,d
+        cp b
+        jr nz,.first
         ld bc,(LCLICK)
         inc de
         ld a,e
