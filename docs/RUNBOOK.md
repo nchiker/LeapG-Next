@@ -13,12 +13,16 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | # | Stage | State |
 |---|---|---|
 | 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | next |
-| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2 | after 1 |
+| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | after 1 |
 | 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | approved |
 | 4 | Find and Change | approved |
 | 5 | Font menu: serif, sans, typewriter; outline and shadow | approved |
-| 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | approved |
+| 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | approved |
 | 7 | Pictures from Paint in Write documents | approved |
+
+## Chip audit (owner: use the chip's features, do not redo them)
+Before stage 2: list where the processor draws, scrolls or fills what an SCLD 2 command does (starting with the letter
+drawing `G_FTEXT` and the editors' scrolling), with what the board really has, and change what can change.
 
 ## Send a build to the card (owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs

@@ -32,6 +32,10 @@ Design: `docs/DESIGN.md` (approved 2026-12-28, with later additions). Plan and h
 **Use the chip's own commands wherever possible (owner, 2026-12-28).** The processor writes video memory only where the chip has
 no way (building the letter and icon store). Prefer the plain commands the FPGA runs fast over those it does cell by cell.
 
+**Owner, 2026-12-29: use all the built-in features of the SCLD 2 chip; do not write code that redoes what the chip has**
+(fill, line, circle, copy, see-through copy, letters, sprites, scrolling, palette). Check Hardware-IDE's
+`SCLD2_REGISTERS.md` before writing drawing code, and that the board has the command, not only the lab.
+
 ## Build and test
 `node tools/test-all.mjs` builds and runs every suite. The desktop: `node tools/build-desk.mjs` (card set in
 `build/card/ROMS/LEAPG`, card programs in `build/lgp`). `tools/build.mjs` is the old trial screen and writes the same card
