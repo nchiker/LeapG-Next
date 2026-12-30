@@ -174,6 +174,7 @@ fresh:  ld hl,0
         ld (MFAIL),a
         ld (RKEY),a
         ld (CHANGED),a
+        ld (ASVNAME),a
         inc a
         ld (WDIRTY),a
         call cursty
@@ -337,7 +338,7 @@ load:   ld hl,FD_NAME
         ld hl,PSNAME
         call setname
         call fresh
-        ld hl,m_opened
+        call opened
         ld a,(LTRUNC)           ; (more lines than are shown: say that instead)
         or a
         jr z,.no
@@ -754,8 +755,20 @@ sane:   ld hl,RBUF+1
 .s:     inc hl
         ld a,(hl)
         cp 11
-        ret c
+        jr c,.n
         ld (hl),10
+.n:     ld hl,RBUF+12           ; a tab far off would not be reached in a sitting: held
+        ld b,10
+.t:     inc hl
+        ld a,(hl)
+        cp 4
+        jr c,.ok
+        ld (hl),3
+        dec hl
+        ld (hl),$FF
+        inc hl
+.ok:    inc hl
+        djnz .t
         ret
 ; ---- a text file: its line ends made returns ------------------------------------------------------------------------
 txstart:ld hl,0
@@ -1409,8 +1422,7 @@ do_save:ld a,(NAME)
         or a
         jr z,do_saveas
         ld hl,NAME              ; an autosave copy is not saved over: give it a name
-        ld de,s_asv
-        call isext
+        call isasv
         jr z,do_saveas
         ld hl,NAME              ; styles in a file that is not .WRI would be lost: ask for a name
         ld de,s_wri
@@ -1435,8 +1447,7 @@ do_saveas:
         ld bc,13
         ldir
         ld hl,NAME
-        ld de,s_asv
-        call isext
+        call isasv
         jr z,.styled
         call plaindoc
         jr z,.asis
@@ -1479,6 +1490,9 @@ answer: cp 1
         ld (MODE),a
         ld a,(NAME)
         or a
+        jr z,.as
+        ld hl,NAME
+        call isasv
         jr z,.as
         ld hl,NAME
         ld de,s_wri
@@ -1552,18 +1566,55 @@ revert: ld hl,NAME
         ld de,FD_NAME
         ld bc,13
         ldir
-        xor a
-        ld (CHANGED),a
         call load
         call repaint
         jp alert
-; the autosave copy: NAME.ASV (never the text's own file, and only over an earlier Write file)
+; the autosave copy: NAME.ASV, else NAME.AS2 to AS9: the first name that is free. Only the one this document wrote itself is
+; written again, so a copy left by a crash, or by another document, is never lost.
 autosave:
         ld hl,NAME
-        ld de,s_asv
-        call isext
-        ret z
-        ld hl,NAME
+        call isasv              ; a copy is not copied
+        jr z,.none
+        ld a,(ASVNAME)
+        or a
+        jr z,.find
+        ld hl,ASVNAME
+        ld de,PSNAME
+        ld bc,13
+        ldir
+        jr .go
+.find:  call asvbase
+.f:     ld hl,PSNAME
+        call fd_find
+        cp 1
+        jr z,.fail              ; no card
+        or a
+        jr nz,.go               ; free
+        call asvnext
+        jr nz,.f
+        ld hl,m_asvfull
+        jr .say
+.go:    ld hl,PSNAME
+        call writewri
+        jr c,.fail
+        ld hl,PSNAME
+        ld de,ASVNAME
+        ld bc,13
+        ldir
+        ld hl,m_autosaved
+.say:   ld (MSG),hl
+        call .none
+        jp status
+.none:  xor a
+        ld (CHANGED),a
+        ret
+.fail:  xor a                   ; (tried again after as long again)
+        ld (IDLE),a
+        ld hl,m_asvfail
+        ld (MSG),hl
+        jp status
+; PSNAME = the first name for a copy of NAME
+asvbase:ld hl,NAME
         ld a,(hl)
         or a
         jr nz,.n
@@ -1586,37 +1637,82 @@ autosave:
         ld hl,s_asv
         ld bc,4
         ldir
-        ld hl,PSNAME
-        call fd_find
-        cp 1
-        ret z                   ; no card
+        ret
+; PSNAME's ASV, AS2 .. AS9 to the next. Z = there is none
+asvnext:ld hl,PSNAME
+.l:     ld a,(hl)
+        inc hl
         or a
-        jr nz,.go
-        ld hl,PSNAME            ; one is there: only over a Write file
-        call K_ROPEN
-        ret c
-        ld de,HEAD
-        ld bc,4
-        call K_READ
-        push af
-        call K_RCLOSE
-        pop af
-        ret c
-        ld a,(HEAD)
-        cp "W"
+        jr nz,.l
+        dec hl
+        dec hl
+        ld a,(hl)
+        cp "9"
+        ret z
+        cp "V"
+        jr nz,.i
+        ld a,"1"
+.i:     inc a
+        ld (hl),a
+        or a
+        ret
+; HL = a name: Z = it is an autosave copy's (.ASV, .AS2 to .AS9)
+isasv:  ld a,(hl)
+        or a
+        jr z,.no
+        inc hl
+        cp "."
+        jr nz,isasv
+        ld a,(hl)
+        cp "A"
         ret nz
-        ld a,(HEAD+1)
-        cp "R"
+        inc hl
+        ld a,(hl)
+        cp "S"
         ret nz
-        ld a,(HEAD+2)
-        cp "I"
-        ret nz
-.go:    ld hl,PSNAME
-        call writewri
-        ret c
-        ld hl,m_autosaved
-        ld (MSG),hl
-        jp status
+        inc hl
+        ld a,(hl)
+        inc hl
+        cp "V"
+        jr z,.end
+        cp "2"
+        jr c,.no
+        cp "9"+1
+        jr nc,.no
+.end:   ld a,(hl)
+        or a
+        ret
+.no:    or 1
+        ret
+; what is said of a file opened: HL = the message, which names a copy kept beside it if there is one
+opened: ld hl,NAME
+        call isasv
+        jr z,.plain
+        xor a
+        ld (STBUF),a
+        call asvbase
+.l:     ld hl,PSNAME
+        call fd_find
+        or a
+        jr nz,.n
+        ld hl,PSNAME
+        ld de,STBUF
+        ld bc,13
+        ldir
+.n:     call asvnext
+        jr nz,.l
+        ld a,(STBUF)
+        or a
+        jr z,.plain
+        ld hl,s_opencopy
+        ld de,STMSG
+        call ui_cat
+        ld hl,STBUF
+        call ui_cat
+        ld hl,STMSG
+        ret
+.plain: ld hl,m_opened
+        ret
 
 c_print:call print
         jp update
@@ -1692,7 +1788,21 @@ fbdone: xor a
         call setname
         call save
         jr nz,.failed
-        ld a,(PEND)
+        ld hl,NAME              ; another name: the copy written was not this file's
+        ld de,STBUF
+        ld b,13
+.same:  ld a,(de)
+        cp (hl)
+        jr nz,.other
+        or a
+        jr z,.kept
+        inc hl
+        inc de
+        djnz .same
+        jr .kept
+.other: xor a
+        ld (ASVNAME),a
+.kept:  ld a,(PEND)
         ld b,a
         xor a
         ld (PEND),a

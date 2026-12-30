@@ -325,7 +325,6 @@ _relayout:
         add hl,bc
         or a
         sbc hl,de
-        jr z,.try
         jr nc,.next
 .try:   ld h,d                  ; t = next - ins + del
         ld l,e
@@ -572,12 +571,18 @@ _cursty: ld hl,(CUR)
         ret
 
 ; Write: the rows on the screen, what changed on them, what the chip can move, and the rows' painting (resident).
-_findcl: ld hl,(DROPP)          ; where the caret shows: dragged text's new place, or the caret
+_findcl: ld a,(DRAGON)
+        cp 4
+        jr nz,.c
+        ld a,(DMOVED)
+        or a
+        jr z,.c
+        ld hl,(DROPP)          ; where the caret shows: dragged text's new place, or the caret
         ld a,h
         and l
         inc a
         jr nz,.d
-        ld hl,(CUR)
+.c:     ld hl,(CUR)
 .d:     ld (CARET),hl
         call lineof
         ld (CL),hl

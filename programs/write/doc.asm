@@ -440,6 +440,8 @@ freerul:ld hl,RUSED
         cpir
         scf
         ret nz
+        xor a
+        ld (RCOK),a             ; the slot's old meaning is gone: nothing found before holds
         ld a,l
         dec a
         or a

@@ -23,6 +23,7 @@ RCOAL:  db 0                    ; the ruler's keys have already kept what Undo n
 RSHOWN: db $FF                  ; the ruler last drawn
 ESPC:   db 0                    ; the spacing at the caret
 IDLE:   db 0                    ; seconds since a key
+ASVNAME:ds 13,0                 ; the autosave copy this document has written (none: 0 first)
 CHANGED:db 0                    ; changed since the last autosave copy
 AUTO:   db 1
 CLICKN: db 0                    ; clicks in one place
@@ -149,6 +150,7 @@ tabstop:push bc
         ld hl,0
         ld bc,40
 .m:     add hl,bc
+        jr c,.x                 ; (past any place there is: never round again)
         ld a,e
         sub l
         ld a,d

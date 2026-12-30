@@ -73,9 +73,12 @@ past the last to the next multiple of 40 pixels. Justified lines are widened at 
 a paragraph's last line is not.
 
 **Revert to Saved** asks, then reads the file again. **Autosave copy** (ticked at the start, not remembered): after about
-15 seconds without a key, a changed text is written beside the file as `NAME.ASV` (`UNTITLED.ASV` with no name). The
-file itself is never written by it, nor a `NAME.ASV` that is not a Write file. A `.ASV` opens like any document; Save
-then asks for a `.WRI` name. The copy is not removed by Save.
+15 seconds without a key, with Write in front and no menu or box up, a changed text is written beside the file as
+`NAME.ASV` (`UNTITLED.ASV` with no name). A copy that is there already is never written over unless this document wrote
+it itself, since it was opened or named: otherwise the next free of `NAME.AS2` to `.AS9` is taken. Opening a file with a
+copy beside it says so ("Opened. Copy kept: NAME.ASV", the last of them). Nothing removes a copy: after nine it says
+"Autosave off: delete old .AS copies". A failed copy says "Autosave failed" and is tried again. Keys pressed while the
+card is writing the copy are lost. A copy opens like any document; Save then asks for a `.WRI` name.
 
 **Sample:** `build/lgp/WELCOME.WRI` (`tools/sample-doc.mjs`, built with the desktop); send it to the card with the rest. Title: the file
 name, ` *` when changed; New, Open and closing ask. The clipboard gets plain text; styles are kept within one Write.

@@ -91,7 +91,7 @@ screen (stage 1). The tests below were not reported one by one.
 | 26 | Ctrl+Y, then q a o p t, Delete, Enter | the same by keys |
 | 27 | Ctrl+J, Style > Double space, Ctrl+M | justified; spaced; marks show |
 | 28 | Triple click a paragraph, drag it elsewhere, Ctrl+Z | it moves and comes back |
-| 29 | Type in a long document, then leave it 20 s; note how long the card is busy | "Autosaved copy (.ASV)"; typing just before and after is not lost. Say the time |
+| 29 | Type in a long document, then leave it 20 s; note how long the card is busy | "Autosaved copy (.ASV)". Keys pressed while the card writes are lost (known): say how long that is |
 | 30 | Change, then File > Revert to Saved | the saved text is back |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.

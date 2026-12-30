@@ -313,8 +313,12 @@ tabmove:ld de,(MAXW)
         ld a,c
         call tabdel
         pop hl
+        xor a                   ; (moved onto another: both stay until the button is let go)
+        jr tabput
 ; HL = a place: a tab there, in order (one there already: that one). C = its marker; carry = no room
-tabins: ld (RNV),hl
+tabins: ld a,1
+tabput: ld (TMERGE),a
+        ld (RNV),hl
         ld a,(RED+3)
         ld b,a
         ld c,4
@@ -330,14 +334,17 @@ tabins: ld (RNV),hl
         or a
         sbc hl,de
         pop hl
-        jr z,.same
+        jr z,.eq
         jr c,.put               ; before this one
         inc hl
         inc hl
         inc c
         djnz .f
         jr .put
-.same:  or a
+.eq:    ld a,(TMERGE)
+        or a
+        jr z,.put
+        or a
         ret
 .put:   ld a,(RED+3)            ; HL = its slot, B = the tabs from there on
         cp 10
@@ -369,6 +376,54 @@ tabins: ld (RNV),hl
         or a
         ret
 RNV:    dw 0
+; HL = a place: Z = a tab is there. Keeps HL, DE.
+istab:  push de
+        ld a,(RED+3)
+        ld b,a
+        ld c,4
+        or a
+        jr z,.no
+.l:     push hl
+        push bc
+        call mpos
+        pop bc
+        pop de
+        push de
+        or a
+        sbc hl,de
+        pop hl
+        jr z,.yes
+        inc c
+        djnz .l
+.no:    or 1
+.yes:   pop de
+        ret
+TMERGE: db 0
+; two tabs in one place become one
+tabmerge:
+        ld c,5                  ; C = the marker compared with the one before
+.l:     ld a,(RED+3)
+        add a,4
+        ld b,a
+        ld a,c
+        cp b
+        ret nc
+        call mpos
+        push hl
+        dec c
+        call mpos
+        inc c
+        pop de
+        or a
+        sbc hl,de
+        jr nz,.n
+        ld a,c
+        push bc
+        call tabdel
+        pop bc
+        jr .l
+.n:     inc c
+        jr .l
 ; A = a tab's marker: taken out
 tabdel: sub 4
         ld c,a
@@ -592,7 +647,8 @@ rdrag:  call K_POINTER          ; HL = x, DE = y
         ld a,(RNEW)             ; made and pulled off again: nothing
         or a
         jr nz,.same
-.keep:  ld a,(RSEL_)
+.keep:  call tabmerge
+        ld a,(RSEL_)
         ld c,a
         xor a
         ld (RGONE),a
@@ -694,6 +750,37 @@ rkey:   ld a,c
         ld de,(RSTEP)
         add hl,de
         ld a,(RKEY)
+        cp 4
+        jr c,.set1
+.over:  call istab              ; a tab is stepped over, never landed on
+        jr nz,.clear
+        add hl,de
+        jr .over
+.clear: push hl                 ; (nor where the ruler's end would put it on one)
+        ex de,hl
+        ld hl,(MAXW)
+        ld bc,-4
+        add hl,bc
+        ex de,hl
+        call clamp
+        ld bc,4
+        ld a,h
+        or a
+        jr nz,.c4
+        ld a,l
+        cp 4
+        jr nc,.c4
+        ld h,b
+        ld l,c
+.c4:    pop de
+        push hl
+        or a
+        sbc hl,de
+        pop hl
+        jr z,.set1              ; not clamped
+        call istab
+        jp z,.full
+.set1:  ld a,(RKEY)
         ld c,a
         call rset
         ld a,c

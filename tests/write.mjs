@@ -1209,6 +1209,158 @@ sections.s2_files = () => {
   d.ctrl('n'); d.str('x'); d.ctrl('s'); for (const c of 'mine.wri') d.chr(c); d.press(['\n']); d.settle();
   d.str('y'); wait();
   must(chars(d.disk.get('MINE.ASV')), 'not a Write file', 'MINE.ASV kept');
+  must(unwri(d.disk.get('MINE.AS2'))?.s, 'x' + 'y', 'and the copy goes to the next name');
+};
+
+// ---- the second review's cases ------------------------------------------------------------------------------------------
+const rawPara = (w) => { const { d } = w, s = d.text(); const page = d.memory.ram.subarray(d.peek(PAGES + 16 * d.w + S.TABP) * BANK);
+  const rul = (n) => { const r = page.subarray(S.TABRUL + 32 * n, S.TABRUL + 32 * n + 32), w16 = (i) => r[i] | (r[i + 1] << 8); return { n, al: r[1], sp: r[2], nt: r[3], left: w16(4), right: w16(6), ind: (w16(8) << 16) >> 16, tabs: Array.from({ length: r[3] }, (_, i) => w16(12 + 2 * i)) }; };
+  return { s, rul }; };
+// an independent layout with rulers
+const layoutModel = (w) => {
+  const { d } = w, { s, rul } = rawPara(w), n = s.length, a = Array.from({ length: n + 1 }, (_, i) => d.pairAt(i)[1]);
+  const at = d.attrs(), maxw = w.maxw(), out = [];
+  const u16 = (x) => x & 0xFFFF;
+  let p = 0;
+  for (;;) {
+    let t = s.indexOf('\r', p); if (t < 0) t = n;
+    const R = rul(a[t]);
+    let left = R.left + ((p === 0 || s[p - 1] === '\r') ? R.ind : 0); if (left < 0) left = 0; left = Math.min(left, maxw - 16);
+    let end = maxw - R.right; if (end < left + 16) end = left + 16;
+    let room = end - left, i = p, size = 0, space = 0, spSize = 0, e;
+    const grow = (j) => { size = Math.max(size, at[j] & 3); };
+    for (;;) {
+      if (i === n) { if (i === p) grow(i); e = i; break; }
+      const c = s[i];
+      if (c === '\r') { if (i === p) grow(i); e = i + 1; break; }
+      if (c === '\t') { const x = end - room; let st = R.tabs.find((q) => q > x); if (st === undefined) st = (Math.floor(x / 40) + 1) * 40; room = Math.max(0, room - (st - x)); grow(i); i++; space = i; spSize = size; continue; }
+      const wd = adv(c, at[i]);
+      if (c === ' ') { room = Math.max(0, room - wd); grow(i); i++; space = i; spSize = size; continue; }
+      if (wd <= room) { room -= wd; grow(i); i++; continue; }
+      if (space) { e = space; size = spSize; break; }
+      if (i > p) { e = i; break; }
+      room = 0; grow(i); i++;
+    }
+    out.push([p, size, R.n]);
+    if (e === n && s[e - 1] !== '\r') break;
+    if (e === n && p === e) break;
+    p = e;
+  }
+  return out;
+};
+const lab = (w) => { const { d } = w; const page = (p) => d.memory.ram.subarray(d.peek(PAGES + 16 * d.w + p) * BANK); const tp = page(S.TABP);
+  return Array.from({ length: d.wd(S.NL) }, (_, i) => { const o = (i & 2047) * 4, q = page(S.LINEP + (i >> 11)); return [q[o] | (q[o + 1] << 8), [6, 8, 12, 16].indexOf(q[o + 2] * 2 / (2 + tp[S.TABRUL + 32 * q[o + 3] + 2])), q[o + 3]]; }); };
+const same = (w, what) => { const A = lab(w), B2 = layoutModel(w); const i = B2.findIndex((x, k) => JSON.stringify(x) !== JSON.stringify(A[k])); return ok(i < 0 && A.length === B2.length, `${what}: line ${i} lab ${JSON.stringify(A[i])} model ${JSON.stringify(B2[i])} (${A.length}/${B2.length})`); };
+const setcur = (w, p) => { const { d } = w; const at = d.peek(PROGS + 16 * d.w + 2) * BANK - 0xC000; const pw = (a, v) => { d.memory.ram[at + a] = v & 255; d.memory.ram[at + a + 1] = v >> 8; }; pw(S.CUR, p); pw(S.ANCH, p); d.memory.ram[at + S.SELON] = 0; d.press(['^', ' ']); d.settle(); };
+
+const wriRaw = (s, a, rulers) => new Uint8Array([...Buffer.from('WRI2'), 0, 1, s.length & 255, s.length >> 8, 2, rulers.length, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, ...rulers.flat(), ...Buffer.from(s, 'latin1'), ...a]);
+const rawRul = ({ al = 0, sp = 0, left = 0, right = 0, ind = 0, tabs = [] }) => { const r = Array(32).fill(0), p = (i, v) => { r[i] = v & 255; r[i + 1] = (v >> 8) & 255; }; r[0] = 1; r[1] = al; r[2] = sp; r[3] = tabs.length; p(4, left); p(6, right); p(8, ind); tabs.forEach((t, i) => p(12 + 2 * i, t)); return r; };
+
+const asv = (text) => wri2(text, [...Array(text.length).fill(1), 0], [0, 1], [[1, 0, 0]]);
+const saved = (d, n) => unwri(d.disk.get(n))?.s;
+const rest = (d) => { d.run(1300); d.settle(); };
+
+sections.s2_recover = () => {                        // a copy left behind is never written over
+  const kept = 'the only copy of an hour of work';
+  const w = writer({ files: { 'L.WRI': wri('old', [1, 1, 1, 1]), 'L.ASV': asv(kept), 'UNTITLED.ASV': asv(kept) } }), { d } = w;
+  d.str('x'); rest(d);
+  must([saved(d, 'UNTITLED.ASV'), saved(d, 'UNTITLED.AS2')], [kept, 'x'], 'an untitled text goes to the second name');
+  d.ctrl('n'); d.settle(); d.arm(); d.press(['d']); d.settle();
+  load(w, 'l.wri'); d.settle(); must(msg(d), 'Opened. Copy kept: L.ASV', 'Open says there is a copy');
+  d.str('y'); rest(d);
+  must([saved(d, 'L.ASV'), saved(d, 'L.AS2')], [kept, 'yold'], 'the copy is kept, the new one beside it');
+  d.str('z'); rest(d);
+  must([saved(d, 'L.AS2'), d.disk.get('L.AS3') ?? null], ['yzold', null], 'its own copy is written again');
+  d.pick(1, 3); d.settle(); for (const c of 'm.wri') d.chr(c); d.press(['\n']); d.settle();
+  d.str('q'); rest(d);
+  must([saved(d, 'M.ASV'), saved(d, 'L.AS2')], ['yzqold', 'yzold'], 'another name, another copy');
+  d.ctrl('n'); d.settle(); if (d.b(S.MODE)) { d.arm(); d.press(['d']); d.settle(); }
+  load(w, 'l.as2'); d.settle(); d.ctrl('s'); d.settle(); must(d.b(S.MODE), 1, 'Save of a second copy asks for a name');
+};
+
+sections.s2_asvsave = () => {                        // "Save" in the question, on an opened copy
+  const w = writer({ files: { 'L.ASV': asv('kept text') } }), { d } = w;
+  load(w, 'l.asv'); d.settle(); d.str('Z'); d.ctrl('n'); d.settle(); d.arm(); d.press(['s']); d.settle(); d.settle();
+  must([d.b(S.MODE), chars(d.disk.get('L.ASV')).slice(0, 4)], [1, 'WRI2'], 'a name is asked for, the copy is as it was');
+};
+
+sections.s2_asvfail = () => {                        // a card with no room
+  const old = asv('old copy');
+  OPT.disk = createMemoryDisk({ 'WRITE.LGP': LGP.WRITE, 'UNTITLED.ASV': old }, { capacity: LGP.WRITE.length + old.length + 5 });
+  const d = open(); OPT.disk = null;
+  d.str('new text here'); rest(d);
+  must([msg(d), !!d.b(S.CHANGED), saved(d, 'UNTITLED.ASV')], ['Autosave failed', true, 'old copy'], 'said, and still to do');
+  const at = d.peek(PROGS + 16 * d.w + 2) * BANK + S.MSG - 0xC000; d.memory.ram[at] = d.memory.ram[at + 1] = 0;
+  rest(d); must(msg(d), 'Autosave failed', 'and tried again');
+};
+
+sections.s2_behind = () => {                         // nothing is written while another window is in front
+  const w = writer({ files: { 'NOTEPAD.LGP': LGP.NOTEPAD } }), { d } = w;
+  d.str('abc'); d.settle();
+  d.pick(0, 0); d.settle(); d.press(['k']); d.press(['\n']); d.settle();
+  ok(d.order()[0] !== d.w, 'another window in front'); rest(d); rest(d);
+  must(d.disk.get('UNTITLED.ASV') ?? null, null, 'no copy from behind');
+  for (let i = 0; i < 2 && d.order()[0] !== d.w; i++) { d.closeBox(d.order()[0]); d.settle(); }
+  must(d.order()[0], d.w, 'Write in front again');
+  rest(d); must(saved(d, 'UNTITLED.ASV'), 'abc', 'and then it is kept');
+};
+
+sections.s2_dropp = () => {                          // a key while text is dragged
+  const w = writer(), { d } = w;
+  d.str('one two three\rfour five six\rseven eight'); d.settle(); d.run(60);
+  d.clickIn(TX + 3, TY + 3); d.clickIn(TX + 3, TY + 3); d.settle(); d.run(60);
+  const g = d.g(); d.warp(g.x + TX + 6, 2 * (g.y + TY + 3)); d.buttonDown(); d.warp(g.x + TX + 60, 2 * (g.y + TY + 19)); d.turn(); d.turn();
+  d.chr('Q'); d.settle(); d.buttonUp(); d.settle();
+  must(d.wd(S.CARET), d.wd(S.CUR), 'the caret shows where typing goes');
+  d.str('abc'); d.settle(); must(d.wd(S.CARET), d.wd(S.CUR), 'still after typing on');
+};
+
+sections.s2_wrap = () => {                           // Return at a wrapped line's start, against a layout with rulers
+  for (const ind of [32, 0]) {
+    const w = writer(), { d } = w; d.str(para + ' ' + para); d.settle();
+    if (ind) { d.drag(...onRuler(w, 0, true), ...onRuler(w, ind, true)); d.settle(); }
+    same(w, `indent ${ind}: before`);
+    setcur(w, lab(w)[2][0]); d.press(['\n']); d.settle();
+    same(w, `indent ${ind}: Return at the start of a wrapped line`);
+    d.nkPress(NK.del); d.settle(); same(w, `indent ${ind}: and deleted again`);
+  }
+};
+
+sections.s2_tabs = () => {
+  const w = writer(), { d } = w; d.str(para); d.settle();
+  const two = () => { d.click(...onRuler(w, 80)); d.settle(); d.click(...onRuler(w, 120)); d.settle(); };
+  const slow = (from, to) => { const y = onRuler(w, from)[1]; d.warp(onRuler(w, from)[0], y); d.buttonDown(); for (let x = from + 4; x <= to; x += 4) { d.warp(onRuler(w, x)[0], y); d.turn(); } d.buttonUp(); d.settle(); };
+  two(); slow(80, 160); must(rulerAt(w, 0).tabs, [120, 160], 'dragged across another: both remain');
+  slow(160, 120) ; d.drag(...onRuler(w, 160), ...onRuler(w, 120)); d.settle(); must(rulerAt(w, 0).tabs, [120], 'let go on another: one');
+  d.click(...onRuler(w, 104)); d.settle(); must(rulerAt(w, 0).tabs, [104, 120], 'two again');
+  d.ctrl('y'); d.str('a'); d.str('p'); d.str('p'); d.str('p');
+  must(rulerAt(w, 0).tabs, [120, 136], 'keyed across another: stepped over');
+};
+
+sections.s2_wild = () => {                           // another program's WRI2 with tabs past any place
+  const s = 'a\t\tc some words here\tand on until the line has wrapped at least once, or twice, it does\rlast\tone';
+  const cr = s.indexOf('\r'), a = Array.from({ length: s.length + 1 }, (_, i) => (i === cr || i === s.length ? 0 : 1));
+  for (const tabs of [[65535], [65500, 65510]]) {
+    const w = writer({ files: { 'W.WRI': wriRaw(s, a, [rawRul({ tabs })]) } }), { d } = w;
+    let st; try { load(w, 'w.wri'); d.settle(); st = msg(d); } catch (e) { st = 'hung: ' + e.message; }
+    must(st, 'Opened', `tabs ${tabs}`);
+    if (st !== 'Opened') continue;
+    ok(rulerAt(w, 0).tabs.every((t) => t <= 1023), 'the tabs are held'); d.paintOk('painted');
+  }
+};
+
+sections.s2_slot = () => {                           // a ruler's place handed out again: nothing remembered of it holds
+  const w = writer(), { d } = w;
+  d.str('indented one\r'); d.settle(); d.press(['^', ' ']); d.clickIn(TX + 3, TY + 3); d.settle();
+  d.drag(...onRuler(w, 0), ...onRuler(w, 64)); d.settle();
+  d.ctrl('a'); d.ctrl('c'); d.settle(); d.ctrl('n'); d.arm(); d.press(['d']); d.settle();
+  const page = d.peek(PAGES + 16 * d.w + S.TABP) * BANK;
+  d.memory.ram.fill(0, page + S.TABRUL + 32, page + S.TABRUL + 32 * 192);
+  const at = (a) => d.peek(PROGS + 16 * d.w + 2) * BANK + a - 0xC000;
+  d.memory.ram[at(S.NRUL)] = 192;
+  const res = d.peek(PROGS + 16 * d.w) * BANK + S.RCOK - 0x8000; d.memory.ram[res] = 1;
+  d.ctrl('v'); d.settle();
+  must([d.text(), d.memory.ram[res]], ['indented one\r', 0], 'pasted into a full table');
 };
 
 runSections();

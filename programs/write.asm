@@ -421,7 +421,20 @@ tick:   ld (WINP),ix
         inc a
         call nz,count
 .f:     FARC 0, flags
-        ld a,(IDLE)             ; idle, changed since it was last kept: a copy to the card
+        ld a,(IDLE)             ; the quiet counts only while my window is in front, no menu or box up
+        or a
+        ret z
+        ld ix,(WINP)
+        ld hl,1                 ; (a band moved nowhere: nothing is copied, carry says whether it could be)
+        ld de,2
+        ld bc,$0C0D
+        ld a,12
+        call K_SCROLL
+        jr nc,.front
+        xor a
+        ld (IDLE),a
+        ret
+.front: ld a,(IDLE)             ; idle, changed since it was last kept: a copy to the card
         cp ASECS
         ret c
         ld a,(CHANGED)
@@ -439,8 +452,6 @@ tick:   ld (WINP),ix
         ld hl,RKEY
         or (hl)
         ret nz
-        xor a                   ; (once: again only after another change)
-        ld (CHANGED),a
         FARC 255, autosave
         ret
 
@@ -657,6 +668,9 @@ al_line:    dw 0
 s_printed:  db "Printed to ",0
 m_saved:    db "Saved",0
 m_autosaved:db "Autosaved copy (.ASV)",0
+m_asvfail:  db "Autosave failed",0
+m_asvfull:  db "Autosave off: delete old .AS copies",0
+s_opencopy: db "Opened. Copy kept: ",0
 m_rkeys:    db "Ruler: q a pick, o p move, t tab, Del, Enter",0
 m_opened:   db "Opened",0
 m_copied:   db "Copied",0
