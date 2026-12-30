@@ -109,9 +109,7 @@ fpay:   ld a,(OWED)
         rrca                    ; the handle: 1, else 0
         ld c,a
         ld b,$C4
-        call setreg
-        call .open
-        jr z,.paid
+        call setreg             ; DISCARD even if not OPEN: a name sent and never opened (BREAK) stays in the part
         REG $C2,11              ; taken: no command runs. The board may still be filling or emptying a buffer, and then
         ld a,(DEAD)             ; starts this one later, reading $C4 then
         or a

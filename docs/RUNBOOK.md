@@ -200,6 +200,9 @@ files you do not mind losing.** Open `FILES` from "Programs" (CAPS SHIFT + `O`).
 | F7 | Arrows, Page Up / Down, the scroll bar (drag it), Ctrl N, K, S | rows move cleanly, nothing left behind |
 | F8 | Take the card out; Ctrl A. Put it back; Ctrl A | "The card cannot be read", not an empty list; then the list |
 
+Note: the 13 s limit on waiting for the card is per command. A nearly full card of 32 GB or more (free space), or erasing
+a file of about 1 GB, might exceed it, and is then reported as "The card did not answer". Not measured.
+
 ## Decisions waiting for the owner
 - Write shows a picture in the desktop's colours; its own palette is used in the file and on paper. Showing it in its own
   colours would recolour the whole desktop while Write is in front. Want that?
