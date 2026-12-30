@@ -1362,7 +1362,7 @@ plainrul:
         ret
 
 ; ---- printing -----------------------------------------------------------------------------------------------------
-; NAME.PS from NAME; the kernel writes the PostScript (K_PRINT)
+; NAME.PS from NAME (write/pages.asm writes it, a line at a time: K_PRSTART and on)
 psname: ld hl,NAME
         ld a,(hl)
         or a
@@ -1848,7 +1848,18 @@ dialog: call K_DLGSEL
         call askdone
         FARC 0, flags
         ret
-.n2:    ld b,a
+.n2:    cp 10
+        jr c,.n4
+        push bc                 ; Find or Change
+        push af
+        xor a
+        ld (MODE),a
+        call repaint
+        pop af
+        pop bc
+        FARC 2, findans
+        jp fflags
+.n4:    ld b,a
         xor a
         ld (MODE),a
         push bc

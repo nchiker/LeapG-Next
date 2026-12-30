@@ -391,6 +391,8 @@ freerul:ld hl,RUSED
         jr z,.hand
         cp 5
         jr z,.hand
+        cp 6                    ; (a change's records hold no returns)
+        jr z,.hand
         cp 4
         jr z,.runs
         ld hl,CAP               ; what was taken away

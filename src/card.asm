@@ -45,6 +45,8 @@ fopen:  ld a,(FOPEN)
         and $80                 ; fitted?
         scf
         ret z
+        xor a
+        ld (PON),a              ; (a printing begun earlier went with its file)
         REG $C4,0
         call cwait
         ld a,$C7

@@ -139,8 +139,31 @@ gaps:   ld de,0
         sbc hl,de
         pop de
         pop hl
-        ret nz
+        jr nz,.low
         ld e,GAPFOOT
+; a window too low for the top row with its gaps: they are left out, so that its letters do not go under the status line
+.low:   push hl
+        push de
+        ld de,(TOP)
+        or a
+        sbc hl,de
+        add hl,de
+        pop de
+        jr nz,.x
+        call lineflags
+        and LH_UNITS
+        add a,e
+        ld l,a                  ; L = the letters and what is below
+        add a,d
+        ld h,a
+        ld a,(AREAH)
+        cp h
+        jr nc,.x
+        ld d,0
+        cp l
+        jr nc,.x
+        ld e,0
+.x:     pop hl
         ret
 ; HL = a line: DE = its page, from 1. Keeps HL, BC.
 pageof: push hl

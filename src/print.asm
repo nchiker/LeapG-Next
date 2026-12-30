@@ -20,7 +20,8 @@ PPAPER  equ PRV+6
 POPTR   equ PRV+7               ; word: bytes waiting in PRBUF
 PERR    equ PRV+9
 PSP_    equ PRV+10              ; word: the stack, for a cancel
-        ASSERT PSP_+2 <= MBUF
+PON     equ PRV+12              ; a printing is begun (src/card.asm clears it when any file is opened)
+        ASSERT PON+1 <= MBUF
 
         MODULE prt
 K_PRSTART:
@@ -46,11 +47,14 @@ K_PRSTART:
         jr z,.p
         ld hl,ps_a4
 .p:     call ostr
+        ld a,1
+        ld (PON),a
         ld hl,ps_2
         call ostr
         jp status
 
 K_PRLINE:
+        call begun
         ld (PSP_),sp
         call pesc
         ld e,(hl)               ; DE = the baseline
@@ -169,13 +173,15 @@ K_PRLINE:
         jp .run
 
 K_PRPAGE:
+        call begun
         ld (PSP_),sp
         call pesc
         ld hl,ps_page
         call ostr
         jp status
 
-K_PREND:ld (PSP_),sp
+K_PREND:call begun
+        ld (PSP_),sp
         ld hl,ps_end
         call ostr
         call oflush
@@ -185,6 +191,18 @@ status: ld a,(PERR)
         or a
         ret z                   ; (carry clear)
 bad:    xor a
+        scf
+        ret
+
+; without K_PRSTART, or with its file gone: the call fails at once (A = 0, carry). Keeps HL.
+begun:  ld a,(PON)
+        or a
+        jr z,.no
+        ld a,(FOPEN)
+        or a
+        ret nz
+.no:    pop af                  ; (the caller's own return)
+        xor a
         scf
         ret
 

@@ -2,7 +2,8 @@
 ; - Four sizes, bold, italic, underline by character; left, centred, right by paragraph. Words wrap at the window's width.
 ; - Menus File, Edit, Style, Size, ticks showing where the caret (or the selection) stands; a toolbar with the same.
 ; - With right Ctrl: N new, O open, S save, P print, Z undo, X cut, C copy, V paste, A select all, B bold, I italic,
-;   U underline, L left, E centred, R right, G bigger, K smaller. Selecting, arrows and pages as in Notepad.
+;   U underline, L left, E centred, R right, G bigger, K smaller, W find, Q find next, H change. Selecting, arrows and
+;   pages as in Notepad. Find and Change: write/find.asm.
 ; - Any byte of a .TXT is kept; what is no character shows as a space.
 ; - A text of up to 32,000 characters. A character is a byte and a style (an index: font, size, bold, underline,
 ;   italic); a return's byte is an index of a ruler (its mark's style, alignment; later margins, tabs, spacing).
@@ -190,6 +191,8 @@ key:    ld (WINP),ix
         ld a,(MODE)             ; a box asked for: its answer is all that counts
         cp 8
         jr c,.nhf
+        cp 10
+        jr nc,.nhf
         ld a,c                  ; a header or footer being typed
         cp KEY_CLOSE
         jr z,.hfclose
@@ -293,7 +296,8 @@ key.cmd:call do_cmd
 ; right Ctrl + letter: the menu's code
 ctrls:  db "n"-96,1, "o"-96,2, "s"-96,3, "p"-96,5, "z"-96,8, "x"-96,9, "c"-96,10, "v"-96,11, "a"-96,12
         db "b"-96,13, "i"-96,14, "u"-96,15, "l"-96,16, "e"-96,17, "r"-96,18, "g"-96,23, "k"-96,24
-        db "j"-96,25, "m"-96,29, "t"-96,30, "y"-96,31, "d"-96,35, "f"-96,39, 0
+        db "j"-96,25, "m"-96,29, "t"-96,30, "y"-96,31, "d"-96,35, "f"-96,39
+        db "w"-96,40, "q"-96,41, "h"-96,43, 0
 
 
 ; A = a command (a menu's code)
@@ -337,6 +341,7 @@ cmds:   CM 255,do_new : CM 255,do_open : CM 255,do_save : CM 255,do_saveas : CM 
         CM 0,c_just : CM 0,c_single : CM 0,c_half : CM 0,c_double : CM 0,c_marks : CM 0,c_tabkey : CM 0,c_rkeys
         CM 255,c_revert : CM 255,c_auto : CM 255,c_about
         CM 2,c_break : CM 2,c_header : CM 2,c_footer : CM 2,c_pnum : CM 2,c_pview
+        CM 2,c_find : CM 2,c_next : CM 2,c_prev : CM 2,c_chg
 
 ; all of the window again, and what it shows remembered
 repaint:ld hl,$FFFF
@@ -589,16 +594,19 @@ menus:  db 4
         MI 32, f_revert, "Revert to Saved"
         MI 33, f_auto, "Autosave copy"
         MI 34, f_about, "About Write..."
-        db 4,"Edit" : db 15
+        db 4,"Edit" : db 18
         MI 8, f_undo, "Undo   (Ctrl Z)"
-        MD
         MI 9, f_cut, "Cut   (Ctrl X)"
         MI 10, f_copy, "Copy   (Ctrl C)"
         MI 11, f_paste, "Paste   (Ctrl V)"
         MI 12, f_all, "Select All   (Ctrl A)"
-        MD
         MI 30, f_tab, "Insert tab   (Ctrl T)"
         MI 31, f_rkeys, "Ruler keys   (Ctrl Y)"
+        MD
+        MI 40, f_find, "Find...   (Ctrl W)"
+        MI 41, f_next, "Find next   (Ctrl Q)"
+        MI 42, f_prev, "Find previous"
+        MI 43, f_chg, "Change...   (Ctrl H)"
         MD
         MI 35, f_break, "Page break   (Ctrl D)"
         MI 36, f_header, "Header..."
@@ -671,6 +679,40 @@ revbox:     dw 340
             db 2+128 : dw QBUF, s_lost
             db 2,0,0 : dw s_bcancel, s_brevert
             db 0, 0
+; Find and Change (write/find.asm): the boxes, what they hold, and what Undo of a change needs
+findbox:    dw 360
+            db 1 : dw s_findw
+            db 3,2,0 : dw s_bcancel, s_bchg_, s_bfind
+            db 2
+            db 0
+FCASE:      db 0 : dw s_mcase
+            db 0
+FWORD:      db 0 : dw s_wword
+            db 31 : dw FPAT
+chgbox:     dw 360
+            db 1 : dw QBUF
+            db 3,2,0 : dw s_bcancel, s_ball, s_bchange
+            db 0
+            db 31 : dw FRPL
+FPAT:       ds 32
+FRPL:       ds 32
+UFIRST:     dw 0
+UNN:        dw 0                    ; how many were changed
+URSZ:       dw 0                    ; pairs of records at the far end of the document's pages
+UDLT:       dw 0                    ; what the text grew by
+UOSP:       dw 0                    ; from the first change to the last one's end, as it was
+UM:         db 0                    ; a match's length, and what replaced it
+URL:        db 0
+s_findw:    db "Find:",0
+s_bchg_:    db "Change...",0
+s_bfind:    db "Find next",0
+s_ball:     db "Change All",0
+s_bchange:  db "Change",0
+s_mcase:    db "Match case",0
+s_wword:    db "Whole word",0
+m_changed:  db "Changed",0
+m_fromtop:  db "Found, from the top",0
+m_fromend:  db "Found, from the end",0
 ; the boxes (docs/PROGRAMS.md)
 askbox:     dw 360
             db 2+128 : dw QBUF, s_lost
@@ -722,6 +764,8 @@ m_nosave:   db "Not saved: card full or locked",0
 m_psself:   db "Not printed: this file is the .PS",0
 m_noprint:  db "Not printed: card full or locked",0
 m_lost:     db "Saved as text: styles not kept",0
+m_chgfull:  db "Not changed: over 32000 characters",0
+m_chgmany:  db "Not changed: too many to Undo",0
 m_fail_end:
 
 
@@ -755,6 +799,7 @@ ov2end:
         org $C000
         DISP $A000
         INCLUDE "write/pages.asm"
+        INCLUDE "write/find.asm"
 ov3end:
         ASSERT ov3end <= $C000
         DISPLAY "write: code page 3 ", /D, $C000-ov3end, " bytes free"

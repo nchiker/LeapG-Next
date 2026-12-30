@@ -1,6 +1,7 @@
 ; Notepad, a program for the desktop (docs/API7.md): a text editor. api.inc only; API 8.
 ; - The title is the file's name ("Untitled" at first), " *" when changed. New and Open ask before changes are lost.
-; - Menus File and Edit; with right Ctrl: N new, O open, S save, Z undo, X cut, C copy, V paste, A select all.
+; - Menus File and Edit; with right Ctrl: N new, O open, S save, Z undo, X cut, C copy, V paste, A select all,
+;   W find (in either case, unless "Match case" is marked), Q find next.
 ; - Select by dragging, CAPS SHIFT + click, a second click (the word), or CAPS SHIFT + an arrow. Arrows (with a mouse),
 ;   Page Up / Down, right Ctrl + left / right (the line's ends). Delete and these repeat.
 ; - Scroll bar: click or drag. A status line: line, column, words, characters, and what happened last.
@@ -1403,6 +1404,156 @@ paste:  ld hl,CLIPT             ; anything there?
 .msg:   ld (MSG),hl
         ret
 
+; ---- find -----------------------------------------------------------------------------------------------------------
+findbox_:
+        ld a,4
+        ld (MODE),a
+        xor a
+        ld (DRAGON),a
+        ld hl,FPAT              ; the box edits these in place: Cancel puts them back
+        ld de,KEPT
+        ld bc,32
+        ldir
+        ld a,(FCASE)
+        ld (de),a
+        ld hl,findbox
+        call K_DIALOG
+        ret nc
+        jp refused
+; the box's answer: C = the button
+found_: xor a
+        ld (MODE),a
+        push bc
+        call repaint
+        pop bc
+        ld a,c
+        or a
+        jr nz,.go
+        ld hl,KEPT              ; Cancel
+        ld de,FPAT
+        ld bc,32
+        ldir
+        ld a,(hl)
+        ld (FCASE),a
+        jp flags
+.go:    call findnext
+        call update
+        jp flags
+; the next FPAT from the caret (from the second letter of a selection), round to the top; said if it is not there
+findnext:
+        ld a,(FPAT)
+        or a
+        jp z,findbox_
+        ld hl,FPAT
+        ld b,0
+.n:     inc hl
+        inc b
+        ld a,(hl)
+        or a
+        jr nz,.n
+        ld a,b
+        ld (FLEN),a
+        call range
+        ld hl,(SELA)
+        inc hl
+        jr nz,.f
+        ld hl,(CUR)
+.f:     ld (FFROM),hl
+        ld hl,(LEN)             ; the places a match can start: 0 to LEN - FLEN
+        ld e,b
+        ld d,0
+        or a
+        sbc hl,de
+        jr c,.none
+        inc hl
+        ld b,h
+        ld c,l                  ; BC = how many of them there are, all looked at once
+        ld de,(FFROM)
+.l:     call K_BUSY             ; (a long look, not a stuck program)
+        ld hl,(LEN)
+        ld a,(FLEN)
+        push bc
+        ld c,a
+        ld b,0
+        or a
+        sbc hl,bc
+        pop bc
+        or a
+        sbc hl,de               ; past the last: from the top
+        jr nc,.in
+        ld de,0
+.in:    call matchat
+        jr z,.got
+        inc de
+        dec bc
+        ld a,b
+        or c
+        jr nz,.l
+.none:  ld hl,m_notfound
+        ld (MSG),hl
+        ret
+.got:   ld (ANCH),de
+        ld hl,(FLEN)
+        ld h,0
+        add hl,de
+        ld (CUR),hl
+        ld a,1
+        ld (SELON),a
+        xor a
+        ld (GOALON),a
+        ld l,a
+        ld h,a
+        ld (MSG),hl
+        jp visible
+; DE = a place: Z = FPAT is there. Keeps BC, DE.
+matchat:push bc
+        push de
+        ld hl,BUF
+        add hl,de
+        ex de,hl
+        ld hl,FPAT
+        ld a,(FLEN)
+        ld b,a
+.m:     ld a,(de)
+        call fold
+        ld c,a
+        ld a,(hl)
+        call fold
+        cp c
+        jr nz,.x
+        inc de
+        inc hl
+        djnz .m
+.x:     pop de
+        pop bc
+        ret
+; A = a character: its capital, unless case is to be matched
+fold:   cp "a"
+        ret c
+        cp "z"+1
+        ret nc
+        push hl
+        ld hl,FCASE
+        bit 0,(hl)
+        pop hl
+        ret nz
+        sub 32
+        ret
+findbox:    dw 320
+            db 1 : dw s_findw
+            db 2,1,0 : dw s_bcancel, s_bfind
+            db 1
+            db 0
+FCASE:      db 0 : dw s_mcase
+            db 31 : dw FPAT
+FPAT:       ds 32
+FLEN:       db 0
+FFROM:      dw 0
+KEPT:       ds 33
+s_findw:    db "Find:",0
+s_bfind:    db "Find next",0
+s_mcase:    db "Match case",0
+
 ; ---- words ----------------------------------------------------------------------------------------------------------
 count:  ld hl,BUF
         ld bc,(LEN)
@@ -1862,12 +2013,16 @@ flags:  ld a,(MODE)
         ld (f_copy),a
         ld (f_paste),a
         ld (f_all),a
+        ld (f_find),a
+        ld (f_next),a
         ret
 .edit:  ld (f_new),a
         ld (f_open),a
         ld (f_save),a
         ld (f_as),a
         ld (f_all),a
+        ld (f_find),a
+        ld (f_next),a
         ld a,(UKIND)
         or a
         ld a,0
@@ -1911,7 +2066,7 @@ s4:     db "Save As..."
 e4:
 f_as    equ s4-2
         db 4,"Edit"
-        db 7
+        db 10
         db 5,0 : db e5-s5
 s5:     db "Undo   (Ctrl Z)"
 e5:
@@ -1934,6 +2089,15 @@ f_paste equ s8-2
 s9:     db "Select All   (Ctrl A)"
 e9:
 f_all   equ s9-2
+        db 0,0,0
+        db 10,0 : db e10-s10
+s10:    db "Find...   (Ctrl W)"
+e10:
+f_find  equ s10-2
+        db 11,0 : db e11-s11
+s11:    db "Find next   (Ctrl Q)"
+e11:
+f_next  equ s11-2
 
 ; ---- keys -----------------------------------------------------------------------------------------------------------
 key:    ld (WINP),ix
@@ -1991,7 +2155,7 @@ key:    ld (WINP),ix
         jr nz,.p1
         xor a
         ld (SELON),a
-        jr done
+        jp done
 .p1:    cp 176
         jr z,.del
         cp 12
@@ -2035,7 +2199,15 @@ key:    ld (WINP),ix
         jr nz,.c9
         call paste
         jr done
-.c9:    cp 9
+.c9:    cp 10
+        jr nz,.c10
+        call findbox_
+        jp flags
+.c10:   cp 11
+        jr nz,.c11
+        call findnext
+        jr done
+.c11:   cp 9
         ret nz
         ld hl,0
         ld (ANCH),hl
@@ -2057,7 +2229,7 @@ key.save:
 key.as: call do_saveas
         jp flags
 ; right Ctrl + letter: the menu's code
-ctrls:  db "n"-96,1, "o"-96,2, "s"-96,3, "z"-96,5, "x"-96,6, "c"-96,7, "v"-96,8, "a"-96,9, 0
+ctrls:  db "n"-96,1, "o"-96,2, "s"-96,3, "z"-96,5, "x"-96,6, "c"-96,7, "v"-96,8, "a"-96,9, "w"-96,10, "q"-96,11, 0
 
 ; C = an arrow or a page key, B = it as it came
 move:   ld a,b
@@ -2436,6 +2608,8 @@ dialog: call K_DLGSEL
         ld a,(MODE)
         cp 1
         jr z,fbdone
+        cp 4
+        jp z,found_
         cp 2
         ld a,c
         jr nz,.said

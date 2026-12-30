@@ -15,7 +15,7 @@ STYMASK equ $1F
 ALMASK  equ $60
 CR      equ 13
 LF      equ 10
-NCMD    equ 39
+NCMD    equ 43
 PGW_LET equ 468                 ; the text's width on paper (points = pixels): Letter and A4 less 72 point margins
 PGW_A4  equ 451
 PGH_LET equ 324                 ; and its height in units (648 and 698 points)
