@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { deflateSync, crc32 } from 'node:zlib';
-import { boot, diskOf, read, ok, eq, sections, runSections, PLANT, current, root, MENU, DLG } from './harness.mjs';
+import { boot, diskOf, read, ok, eq, sections, runSections, assemble, sym as ksym, PLANT, current, root, MENU, DLG, BMAP, PROGS, POOL, NBANK } from './harness.mjs';
 
 const LGP = read('build/lgp/PAINT.LGP');
 execFileSync('sjasmplus', ['--nologo', '--msg=war', '-Isrc', '-Iprograms', '--sym=build/fixtures/paint.sym', `-DOUT="build/fixtures/paint.LGP"`, 'programs/paint.asm'], { cwd: root });
@@ -432,5 +432,137 @@ sections.print = () => {
   console.log('  PostScript ' + f.length + ' bytes');
 };
 function unpackPal(d) { const a = sym.get('PAL'), data = d.data(d.w, (a & 0x1FFF) + 48); return data.slice(a & 0x1FFF, (a & 0x1FFF) + 48); }
+
+// ---- review fixes
+const s16 = (v) => (v << 16) >> 16;
+// picture 1 (but Paint's pattern strip) and the sprite shapes, as before Paint drew
+const outside = (d, what) => { d.kept(what); const now = d.video.ram.slice(48 * 8192, 50 * 8192); let n = 0; for (let i = 0; i < now.length; i++) if (now[i] !== d.strays[i]) n++; eq(n, 0, what + ': sprite bank bytes changed'); };
+sections.float_clip = () => {
+  // a float hanging over the right and bottom, dropped by Cut: what is selected afterwards is on the canvas
+  const d = machine(41);
+  d.path([d.at(10, 10), d.at(100, 100)]);
+  d.ctl('a'); d.ctl('c'); d.ctl('v'); d.ctl('x'); d.drawn();
+  must([s16(d.v('SELX')), s16(d.v('SELY')), d.v('SELW'), d.v('SELH')], [16, 16, 496, 368], 'the selection is clipped');
+  outside(d, 'cut of a float past the edge');
+  d.pick(T.pencil); d.same('cut'); d.paintOk('cut');
+  // Invert of one dragged past the bottom
+  const e = machine(42);
+  e.pick(T.hand); e.path([[200, 300], [200, 100]]);
+  e.pick(T.select); e.path([e.at(100, 300), e.at(200, 370)]); e.path([e.at(150, 330), e.at(150, 370)]);
+  menu(e, 'Edit', 6); e.drawn();
+  ok(s16(e.v('SELY')) + e.v('SELH') <= H, 'invert: the selection is on the canvas');
+  outside(e, 'invert of a float past the bottom');
+  // wholly off the canvas: nothing left selected, and Invert does not take everything instead
+  const g = machine(43);
+  g.pick(T.select); g.path([g.at(100, 10), g.at(140, 30)]); g.path([g.at(120, 20), [120, 0]]);
+  eq([g.b8('FLOAT'), s16(g.v('SELY')) + g.v('SELH') <= 0], [1, true], 'the float is off the canvas');
+  g.paintOk('the marquee of a float above the view stays in the view');
+  menu(g, 'Edit', 6); g.drawn();
+  eq([g.b8('SEL'), g.count(15)], [0, W * H], 'gone, nothing inverted');
+  g.pick(T.pencil); g.same('after it');
+  outside(g, 'a float above the canvas dropped');
+};
+const asks = (d, what) => {
+  eq(d.b8('DIRTY'), 1, what + ': marked');
+  ok(d.title(d.w).endsWith(' *'), what + ': the title says so, ' + d.title(d.w));
+  d.click(20, 28); d.drawn();
+  ok(d.peek(DLG) >= 3, what + ': closing asks'); ok(d.order().includes(d.w), what + ': still open');
+};
+sections.marks = () => {
+  const d = machine(44); d.pick(T.fat); d.drawn(); d.click(300, 200); d.drawn();
+  must(d.b8('DIRTY'), 1, 'FatBits'); asks(d, 'a FatBits dot');
+  const e = machine(45); e.path([e.at(10, 10), e.at(100, 100)]); e.ctl('a'); e.ctl('c'); saveAs(e);
+  eq(e.b8('DIRTY'), 0, 'saved'); e.ctl('v'); e.drawn(); asks(e, 'a paste');
+  const g = machine(46); g.pat(3); menu(g, 'Options', 5); g.drawn(); g.click(VX + 24, VY + 24); g.drawn(); asks(g, 'a pattern dot');
+};
+sections.reclick = () => {
+  const d = machine(47);
+  d.pick(T.rect); d.warp(...d.at(50, 50)); d.buttonDown(); d.warp(...d.at(90, 90)); d.turn();
+  d.whileBusy(() => { d.nk[1] = 0; d.run(3); d.warp(...d.at(200, 200)); d.nk[1] |= 0x80; d.run(3); });
+  d.warp(...d.at(240, 240)); d.turn(); d.buttonUp(); d.drawn();
+  must(d.dot(50, 50), 0, 'the first rectangle is in the picture'); eq(d.dot(240, 240), 0, 'the second too'); d.same('reclick');
+};
+sections.print_replace = () => {
+  const d = machine(48, { 'PICTURE.PS': Buffer.from('a letter from Write') });
+  const head = () => Buffer.from(d.disk.get('PICTURE.PS')).toString('latin1').slice(0, 8);
+  const print = () => { d.ctl('p'); d.arm(); d.press(['\n']); d.drawn(); d.run(100); d.settle(); };
+  print();
+  must(d.peek(DLG) >= 3, true, 'asked'); eq(head(), 'a letter', 'not yet replaced');
+  d.arm(); d.dlgClick(0); d.drawn(); d.run(300); d.settle();
+  eq([head(), d.peek(DLG) >= 3], ['a letter', false], 'Cancel keeps the file');
+  print(); d.dlgClick(1); d.drawn(); d.run(600); d.settle();
+  eq(head(), '%!PS-Ado', 'Replace writes it');
+};
+sections.fat_odd = () => {
+  const d = machine(31); d.path([d.at(10, 10), d.at(400, 250)]);
+  const g = d.geom(d.w); d.drag(g.x + g.w - 6, 2 * (g.y + g.h) - 6, g.x + 300, 2 * g.y + 300); d.drawn();
+  d.press(['f']); d.drawn();
+  const n = d.v('VW') >> 3, fx = d.v('FX0'), fy = d.v('FY0');
+  must(n & 1, 1, 'an odd number of columns: ' + n);
+  // noise in the canvas, painted again: every column must show it
+  const base = d.base(); for (let i = 0; i < 96 * 1024; i++) d.video.ram[base + i] = (i * 7 + (i >> 8) * 13) & 255;
+  d.press(['f']); d.press(['f']); d.drawn();
+  let bad = 0;
+  for (let y = 0; y < d.v('VH') >> 3; y++) for (let x = 0; x < n; x++) if (d.pixel(d.v('VX') + x * 8 + 3, d.v('VY') + y * 8 + 3) !== d.dot(d.v('FX0') + x, d.v('FY0') + y)) bad++;
+  eq(bad, 0, 'the FatBits view shows the canvas, the last column too');
+};
+sections.bad_file_colours = () => {
+  const good = (() => { const d = machine(13); saveAs(d); return Buffer.from(d.disk.get('PICTURE.PNT')); })();
+  const cut = Buffer.from(good.subarray(0, good.length - 40)); cut.set([1, 2, 3], 9 + 12); cut[57] ^= 0xFF;
+  const d = machine(14, { 'CUT.PNT': cut });
+  const kept = () => { const a = sym.get('PATS') & 0x1FFF; return [[...unpackPal(d)].join(), [...d.data(d.w, a + 128).slice(a, a + 128)].join()]; };
+  const before = kept();
+  openFile(d, 'c', 100); d.arm(); d.press(['\n']); d.drawn(); d.ctl('z');
+  must(kept(), before, 'the colours and patterns after a cut file');
+};
+sections.fill_own = () => {
+  for (const fat of [false, true]) {
+    const d = machine(49 + fat); d.pick(T.line); d.path([d.at(200, 140), d.at(260, 140)]);
+    if (fat) { d.pick(T.fat); d.drawn(); }
+    d.ink(15); d.pick(T.bucket); d.click(300, 250); d.drawn(); d.ctl('z');
+    if (fat) eq(d.dot(230, 140), 15, 'FatBits: Undo still takes back the line');
+    else must(d.dot(230, 140), 15, 'Undo still takes back the line');
+  }
+};
+sections.marquee_gone = () => {
+  // a selection in the corner, clear of the boxes: Save to the name it has (no box at all), and Print
+  for (const [what, go] of [['save', (d) => { d.ctl('s'); d.run(200); d.settle(); d.drawn(); }], ['print', (d) => { d.ctl('p'); d.arm(); d.press(['\n']); d.settle(); d.run(600); d.settle(); d.drawn(); }]]) {
+    const d = machine(51); saveAs(d); d.pick(T.select); d.path([d.at(0, 0), d.at(30, 20)]);
+    if (what === 'save') must(d.b8('SEL'), 1, 'a selection');
+    go(d); eq(d.b8('SEL'), 0, what + ': no selection'); d.same(what + ': the marquee is gone');
+  }
+};
+// kernel: a closed program's float is forgotten
+sections.float_unload = () => {
+  const d = machine(52);
+  d.path([d.at(10, 10), d.at(100, 100)]);
+  const progs = () => d.bytes(PROGS, BMAP - PROGS).join();
+  const was = progs();
+  d.ctl('a'); d.ctl('c'); d.ctl('v'); d.drawn();
+  const owned = (who) => d.bytes(BMAP + POOL, NBANK - POOL).filter((b) => b === who).length;
+  eq([owned(255), owned(d.w + 1) >= 13 + 3], [13, true], 'the clipboard\'s and the float\'s banks are marked in the bank map');
+  eq(progs(), was, 'and nothing else: the program records are as they were');
+  const held = () => d.memory.ram[6 * 8192 + (ksym.get('pict.PICN') & 0x1FFF) + 1];
+  ok(held() > 0, 'a float is held');
+  d.click(20, 28); d.drawn(); d.arm(); d.press(['d']); d.drawn();
+  eq(d.order().includes(d.w), false, 'closed');
+  must(held(), 0, 'its slot is emptied');
+};
+// kernel: BREAK on another program leaves Paint its colours
+sections.break_palette = () => {
+  const d = machine(53, { 'HANGK.LGP': assemble('HANGK', 'tests/fixtures/hangkey.asm') }, ['HANGK']);
+  d.ink(4); menu(d, 'Options', 4); d.arm(); for (let i = 0; i < 6; i++) d.press(['^', '0']); for (const c of 'ff0000') d.press([c]); d.press(['\n']); d.drawn();
+  const red = [...d.video.colour(4)].join();
+  let z = d.geom(d.w); d.click(z.x + z.w - 14, 2 * z.y + 8); d.drawn();
+  z = d.geom(d.w); d.drag(z.x + z.w - 6, 2 * (z.y + z.h) - 6, z.x + 200, 2 * z.y + 260); d.drawn();
+  const list = d.wins().find((w) => w.n !== d.w && w.n !== d.before.HANGK);
+  if (list) { d.click(list.x + list.w - 30, 2 * list.y + 8); d.drawn(); d.click(list.x + 20, 2 * list.y + 8); d.drawn(); }
+  const h = d.geom(d.before.HANGK); d.click(h.x + h.w - 16, 2 * h.y + 8); d.drawn();
+  eq(d.order()[0], d.before.HANGK, 'the other program in front');
+  d.down(['^', 'h']); d.run(8); d.up(['^', 'h']); d.run(60);
+  d.down(['^', ' ']); d.run(110); d.up(['^', ' ']); d.run(20); d.settle(); d.drawn();
+  eq(d.order(), [d.w], 'the stuck one is gone');
+  must([...d.video.colour(4)].join(), red, 'Paint keeps its colours');
+};
 
 runSections();

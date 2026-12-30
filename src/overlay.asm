@@ -93,3 +93,4 @@ x_vflood:       OVER ov_pic, pict.K_VFLOOD
 x_pattern:      OVER ov_pic, pict.K_PATTERN
 x_picput:       OVER ov_pic, pict.K_PICPUT
 x_picinfo:      OVER ov_pic, pict.K_PICINFO
+x_floatoff:     OVER ov_pic, pict.floatoff

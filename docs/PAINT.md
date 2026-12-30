@@ -117,7 +117,8 @@ a place, clipped (`K_BLIT` from the clipboard). How `.WRI` stores a picture is s
 ## 6. Printing
 No printer port: File > Print writes `NAME.PS`, as Write does, on Letter or A4. Level 2 PostScript: an `/Indexed
 /DeviceRGB` colour space with the picture's 16 colours, a 4-bit image, data through `/ASCII85Decode` and
-`/RunLengthDecode` (the file's PackBits rows, without row types 1 and 2). Scaled to the page width inside 72 point margins
+`/RunLengthDecode` (the file's PackBits rows, without row types 1 and 2). An existing `NAME.PS` is replaced only after asking.
+Scaled to the page width inside 72 point margins
 (512 dots = 468 points on Letter). Typical 5-40K, worst 125K (about 16 s).
 
 ## 7. Kernel additions (API 13; added at the end of the table)

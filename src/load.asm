@@ -324,7 +324,7 @@ unload: push af
         cp (hl)
         jr nz,.pal
         ld (hl),0
-.pal:
+.pal:   call x_floatoff           ; and its float picture (slot 1), while the banks still say whose
         ld hl,BMAP+POOL
         ld b,NBANK-POOL
 .f:     ld a,(hl)

@@ -193,11 +193,18 @@ skip:   push de
         ret
 
 ; ---- save ------------------------------------------------------------------------------------------------------------
-save:   ld a,(FLOAT)
+; the float dropped and no selection; its marquee repainted away
+unsel:  ld a,(FLOAT)
         or a
         call nz,dropfloat
+        ld a,(SEL)
+        or a
+        ret z
         xor a
         ld (SEL),a
+        jp inval
+save:   call unsel
+        xor a
         ld (FAILED),a
         ld hl,NAME
         call K_WOPEN
@@ -342,15 +349,8 @@ load:   ld a,(FLOAT)
         inc hl
         djnz .m
         call saveundo           ; from here the picture changes: Undo gives it back
-        ld hl,PAL
-        ld b,48
-.q:     call getb
-        jp c,.bad
-        ld (hl),a
-        inc hl
-        djnz .q
-        ld hl,PATS
-        ld b,128
+        ld hl,ROW1              ; colours and patterns wait here until the rows are good
+        ld b,48+128
 .r:     call getb
         jp c,.bad
         ld (hl),a
@@ -433,6 +433,13 @@ load:   ld a,(FLOAT)
         sbc hl,de
         jp c,.row
         call K_RCLOSE
+        ld hl,ROW1
+        ld de,PAL
+        ld bc,48
+        ldir
+        ld de,PATS
+        ld bc,128
+        ldir
         call applypal
         xor a
         ld (DIRTY),a
@@ -462,6 +469,12 @@ wantprint:
         xor a
         ld (MODE),a
         ret
+replans:xor a                   ; "Replace NAME.PS?": Replace is button 1
+        ld (MODE),a
+        ld a,c
+        dec a
+        jp z,printgo
+        ret
 printans:
         xor a
         ld (MODE),a
@@ -490,11 +503,20 @@ printans:
 .e:     ld hl,s_ps
         ld bc,4
         ldir
-        ld a,(FLOAT)
+        ld hl,QBUF
+        call K_FDFIND
         or a
-        call nz,dropfloat
+        jr nz,printgo           ; not there (or no card: the write says so)
+        ld a,7
+        ld (MODE),a
+        ld hl,repbox
+        call K_DIALOG
+        ret nc
         xor a
-        ld (SEL),a
+        ld (MODE),a
+        ret
+printgo:call unsel
+        xor a
         ld (FAILED),a
         ld hl,QBUF
         call K_WOPEN

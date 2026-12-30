@@ -1177,7 +1177,9 @@ mkdirty:ld a,(DIRTY)
         push bc
         push de
         push hl
+        push ix
         call retitle
+        pop ix
         pop hl
         pop de
         pop bc
@@ -2502,7 +2504,16 @@ mul8:   ld hl,0
         ret
 
 ; ---- the bucket ------------------------------------------------------------------------------------------------------------
-fill:   call saveundo
+fill:   ld a,(PAT)
+        or a
+        jr nz,.do
+        ld hl,(PTX)
+        ld de,(PTY)
+        call dotat
+        ld hl,INK
+        cp (hl)
+        ret z
+.do:    call saveundo
         call retitle
         ld a,(PAT)
         or a
@@ -2518,8 +2529,6 @@ fill:   call saveundo
         or a
         jr nz,.pat
         ld a,(INK)
-        cp c
-        ret z
         ld hl,(PTX)
         ld de,(PTY)
         call K_VFLOOD
@@ -3144,7 +3153,7 @@ vfill:  push bc
         ld de,(VF0)
         or a
         sbc hl,de
-        jr c,.no
+        jp m,.no                ; (signed: wholly outside the view)
         jr z,.no
         ld (GA+4),hl
         ld hl,(VF0)
@@ -3162,7 +3171,7 @@ vfill:  push bc
         ld de,(VF0)
         or a
         sbc hl,de
-        ret c
+        ret m
         ret z
         ld (GA+6),hl
         ld hl,(VF0)
@@ -3386,8 +3395,8 @@ dropfloat:
         ld de,(RX0)
         or a
         sbc hl,de
-        jp c,.gone
-        jp z,.gone
+        jp m,.none            ; (signed: wholly left of or above the canvas is negative)
+        jp z,.none
         ld (RW),hl
         ld hl,(SELY)
         ld de,0
@@ -3401,8 +3410,8 @@ dropfloat:
         ld de,(RY0)
         or a
         sbc hl,de
-        jp c,.gone
-        jp z,.gone
+        jp m,.none
+        jp z,.none
         ld (RH),hl
         ; the source: (left - x) / 2 + (top - y) * w / 2
         ld hl,(RX0)
@@ -3461,6 +3470,17 @@ dropfloat:
         ld hl,BLK
         call K_BLIT
         call mkdirty
+        ld hl,(RX0)             ; a selection left behind is what was written: never past the canvas (cut, copy, invert)
+        ld (SELX),hl
+        ld hl,(RY0)
+        ld (SELY),hl
+        ld hl,(RW)
+        ld (SELW),hl
+        ld hl,(RH)
+        ld (SELH),hl
+        jr .gone
+.none:  xor a                   ; wholly off the canvas: no selection left
+        ld (SEL),a
 .gone:  xor a
         ld (FLOAT),a
         ld (PUT),a
@@ -3572,7 +3592,7 @@ paste:  ld a,0
         inc a
         ld (SEL),a
         ld (FLOAT),a
-        ld (DIRTY),a
+        call mkdirty
         jp inval
 selall: ld a,(FLOAT)
         or a
@@ -3593,7 +3613,12 @@ selall: ld a,(FLOAT)
         jp inval
 invert: ld a,(FLOAT)
         or a
-        call nz,dropfloat
+        jr z,.go
+        call dropfloat
+        ld a,(SEL)              ; a float wholly off the canvas is gone: not "everything"
+        or a
+        jp z,refresh
+.go:
         call saveundo
         ld hl,0                 ; the selection, or everything
         ld (RX0),hl
@@ -3764,8 +3789,9 @@ drawfat:ld hl,0
         ld (BLK+9),a
         ld hl,(VW)
         call div8
+        inc hl
         srl h
-        rr l                    ; bytes: dots / 2
+        rr l                    ; bytes: dots / 2, rounded up (an odd view width)
         ld (BLK+5),hl
         ld (BLK+11),hl
         ld (BLK+13),hl
@@ -4101,8 +4127,7 @@ onedot: ld hl,(DOTX)
         ld (BLK+2),hl
         ld hl,BLK
         call K_BLIT
-        ld a,1
-        ld (DIRTY),a
+        call mkdirty
         ; the screen: if it is in the fat view
         ld hl,(DOTX)
         ld de,(FX0)
@@ -4146,7 +4171,14 @@ onedot: ld hl,(DOTX)
 fatfill:call fatdot
         ld (FCX),hl
         ld (FCY),bc
-        call saveundo
+        ld a,(PAT)
+        or a
+        jr nz,.do
+        call dotc               ; (HL, BC: the dot)
+        ld hl,INK
+        cp (hl)
+        ret z
+.do:    call saveundo
         call retitle
         ld a,(PAT)
         or a
@@ -4196,8 +4228,6 @@ dofill: ld hl,(PTX)
         or a
         jr nz,.pat
         ld a,(INK)
-        cp c
-        ret z
         ld hl,(PTX)
         ld de,(PTY)
         call K_VFLOOD
@@ -4382,8 +4412,7 @@ pedclick:
         call pedrow
         xor c
         ld (hl),a
-        ld a,1
-        ld (DIRTY),a
+        call mkdirty
         jp inval
 .done:  cp 8*PEDS+8
         ret c
@@ -4502,12 +4531,7 @@ key:    ld (WINP),ix
         ld a,(MODE)
         or a
         ret nz
-        ld a,c
-        cp KEY_CLOSE
-        jp z,closing
-        cp 2
-        jp z,click
-        ld a,(OP)               ; a key while dragging: the drag ends first
+        ld a,(OP)               ; a key, a press or the close box while dragging: the drag ends first
         or a
         jr z,.k
         push bc
@@ -4517,6 +4541,11 @@ key:    ld (WINP),ix
         ld (OP),a
         pop bc
 .k:     ld a,c
+        cp KEY_CLOSE
+        jp z,closing
+        cp 2
+        jp z,click
+        ld a,c
         cp 3
         jp z,menukey
         cp "f"
@@ -4700,6 +4729,8 @@ dialog: call K_DLGSEL
         jr z,.asked
         cp 4
         jp z,printans
+        cp 7
+        jp z,replans
         cp 5
         jr z,.col
         xor a                   ; an alert's OK
@@ -4825,6 +4856,8 @@ s_nofile:db "Cannot read that picture.",0
 s_nowrite:db "Cannot write the file.",0
 s_print:db "Print to a .PS file on the card",0
 s_prn:  db "Print",0
+s_repq: db "Replace the file on the card?",0
+s_repl: db "Replace",0
 s_letter:db "Letter",0
 s_a4:   db "A4",0
 askbox: dw 320
@@ -4844,6 +4877,11 @@ colbox: dw 320
         db 2, 1, 0 : dw s_canc, s_ok
         db 0
         db 6 : dw HEX
+repbox: dw 320
+        db 2+128 : dw s_repq, QBUF
+        db 2, 1, 0 : dw s_canc, s_repl
+        db 0
+        db 0
 printbox:
         dw 320
         db 1 : dw s_print

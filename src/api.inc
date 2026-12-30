@@ -159,7 +159,8 @@ K_VIEW     equ $01C3            ; GA x, y, w, h: screen pixels, screen lines, on
                                 ; Carry (outside draw) = may not draw now (not in front, menu or box up, damage waiting)
 K_VDRAW    equ $01C6            ; A = 4 box (x, y, w, h), 7 line (x, y; to x, y; first dot left out), 8 point, 14 circle
                                 ; (x, y centre, w radius), 5 box from the pattern strip; E = colour; GA from the view's
-                                ; corner, lines. Clipped to the view. Not from draw (except 5)
+                                ; corner, lines. Clipped to the view. Not from draw (except 5; from draw, 5 is clipped to
+                                ; the view only, not to what is being painted or the windows above)
 K_VFLOOD   equ $01C9            ; A = colour, HL = x, DE = y (view): fill the seed's colour, within the view. Carry = stopped
 K_PATTERN  equ $01CC            ; HL = 8 bytes (a row each), D = ink, E = paper: the pattern K_VDRAW 5 uses
 K_PALETTE  equ $01CF            ; IX = my window, HL = 48 bytes (RGB of 16 entries, 4-14 used), 0 none: my palette while

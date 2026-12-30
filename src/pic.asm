@@ -1006,6 +1006,22 @@ PICB:   db 0,0                  ; first bank, how many (0 = none), width, height
 PICN:   db 0,0
 PICWW:  dw 0,0
 PICHH:  dw 0,0
+; C = a window + 1 being unloaded: the float (slot 1) forgotten if it is that window's. Keeps BC.
+floatoff:
+        ld a,(PICN+1)
+        or a
+        ret z
+        ld a,(PICB+1)
+        ld e,a
+        ld d,0
+        ld hl,BMAP
+        add hl,de
+        ld a,(hl)
+        cp c
+        ret nz
+        xor a
+        ld (PICN+1),a
+        ret
 ; A = slot: B = the owner its banks carry, E = the slot, carry if it holds nothing
 slot:   ld e,a
         ld d,0
@@ -1025,10 +1041,8 @@ slot:   ld e,a
         ld a,(PWHO)
         inc a
         ld b,a
-.ow:    ld hl,BMAP
-        ld a,c
-        add a,l
-        ld l,a
+.ow:    ld a,c
+        call bmapat
         ld a,(hl)
         cp b
         scf
@@ -1161,9 +1175,7 @@ K_PICPUT:
         cp NBANK
         scf
         ret z
-        add a,BMAP&255
-        ld l,a
-        ld h,BMAP/256
+        call bmapat
         ld a,(hl)
         or a
         jr z,.free
@@ -1267,9 +1279,7 @@ K_PICPUT:
         ; the old contents go, the new are recorded
         call picfree
         ld a,(NEWB)
-        add a,BMAP&255
-        ld l,a
-        ld h,BMAP/256
+        call bmapat
         ld a,(NB)
         ld b,a
         ld a,(OWNER)
@@ -1319,14 +1329,19 @@ bankpos:ld c,a
         ld a,b
         and $1F
         ret
+; A = a bank: HL = its byte in BMAP, which crosses a page (bank 32 up). Keeps BC, DE.
+bmapat: add a,BMAP&255
+        ld l,a
+        adc a,BMAP/256
+        sub l
+        ld h,a
+        ret
 ; the slot PB_+0 emptied
 picfree:ld a,(PB_)
         call slot
         jr c,.clear
         ld a,c
-        add a,BMAP&255
-        ld l,a
-        ld h,BMAP/256
+        call bmapat
         ld a,(PB_)
         ld e,a
         ld d,0

@@ -35,7 +35,12 @@ picrec: REG $52,0
         xor a
         ld (INDRAW),a
         ld (V2OPEN),a
-        ld (PALWIN),a
+        ld a,(PWHO)             ; the stopped program's palette goes; another's stays
+        inc a
+        ld hl,PALWIN
+        cp (hl)
+        ret nz
+        ld (hl),0
         ret
 
 ; the palette of the front window's program, or the desk's (entries 4-14 only: 0-3 and 15 stay)
