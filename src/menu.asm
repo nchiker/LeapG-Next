@@ -233,6 +233,7 @@ menuopen:
         call sprites_off
         call flush              ; nothing stale may come over it later
         call G_NOCLIP
+        call mssave             ; what the menu will cover
         xor a                   ; the shadow
         call G_SETCOL
         call .box
@@ -474,7 +475,13 @@ menuclose:
         ld de,512
         ld bc,8
         call damage
-        call menuh
+        ld a,(MSAVED)           ; copied back; else painted again
+        or a
+        jr z,.paint
+        ld a,1
+        call mscopy
+        ret nc
+.paint: call menuh
         ld a,l
         add a,12
         ld c,a
@@ -487,6 +494,89 @@ menuclose:
         ex de,hl
         ld hl,(MX0)
         jp damage
+
+; ---- the screen under the menu, kept in video banks 50-61 while it is open ----------------------------------------
+; Those banks are otherwise unused while a menu is up (48 and 49 are the sprites' shapes, 56-61 FILL's work maps, and no
+; program runs to fill). By DMA, a line at a go: nothing is painted under an open menu, so it comes back as it was.
+MSHIGH  equ 6                   ; video address $064000 (bank 50) holds line 16 on, 256 bytes a line
+; the rectangle: from line 16 to the shadow's foot, the box and the shadow across. Keeps it for the way back.
+mssave: ld hl,(MX0)
+        srl h
+        rr l
+        ld a,l
+        ld (MSX),a
+        ld hl,(MX0)
+        ld de,(MW)
+        add hl,de
+        ld de,8+1
+        add hl,de
+        ld de,512
+        call umin
+        srl h
+        rr l                    ; past the last byte (up to 256)
+        ld a,(MSX)
+        ld e,a
+        ld d,0
+        or a
+        sbc hl,de
+        ld (MSLEN),hl
+        call menuh
+        add hl,hl
+        ld de,8
+        add hl,de               ; 2 * (12 + the height) - 16
+        ld de,384-16
+        call umin
+        ld (MSLINES),hl
+        xor a
+        call mscopy
+        ld a,0
+        jr c,.no
+        inc a
+.no:    ld (MSAVED),a
+        ret
+; A = 0 keep, 1 bring back. Carry = the DMA refused.
+mscopy: ld (MSDIR),a
+        call G_SYNC
+        ld a,2                  ; video to video
+        ld (DMAD),a
+        ld (DMAD+4),a
+        ld a,(MSX)
+        ld (DMAD+1),a
+        ld (DMAD+5),a
+        ld hl,(MSLEN)
+        ld (DMAD+8),hl
+        xor a
+        ld (DMAD+10),a
+        ld (DMAD+11),a
+        ld hl,16                ; HL = the screen line
+        ld bc,(MSLINES)
+.l:     push bc
+        push hl
+        ld de,MSHIGH*256+$40-16 ; DE = the kept line's address / 256
+        ex de,hl
+        add hl,de
+        ex de,hl                ; DE = kept, HL = screen
+        ld a,(MSDIR)
+        or a
+        jr z,.to
+        ex de,hl
+.to:    ld (DMAD+2),hl          ; from
+        ld (DMAD+6),de          ; to
+        call dmarun
+        pop hl
+        pop bc
+        ret c
+        inc hl
+        dec bc
+        ld a,b
+        or c
+        jr nz,.l
+        ret
+MSAVED: db 0
+MSDIR:  db 0
+MSX:    db 0
+MSLEN:  dw 0
+MSLINES:dw 0
 
 ; A = the row at ATX, ATY that does something, 255 none
 rowat:  ld hl,(ATY)

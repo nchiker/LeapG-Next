@@ -19,7 +19,8 @@ Before step 2 the kernel had about 700 bytes free below `$6800`, Write about 623
    (`LX`: extra code and data banks, checked before any is taken); `BMAP` records the owning window; per-program page
    table at `$6F00`; `K_BANK` (show my page in slot 5) and `K_MOVE` (DMA between my pages). Base slot 5 is mapped at each
    call; menu and dialog blocks live where they stay mapped.
-4. Chip audit's kernel calls (scroll by copy, DMA in `G_IMAGE`, menu restore).
+4. Chip audit's kernel calls (done, lab only; API 13): `K_SCROLL` (Notepad and Write use it), `G_IMAGE` by DMA, a menu
+   closed by copying back what it covered (kept in video banks 50-61, `src/menu.asm`). Tests: `tests/chip.mjs`.
 5. **Write restructured, no new features** except a longer document and `WRI2`: resident core in slot 4; slot 5 a command
    overlay or a page of text; 32K characters and 32K attributes; own banks for the line table and Undo. The attribute byte
    becomes an index into a style table and a return's byte an index into a ruler table, so the format changes once.

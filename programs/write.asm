@@ -1097,6 +1097,7 @@ update: ld a,(MODE)
         call findcl
         call rows
         call effect
+        call shift              ; rows that only moved: by the chip
         ld a,255
         ld (FIRSTY),a
         xor a
@@ -1118,9 +1119,11 @@ update: ld a,(MODE)
         jr .next
 .diff:  ld a,(RI)
         call sigat
+        ld a,(COPIED)           ; (after a copy an old place is under a new row, or below them all)
+        or a
         ld c,(ix+0)             ; where it was
         ld b,(ix+1)
-        call .band
+        call z,.band
         ld a,(NEW)
         ld c,a
         ld a,(NEW+1)
@@ -1135,7 +1138,17 @@ update: ld a,(MODE)
         inc a
         cp MAXR
         jr c,.r
-        ld a,(LASTY)
+        ld a,(COPIED)
+        or a
+        jr z,.one
+        call newend             ; A = the foot of the last row now
+        ld c,a
+        ld a,(OLDEND)
+        sub c
+        jr c,.one
+        ld b,a
+        call .band
+.one:   ld a,(LASTY)
         ld c,a
         ld a,(FIRSTY)
         ld b,a
@@ -1182,10 +1195,10 @@ update: ld a,(MODE)
         ld ix,(WINP)
         ld l,(ix+WIN_W)
         ld h,(ix+WIN_W+1)
-        ld de,-11
+        ld de,-10               ; the bar's own columns: draw then leaves the rows alone
         add hl,de
         push hl
-        ld de,8
+        ld de,6
         add hl,de
         ex de,hl
         ld a,(AREAH)
@@ -1251,6 +1264,249 @@ status: ld hl,STSIG
         ret
 .no:    inc hl
         ret
+
+; Rows that are on the screen already, at another height (the text scrolled, or a line came or went), are moved by the
+; chip (K_SCROLL) and their signatures written for the new places. A block of rows that stand one under another, old and
+; new alike but for the height, moved whole. COPIED = 1 if it was: update then knows the old places are covered.
+shift:  xor a
+        ld (COPIED),a
+        ld hl,(TOP)             ; only where the lines on show can have moved
+        ld de,(SBSIG)
+        or a
+        sbc hl,de
+        jr nz,.may
+        ld hl,(NL)
+        ld de,(SBSIG+2)
+        or a
+        sbc hl,de
+        ret z
+.may:   ld ix,(WINP)            ; and the window is as it was painted
+        ld l,(ix+WIN_W)
+        ld h,(ix+WIN_W+1)
+        ld de,(LASTW)
+        or a
+        sbc hl,de
+        ret nz
+        ld a,(LASTH)
+        cp (ix+WIN_H)
+        ret nz
+        xor a                   ; the first row that differs
+.f:     ld (SHA),a
+        ld hl,NR
+        cp (hl)
+        ret nc
+        call newsig
+        ld a,(SHA)
+        call sigat
+        ld a,(NEW)
+        cp (ix+0)
+        jr nz,.a
+        call alike
+        jr nz,.a
+        ld a,(SHA)
+        inc a
+        jr .f
+.a:                             ; that row or one after it: an old row elsewhere that shows the same
+.anchor:ld a,(SHA)
+        call newsig
+        ld hl,(NEW+10)          ; (empty lines are all alike: they say nothing about where a block went)
+        ld de,2
+        or a
+        sbc hl,de
+        jr c,.nexta
+        xor a
+.k:     ld (SHK),a
+        call sigat
+        ld a,(NEW)
+        cp (ix+0)
+        jr z,.nextk             ; (where it is: nothing to move)
+        call alike
+        jr z,.got
+.nextk: ld a,(SHK)
+        inc a
+        cp MAXR
+        jr c,.k
+.nexta: ld hl,SHA
+        inc (hl)
+        ld a,(hl)
+        ld hl,NR
+        cp (hl)
+        jr c,.anchor
+        ret
+.got:   ld a,(ix+0)
+        ld (SHY0),a             ; from
+        ld c,a
+        ld a,(NEW)
+        ld (SHY1),a             ; to
+        sub c
+        ld (SHDY),a
+        ld a,(NEW+1)
+        ld (SHH),a
+        ld a,1                  ; how far the two go on alike
+        ld (SHN),a
+.more:  ld a,(SHN)
+        ld hl,SHK
+        add a,(hl)
+        cp MAXR
+        jr nc,.go
+        ld a,(SHN)
+        ld hl,SHA
+        add a,(hl)
+        ld hl,NR
+        cp (hl)
+        jr nc,.go
+        call newsig
+        ld a,(SHN)
+        ld hl,SHK
+        add a,(hl)
+        call sigat
+        call alike
+        jr nz,.go
+        ld a,(NEW)
+        sub (ix+0)
+        ld hl,SHDY
+        cp (hl)
+        jr nz,.go
+        ld a,(NEW+1)
+        ld hl,SHH
+        add a,(hl)
+        ld (hl),a
+        ld hl,SHN
+        inc (hl)
+        jr .more
+.go:    ld a,(AREAH)            ; both inside the text's room
+        add a,TY
+        ld c,a
+        ld a,(SHY0)
+        ld hl,SHH
+        add a,(hl)
+        ret c
+        ld b,a
+        ld a,c
+        cp b
+        ret c
+        ld a,(SHY1)
+        add a,(hl)
+        ret c
+        ld b,a
+        ld a,c
+        cp b
+        ret c
+        ld c,TY                 ; the foot of the rows on the screen now
+        xor a
+.old:   push af
+        call sigat
+        ld a,(ix+1)
+        or a
+        jr z,.o
+        add a,(ix+0)
+        cp c
+        jr c,.o
+        ld c,a
+.o:     pop af
+        inc a
+        cp MAXR
+        jr c,.old
+        ld a,c
+        ld (OLDEND),a
+        ld ix,(WINP)            ; left of the scroll bar, then the strip right of it
+        ld l,(ix+WIN_W)
+        ld h,(ix+WIN_W+1)
+        ld de,-10
+        add hl,de
+        ex de,hl
+        ld hl,0                 ; (the frame's columns are the same in every row: whole bytes)
+        call .copy
+        ret c
+        ld ix,(WINP)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        ld hl,-4
+        add hl,de
+        push hl
+        push de
+        call .copy
+        pop de
+        pop hl
+        jr nc,.sigs
+        ld a,(SHY1)
+        ld b,a
+        ld a,(SHH)
+        add a,b
+        ld c,a
+        ld ix,(WINP)
+        call K_INVWIN
+.sigs:  ld a,1
+        ld (COPIED),a
+.s:     ld hl,SHN               ; the rows moved: as they are now
+        dec (hl)
+        ld a,(hl)
+        ld hl,SHA
+        add a,(hl)
+        push af
+        call newsig
+        pop af
+        call sigat
+        push ix
+        pop de
+        ld hl,NEW
+        ld bc,SIGLEN
+        ldir
+        ld a,(SHN)
+        or a
+        jr nz,.s
+        ret
+; HL = x0, DE = x1: the block from SHY0 to SHY1. Carry = not done.
+.copy:  ld a,(SHY0)
+        ld b,a
+        ld a,(SHH)
+        add a,b
+        ld c,a
+        ld a,(SHY1)
+        ld ix,(WINP)
+        jp K_SCROLL
+; A = a row: NEW = what it shows now
+newsig: ld (RI),a
+        jp rowsig
+; IX = a kept row: Z = it shows what NEW shows, wherever it stands
+alike:  push ix
+        pop hl
+        inc hl
+        ld a,(hl)               ; (no row: its height 0)
+        or a
+        jr z,.no
+        ld de,NEW+1
+        ld b,SIGLEN-1
+.c:     ld a,(de)
+        cp (hl)
+        ret nz
+        inc hl
+        inc de
+        djnz .c
+        ret
+.no:    or 1
+        ret
+; A = the foot of the last row as it is now
+newend: ld a,(NR)
+        or a
+        ld a,TY
+        ret z
+        ld a,(NR)
+        dec a
+        call newsig
+        ld a,(NEW)
+        ld hl,NEW+1
+        add a,(hl)
+        ret
+SHA:    db 0                    ; the row it goes to
+SHK:    db 0                    ; the row it was
+SHN:    db 0                    ; how many
+SHY0:   db 0                    ; from, to, down by
+SHY1:   db 0
+SHDY:   db 0
+SHH:    db 0
+OLDEND: db 0
+COPIED: db 0
 
 ; TOP moved so that the caret's line shows
 visible:call findcl
@@ -3997,6 +4253,42 @@ tick:   ld (WINP),ix
         call status
 .f:     jp flags
 
+; Carry = only the scroll bar's own columns are being painted, within its height: no row need be drawn (the bar lies over
+; whatever a row would put there)
+baronly:ld ix,(WINP)
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld e,(ix+WIN_W)
+        ld d,(ix+WIN_W+1)
+        add hl,de
+        ld de,-10
+        add hl,de
+        ex de,hl                ; DE = the bar's left
+        ld hl,(PCL)
+        or a
+        sbc hl,de
+        jr c,.no
+        ld hl,6
+        add hl,de
+        ld de,(PCR)
+        or a
+        sbc hl,de
+        jr c,.no
+        ld a,(PY0)
+        cp TY
+        jr c,.no
+        ld a,(AREAH)
+        add a,TY
+        ld hl,PY1
+        cp (hl)
+        jr c,.no
+        scf
+        ret
+.no:    or a
+        ret
+PCL:    dw 0                    ; the screen's x being painted
+PCR:    dw 0
+
 ; ---- drawing --------------------------------------------------------------------------------------------------------
 draw:   ld (WINP),ix
         ld (UI_WIN),ix
@@ -4009,6 +4301,8 @@ draw:   ld (WINP),ix
 .d:     call findcl
         call rows
         call K_PAINTING         ; B to C of the screen: from the window's top
+        ld (PCL),hl
+        ld (PCR),de
         ld ix,(WINP)
         ld a,b
         sub (ix+WIN_Y)
@@ -4020,6 +4314,8 @@ draw:   ld (WINP),ix
         jr nc,.p1
         xor a
 .p1:    ld (PY1),a
+        call baronly
+        jp c,.bar
         ld a,TY                 ; A = the row's top
         ld (RY),a
         xor a

@@ -18,6 +18,8 @@ MVSL:   dw 0                    ; each end's list of banks
 MVDL:   dw 0
 MVRUN:  dw 0
 DMAD:   ds 12                   ; the DMA's 12 bytes
+IBANK:  db 0,0,0                ; G_IMAGE (src/sprites.asm, write protected): the banks of slots 4-6, what is left of
+ILEN:   dw 0                    ; the line
 
 ; ---- a file read in pieces -----------------------------------------------------------------------------------------
 ; HL = name: opened for reading. Carry = could not (absent, no card, or one is open already).
@@ -469,7 +471,8 @@ dmago:  ld (DMAD),a
         xor a
         ld (DMAD+10),a
         ld (DMAD+11),a
-        REG $F2,0
+; DMAD all set: sent, and gone through until there is no more. Carry = refused or failed.
+dmarun: REG $F2,0
         ld a,$F3
         out (SELECT),a
         ld hl,DMAD
@@ -484,3 +487,157 @@ dmago:  ld (DMAD),a
         jr c,.go
         or a
         ret
+
+; ---- a band of the caller's window moved by the chip's copy (API 13) -------------------------------------------------
+; HL = x0, DE = x1, B = y0, C = y1 inside my window (as K_INVWIN), A = the y that y0 goes to. Carry = not done (nothing
+; was touched: paint it as usual): my window is not in front, a menu or a box is up, a part asked for is outside the
+; window's inside, the kernel's line lies over it, or something there still waits to be painted. Not from draw: it
+; opens the clip. Overlaps are right.
+K_SCROLL:
+        ld (SCX0),hl
+        ld (SCX1),de
+        ld (SCY),bc             ; C = y1 (low), B = y0
+        ld (SCTO),a
+        ld a,(MENU)
+        or a
+        jp nz,.no
+        ld a,(DLG)
+        cp 3
+        jp nc,.no
+        ld a,(ZCNT)
+        or a
+        jp z,.no
+        ld a,(PWHO)
+        ld hl,ZLIST
+        cp (hl)
+        jp nz,.no
+        call winrec
+        ld hl,(SCX0)            ; x0 < x1 <= w
+        ld de,(SCX1)
+        or a
+        sbc hl,de
+        jp nc,.no
+        ld l,(ix+WIN_W)
+        ld h,(ix+WIN_W+1)
+        or a
+        sbc hl,de
+        jp c,.no
+        ld a,(SCY+1)            ; 12 <= y0 < y1 <= h - 1, and the same where it goes
+        cp 12
+        jp c,.no
+        ld b,a
+        ld a,(SCY)
+        sub b
+        jp c,.no
+        jp z,.no
+        ld c,a                  ; B = y0, C = the height
+        ld a,(SCTO)
+        cp 12
+        jp c,.no
+        cp b
+        jr nc,.lower
+        ld a,b
+.lower: add a,c                 ; the lower of the two ends
+        jp c,.no
+        cp (ix+WIN_H)
+        jp nc,.no
+        add a,(ix+WIN_Y)
+        ld (SCB),a              ; on the screen: the area touched ends here
+        ld a,(SCTO)
+        cp b
+        jr c,.upper
+        ld a,b
+.upper: add a,(ix+WIN_Y)
+        ld (SCT),a              ; and starts here
+        ld hl,(MSG)             ; the line at the bottom (screen y 184 up)
+        ld a,h
+        or l
+        jr z,.nomsg
+        ld a,(SCB)
+        cp 185
+        jp nc,.no
+.nomsg: ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld de,(SCX0)
+        add hl,de
+        ld (SCX0),hl            ; the screen's x from here
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld de,(SCX1)
+        add hl,de
+        ld (SCX1),hl
+        ld a,c                  ; (the height)
+        ld (SCH),a
+        ld a,b
+        add a,(ix+WIN_Y)
+        ld (GA+2),a
+        ld a,(SCTO)
+        add a,(ix+WIN_Y)
+        ld (GA+10),a
+        ; nothing waiting to be painted may lie there
+        ld a,(DCNT)
+        or a
+        jr z,.clear
+        ld b,a
+        xor a
+.d:     push af
+        push bc
+        call dentry             ; IX
+        ld hl,(SCX0)            ; x0 < its x1
+        ld e,(ix+2)
+        ld d,(ix+3)
+        or a
+        sbc hl,de
+        jr nc,.apart
+        ld l,(ix+0)             ; its x0 < x1
+        ld h,(ix+1)
+        ld de,(SCX1)
+        or a
+        sbc hl,de
+        jr nc,.apart
+        ld a,(SCT)              ; top < its y1
+        cp (ix+4)
+        jr nc,.apart
+        ld a,(SCB)              ; its y0 < bottom
+        ld b,a
+        ld a,(ix+5)
+        cp b
+        jr nc,.apart
+        pop bc
+        pop af
+        jp .no
+.apart: pop bc
+        pop af
+        inc a
+        djnz .d
+.clear: ld a,(GA+2)
+        ld hl,GA+10
+        cp (hl)
+        ret z                   ; (carry is clear: it is there already)
+        xor a
+        ld (GA+3),a
+        ld (GA+11),a
+        ld (GA+7),a
+        ld a,(SCH)
+        ld (GA+6),a
+        ld hl,(SCX0)
+        ld (GA),hl
+        ld (GA+8),hl
+        ex de,hl
+        ld hl,(SCX1)
+        or a
+        sbc hl,de
+        ld (GA+4),hl
+        call G_NOCLIP
+        call G_COPY
+        or a
+        ret
+.no:    scf
+        ret
+SCX0:   dw 0
+SCX1:   dw 0
+SCY:    dw 0
+SCTO:   db 0
+SCT:    db 0
+SCB:    db 0
+SCH:    db 0
