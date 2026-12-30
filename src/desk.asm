@@ -84,6 +84,8 @@ WIN_OPEN equ 9
 WIN_N   equ 10
 WIN_GRAB equ 11
 WIN_MENU equ 12                 ; word: the program's menu block, 0 = none
+WIN_ASK equ 14                  ; not 0: the program is asked before its window closes (K_ASKCLOSE)
+CLOSEME equ $F07E               ; a window + 1 that asked for itself to be closed (K_CLOSE)
 
         MACRO REG r, v
         ld bc,r*256+v
@@ -193,6 +195,13 @@ isr:    push af
         ENTRY api.G_FTEXT, G_FTEXT
         ENTRY api.G_FTEXTW, G_FTEXTW
         ENTRY api.K_POINTER, K_POINTER
+        ENTRY api.K_ASKCLOSE, K_ASKCLOSE
+        ENTRY api.K_CLOSE, K_CLOSE
+        ENTRY api.K_WOPEN, K_WOPEN
+        ENTRY api.K_WRITE, K_WRITE
+        ENTRY api.K_WCLOSE, K_WCLOSE
+        ENTRY api.K_PRINT, K_PRINT
+        ENTRY api.K_PAINTING, K_PAINTING
 
 K_VERSION:
         ld a,api.API_VER
@@ -289,6 +298,7 @@ IDLE:   halt
         ld a,(MENU)             ; a menu is modal
         or a
         jr nz,IDLE
+        call closeme
         call pending
         call ticks
         call flush
@@ -332,6 +342,9 @@ callprog:
         ld (INPROG),a
         pop af
         call .go
+        ld a,(FOPEN)            ; a file it left open (K_WOPEN) is given up
+        or a
+        call nz,fdrop
         xor a
         ld (INPROG),a
         ret
@@ -343,6 +356,7 @@ startprog:
         call winrec
         ld (ix+WIN_MENU),0      ; init asks again
         ld (ix+WIN_MENU+1),0
+        ld (ix+WIN_ASK),0
         pop af
         push af
         call mapprog
@@ -528,7 +542,18 @@ k_open: call sprites_off
         call dirty
         jp dwindow
 
-k_close:call .hide
+; the front window is to close: a program that asked to be asked gets key 4 instead
+k_close:ld a,(ZCNT)
+        or a
+        ret z
+        ld a,(ZLIST)
+        call winrec
+        ld a,(ix+WIN_ASK)
+        or a
+        jr z,k_shut
+        ld c,4
+        jp tokey
+k_shut: call .hide
         ret z
         cp NPROG                ; a loaded program goes with its window
         ret c
@@ -1985,6 +2010,39 @@ K_GRAB: push af
         ld (ix+WIN_GRAB),a
         ret
 
+; a program's call: A = 1, ask me (key 4) before my window closes; 0, close it without asking
+K_ASKCLOSE:
+        push af
+        ld a,(PWHO)
+        call winrec
+        pop af
+        ld (ix+WIN_ASK),a
+        ret
+; a program's call: my window is closed once my routine has returned
+K_CLOSE:ld a,(PWHO)
+        inc a
+        ld (CLOSEME),a
+        ret
+closeme:ld a,(CLOSEME)
+        or a
+        ret z
+        dec a
+        ld b,a
+        xor a
+        ld (CLOSEME),a
+        ld a,b
+        push af
+        call winrec
+        pop bc                  ; B = the window
+        ld a,(ix+WIN_OPEN)
+        or a
+        ret z
+        ld a,(ZLIST)
+        cp b
+        ld a,b
+        call nz,k_open          ; (from tick while behind: forward first)
+        jp k_shut
+
 ; the window "Open a program", and a key that says it was asked for
 openfiles:
         ld a,FILESW
@@ -2296,6 +2354,7 @@ ticks:  ld a,(FRAMES)
         INCLUDE "menu.asm"
         INCLUDE "sprites.asm"
         INCLUDE "api7.asm"
+        INCLUDE "print.asm"
 
 ; HL = a number: five digits at DE
 K_NUM:  ld bc,-10000
@@ -2315,7 +2374,19 @@ K_NUM:  ld bc,-10000
         ld (de),a
         inc de
         ret
-        ASSERT $ <= MBUF
+; a program's call, from draw: B to C = the screen's y units being painted
+K_PAINTING:
+        ld hl,(CY0)
+        srl h
+        rr l
+        ld b,l
+        ld hl,(CY1)
+        inc hl
+        srl h
+        rr l
+        ld c,l
+        ret
+        ASSERT $ <= PRBUF
         ds $8000-$,0
         SAVEBIN "build/desk/kernel.bin",0,$8000
 

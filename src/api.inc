@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 8
+API_VER equ 9
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -85,3 +85,15 @@ KEY_PGDN  equ 21
 KEY_HOME  equ 22                ; right Ctrl + left
 KEY_END   equ 23                ; right Ctrl + right
 KEY_CTRL  equ $C0               ; right Ctrl + a letter: KEY_CTRL + 1 (a) to KEY_CTRL + 26 (z)
+; version 9: asking before a window closes, and a file written in pieces.
+K_ASKCLOSE equ $015D            ; A = 1: don't close my window (close box, Close window): give key 4 instead; 0: just close
+K_CLOSE    equ $0160            ; close my window once my routine has returned (it does not ask)
+K_WOPEN    equ $0163            ; HL = name: open it for writing. Carry = could not
+K_WRITE    equ $0166            ; DE = bytes, BC = how many: added. Carry = failed, and the file is given up
+K_WCLOSE   equ $0169            ; the new file takes the old one's place. Carry = failed. Open and close in one routine;
+                                ; no other card call between them. A file left open when it returns is given up.
+K_PRINT    equ $016C            ; a text and its styles to PostScript on the card. HL = dw name, text, styles (0 = all
+                                ; plain), length; db paper 0 Letter, 1 A4. Carry = failed. (docs/PROGRAMS.md)
+K_PAINTING equ $016F            ; from draw: B = the first y unit of the SCREEN being painted, C = the one after the
+                                ; last. What lies outside need not be drawn (it would be clipped).
+KEY_CLOSE  equ 4                ; the key K_ASKCLOSE gives

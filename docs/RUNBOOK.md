@@ -13,14 +13,18 @@ All resolved except: the border (blue, but did not follow the desk colour), the 
 ("Failed"), and Notepad's design. Also untried: unplugging the mouse; a Pi 400.
 
 ## 3. Since then, lab only
-The border follows the desk colour (CAPS SHIFT + C, View > Desk colour). Send the build (section 1) to see it.
+The border follows the desk colour (CAPS SHIFT + C, View > Desk colour). Notepad was rebuilt on menus and a file list.
+Write is new, and closing a window with unsaved text now asks. Send the build (section 1: the set and the `.LGP` files,
+both changed) to see it.
+
+**Write on the board:** open `WRITE`; type a paragraph (does typing keep up?); Ctrl+G, Ctrl+B, Ctrl+E on a title; drag
+over words and press Ctrl+I; Save, close, open again; change something and click the close box (it asks); Ctrl+P, then
+print `UNTITLED.PS` (or the name's `.PS`) from a computer.
 
 ## 4. Open
 - **Notepad Open "Failed":** expected if no file of that name was saved. To check: does Save say "Saved" first?
 
 ## 5. Next work
-1. Proposed, owner's yes needed: menus for programs in the top bar, a title a program can set, a shared Open / Save As
-   list of the card's files. Then Notepad on them: file name in the title, File and Edit menus, no buttons or name box.
-2. A write application (owner, 2026-12-29), on the same parts: scope to be agreed.
-3. Key Caps, Paint, Files (list, copy, delete).
-4. Release and guide (`PLAN.md` phase 7).
+1. Find in Notepad and Write.
+2. Key Caps, Paint, Files (list, copy, delete).
+3. Release and guide (`PLAN.md` phase 7).

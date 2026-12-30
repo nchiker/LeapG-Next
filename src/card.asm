@@ -113,7 +113,14 @@ K_LOAD: ld (BUFP),de
 ; HL = name, DE = buffer, BC = length: the file made or replaced. Carry = failed (the old file stays).
 K_SAVE: ld (BUFP),de
         ld (LEFT),bc
-        ld de,0
+        call K_WOPEN
+        ret c
+        call wloop
+        ret c
+        jp fclose
+
+; a file written in pieces (API 9). HL = name: opened for writing. Carry = could not.
+K_WOPEN:ld de,0
         ld (GOT),de
         ld e,2
         or a
@@ -121,16 +128,24 @@ K_SAVE: ld (BUFP),de
         ret c
         ld a,1
         ld (FOPEN),a
-.l:     ld hl,(LEFT)
+        ret
+; DE = bytes, BC = how many: added to it. Carry = failed, and the file is given up (the old one stays).
+K_WRITE:ld a,(FOPEN)
+        or a
+        scf
+        ret z
+        ld (BUFP),de
+        ld (LEFT),bc
+wloop:  ld hl,(LEFT)
         ld a,h
         or l
-        jp z,fclose
+        ret z                   ; (carry clear)
         call cwait
         jr c,.fail
         call avail              ; DE = room
         ld a,d
         or e
-        jr z,.l
+        jr z,wloop
         call piece
         ld a,$C7
         out (SELECT),a
@@ -138,10 +153,17 @@ K_SAVE: ld (BUFP),de
         ld hl,(BUFP)
         otir
         ld (BUFP),hl
-        jr .l
+        jr wloop
 .fail:  call fdrop
         scf
         ret
+; what was written takes the old file's place. Carry = failed.
+K_WCLOSE:
+        ld a,(FOPEN)
+        or a
+        scf
+        ret z
+        jp fclose
 
 avail:  ld a,$C5
         call creg

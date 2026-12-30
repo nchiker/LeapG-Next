@@ -1341,7 +1341,9 @@ retitle:ld hl,NAME
         jr z,.t
         ld hl,s_star
         call ui_cat
-.t:     ld ix,(WINP)
+.t:     ld a,(DIRTY)            ; changed: ask before the window closes
+        call K_ASKCLOSE
+        ld ix,(WINP)
         ld hl,TITLE
         jp K_TITLE
 
@@ -1589,7 +1591,9 @@ answer: cp 1
         ld a,b
         dec a
         jp z,newdoc
-        jp openlist
+        dec a
+        jp z,openlist
+        jp shut
 .as:    ld a,(PEND)             ; no name yet: Save As first, then on
         push af
         call do_saveas
@@ -1601,6 +1605,18 @@ answer: cp 1
         ld (PEND),a
         ld (MODE),a
         jp repaint
+
+; the window closed, whatever is in it
+shut:   xor a
+        ld (MODE),a
+        call K_ASKCLOSE
+        jp K_CLOSE
+; the close box or Close window, with changes: ask
+closing:ld a,(DIRTY)
+        or a
+        jr z,shut
+        ld a,3
+        jp ask
 
 ; all of the window again, and what it shows remembered
 repaint:ld hl,$FFFF             ; the next look paints the status line and the bar again, whatever they were
@@ -1719,7 +1735,14 @@ f_all   equ s9-2
 key:    ld (WINP),ix
         ld (UI_WIN),ix
         ld c,a
-        ld a,(MODE)
+        cp KEY_CLOSE
+        jr nz,.open_
+        ld a,(FD_ON)
+        or a
+        call nz,dropdlg
+        call closing
+        jp flags
+.open_: ld a,(MODE)
         cp 1
         jp z,dlgkey
         cp 2
@@ -1958,6 +1981,11 @@ move:   ld a,b
         ld a,3
         ld (UKIND),a
 .v:     jp visible
+
+; the file list put away for a close
+dropdlg:xor a
+        ld (FD_ON),a
+        ret
 
 ; ---- the pointer ----------------------------------------------------------------------------------------------------
 click:  call K_MOUSE            ; HL = x, B = y in the window
@@ -2240,8 +2268,12 @@ dlgkey: ld a,c
         or a
         jr z,.back
         dec a
-        jr nz,.open
-        call newdoc
+        jr z,.new_
+        dec a
+        jr z,.open
+        call shut
+        jp flags
+.new_:  call newdoc
         jr .back
 .open:  call openlist
         jp flags
