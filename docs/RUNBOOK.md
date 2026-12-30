@@ -7,7 +7,7 @@ Orchestrate: Sonnet builds; **Opus reviews all code**; a problem not solved afte
 Add clear improvements, not a bare port. Test in the lab; commit and push when a stage passes tests and review. Board
 tests are the owner's, collected here.
 
-Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order.
+Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stage 6 may run beside 2-5).
 
 ## Stages
 | # | Stage | State |
@@ -17,7 +17,8 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order.
 | 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | approved |
 | 4 | Find and Change | approved |
 | 5 | Font menu: serif, sans, typewriter; outline and shadow | approved |
-| 6 | Pictures in documents (needs Paint) | approved |
+| 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | approved |
+| 7 | Pictures from Paint in Write documents | approved |
 
 ## Send a build to the card (owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
