@@ -8,6 +8,7 @@ it differs from the text below, which is kept as written:
 - FatBits has no 1:1 inset. Its bucket shows the place 1:1 for the moment of the fill, so it uses the chip too.
 - A colour is edited as six hex digits (RRGGBB), not +/- rows.
 - The bucket is not mirrored.
+- It takes a document from another program (API 18, `docs/PROGRAMS.md`), as its Open does.
 
 A program along the lines of MacPaint, in 16 colours: `programs/paint.asm`, `PAINT.LGP`. It uses the chip wherever the
 chip can do the job (`CLAUDE.md`). Chip facts: Hardware-IDE `docs/SCLD2_REGISTERS.md`, `docs/DMA.md`, `CHIP_AUDIT.md`.

@@ -5,6 +5,7 @@
 ;   U underline, L left, E centred, R right, G bigger, K smaller, W find, Q find next, H change. Selecting, arrows and
 ;   pages as in Notepad. Find and Change: write/find.asm.
 ; - Any byte of a .TXT is kept; what is no character shows as a space.
+; - Takes a document from another program (API 18), as Open does (write/files.asm, takedoc).
 ; - A text of up to 32,000 characters. A character is a byte and a style (an index: font, size, bold, underline,
 ;   italic); a return's byte is an index of a ruler (its mark's style, alignment; later margins, tabs, spacing).
 ; - Files NAME.WRI: "WRI2" (docs/API7.md), or an older "WRI1", read but no longer written. A file that begins with either
@@ -189,6 +190,8 @@ key:    ld (WINP),ix
         ld c,a
         cp KEY_DIALOG
         jp z,.dialog
+        cp KEY_DOC
+        jp z,.doc
         ld a,(MODE)             ; a box asked for: its answer is all that counts
         cp 8
         jr c,.nhf
@@ -229,6 +232,8 @@ key:    ld (WINP),ix
         FARC 0, click
         ret
 .dialog:FARC 255, dialog
+        ret
+.doc:   FARC 255, takedoc
         ret
 .flags: FARC 0, flags
         ret
@@ -413,7 +418,12 @@ tick:   ld (WINP),ix
         ld a,(MODE)
         or a
         jr nz,.f
-        ld a,(DRAGON)
+        ld a,(DOCW)             ; a document waits for this: idle
+        or a
+        jr z,.nw0
+        FARC 255, godoc
+        ret
+.nw0:   ld a,(DRAGON)
         or a
         jr z,.nd
         FARC 0, drag

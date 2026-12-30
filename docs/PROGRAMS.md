@@ -173,6 +173,12 @@ the bottom says why, and the document is forgotten.
 Do your loading through the code your Open uses (in `init` the window is not yet on the screen: a box you ask for there
 opens once it is).
 
+**Notepad, Write and Paint take documents** (`tests/docopen.mjs`): the name is put in capitals; it is loaded at the
+program's next idle turn (after any box of its own; Write first ends a header or footer being typed), with the same
+question about changes and the same messages as Open. A failed load leaves the old text and its name (Paint: a file cut
+short leaves an unnamed picture, as its Open does). Given as a document only, a Write file or a `.PNT` is refused by
+Notepad ("Not a text file") and a `.PNT` by Write ("Not a Write file"): saved as text it would be spoilt.
+
 ## The file list (`programs/filedlg.inc`)
 Open / Save As inside your window, for any editor: `fd_open`, `fd_draw`, `fd_key`, `fd_find`; the head of the file says how.
 Since **API 10** the code is in the kernel (`src/filedlg.asm`), so it costs your program no room. It uses the 2K of your

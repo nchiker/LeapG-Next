@@ -82,7 +82,9 @@ A85V    equ D+242
 COL85   equ D+246
 PSPAPER equ D+247
 RY      equ D+248
-VAREND  equ D+250
+DOCN    equ D+250               ; 13: a document to open (K_DOCGET)
+DOCW    equ D+263               ; 1 = it waits until the program is idle (tick)
+VAREND  equ D+264
 
 ROW0    equ $C200               ; 256 each
 ROW1    equ $C300
@@ -130,6 +132,7 @@ title_:
 
 ; ---- start ------------------------------------------------------------------------------------------------------------
 init:   ld (WINP),ix
+        call takedoc            ; opened with a document: loaded at the first tick
         ld hl,stdpal
         ld de,PAL
         ld bc,48
@@ -2855,7 +2858,13 @@ tick:   ld (WINP),ix
         or a
         jr nz,.op
         call layout             ; moved or sized: paint it all again
-        ld hl,WX
+        ld a,(DOCW)             ; a document waits until no question or list is up
+        or a
+        jr z,.nodoc
+        ld a,(MODE)
+        or a
+        jp z,godoc
+.nodoc: ld hl,WX
         ld de,SIG
         ld b,6
 .c:     ld a,(de)
@@ -4529,6 +4538,8 @@ key:    ld (WINP),ix
         ld a,c
         cp KEY_DIALOG
         jp z,dialog
+        cp KEY_DOC
+        jp z,takedoc
         ld a,(MODE)
         or a
         ret nz
@@ -4671,7 +4682,10 @@ goon:   ld a,(PEND)
         dec a
         jp z,openbox
         dec a
+        jr z,shut
+        dec a
         ret nz
+        jp loaddoc              ; 4: the document
 shut:   xor a
         ld (MODE),a
         call K_ASKCLOSE
@@ -4692,6 +4706,54 @@ newpic: ld a,(FLOAT)
         ld (SCY),hl
         call retitle
         jp inval
+; ---- a document from another program (docs/PROGRAMS.md, "Files and documents") ----------------------------------------
+; Taken at once, its name in capitals as the file box gives them. A newer one replaces it; while the question about
+; changes for one is up (PEND 4) its answer loads the newer.
+takedoc:ld hl,DOCN
+        call K_DOCGET
+        ret c
+        ld hl,DOCN
+.u:     ld a,(hl)
+        or a
+        jr z,.got
+        cp "a"
+        jr c,.n
+        cp "z"+1
+        jr nc,.n
+        sub 32
+        ld (hl),a
+.n:     inc hl
+        jr .u
+.got:   ld a,(MODE)
+        or a
+        jr z,.wait
+        ld a,(PEND)
+        cp 4
+        ret z
+.wait:  ld a,1
+        ld (DOCW),a
+        ret
+; idle, and a document waits: as Open
+godoc:  xor a
+        ld (DOCW),a
+        ld a,4
+        ld (PEND),a
+        ld a,(DIRTY)
+        or a
+        jp z,goon
+        call ask
+        ld a,(MODE)
+        or a
+        ret nz
+        inc a                   ; no box could be had: again next turn
+        ld (DOCW),a
+        ret
+; DOCN loaded, as a name chosen in the file box
+loaddoc:ld hl,DOCN
+        ld de,FD_NAME
+        ld bc,13
+        ldir
+        jp load
 openbox:ld a,1
         ld (MODE),a
         ld a,0
@@ -4699,7 +4761,7 @@ openbox:ld a,1
         ld de,NAME
         ld bc,0
         call K_FILEBOX
-        jr c,refused
+        jp c,refused
         ret
 dosave: ld a,(NAME)
         or a

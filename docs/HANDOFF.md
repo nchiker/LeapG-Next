@@ -6,13 +6,13 @@ Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md` and `docs/FILES.md`. Design:
 
 ## Start here
 **Build stage 8, the Files program, from `docs/FILES.md`.** Its kernel calls (API 18, step 1 and `K_RUNDOC`, `K_DOCGET`,
-`KEY_DOC`; `docs/PROGRAMS.md`, "Files and documents") are built, lab only. The program and the editors' part are not. The owner asked for it on 2026-12-30
+`KEY_DOC`; `docs/PROGRAMS.md`, "Files and documents") are built, lab only. The editors' part (Notepad, Write, Paint take a document; `tests/docopen.mjs`) is built too, lab only. The Files program is not. The owner asked for it on 2026-12-30
 and said to start it in a new session.
 
 Suggested order, each built by Sonnet and reviewed by Opus:
 1. Kernel: `K_DELETE`, `K_FREE`, `K_FCOPY` with their tests (the card driver, `src/card.asm`).
 2. `programs/files-mgr.asm` to `FILES.LGP` (`programs/files.asm` is already the built-in "Open a program"; leave it).
-3. `K_RUNDOC`, `K_DOCGET`, `KEY_DOC`, and Notepad, Write and Paint taking them.
+3. `K_RUNDOC`, `K_DOCGET`, `KEY_DOC`, and Notepad, Write and Paint taking them. **Done** (lab).
 4. Docs (`api.inc` notes, `PROGRAMS.md`, runbook board tests), full suites, commit and push.
 
 Check the room first: `MEMORY_PLAN.md` says where kernel code can go (slot 2 overlays).

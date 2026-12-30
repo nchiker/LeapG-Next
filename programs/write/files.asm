@@ -3,6 +3,7 @@
 init:   ld (WINP),ix
         ld (UI_WIN),ix
         call enter
+        call takedoc            ; opened with a document: loaded at the first tick
         ld a,2
         call K_GRAB
         ld a,255
@@ -217,16 +218,19 @@ load:   xor a
         jp nz,.close
         ld a,(ISWRI)
         dec a
-        jr z,.drain
+        jp z,.drain
         ld a,(HEAD+10)
         or a
-        jr z,.drain
+        jp z,.drain
         FARC 2, picscan         ; to the end of the file, and room for them, before anything goes
         ld a,h
         or l
         jp nz,.close
-        jr .second
-.plain: ld hl,PSNAME
+        jp .second
+.plain: call foreign
+        ld hl,m_notwri
+        jp z,.close
+        ld hl,PSNAME
         ld de,s_wri
         call isext
         jr nz,.txt
@@ -322,6 +326,19 @@ load:   xor a
 .no:    ld (MSG),hl
         ret
 
+; a picture given as the document: Z. As text it could be saved over, and spoilt.
+foreign:ld a,(DOCL)
+        dec a
+        ret nz
+        ld hl,(HEAD)
+        ld de,"P"+256*"N"
+        or a
+        sbc hl,de
+        ret nz
+        ld hl,(HEAD+2)
+        ld de,"T"+256*"1"
+        sbc hl,de               ; (no carry after equal)
+        ret
 ; HEAD's first bytes: ISWRI = 1 (WRI1), 2 (WRI2), 0
 iswri:  xor a
         ld (ISWRI),a
@@ -1613,6 +1630,69 @@ qline:  ld de,QBUF
         jp ui_cat
 
 
+; ---- a document from another program (docs/PROGRAMS.md, "Files and documents") ----------------------------------------
+; Taken at once, its name in capitals (the endings are looked for so). A newer one replaces it; while the question about
+; changes for one is up (PEND 4) its answer loads the newer. A header being typed is done with first.
+takedoc:ld hl,DOCN
+        call K_DOCGET
+        ret c
+        ld hl,DOCN
+.u:     ld a,(hl)
+        or a
+        jr z,.got
+        cp "a"
+        jr c,.n
+        cp "z"+1
+        jr nc,.n
+        sub 32
+        ld (hl),a
+.n:     inc hl
+        jr .u
+.got:   ld a,(MODE)
+        cp 8
+        jr c,.nhf
+        cp 10
+        jr nc,.nhf
+        FARC 2, hfdone
+.nhf:   ld a,(MODE)
+        or a
+        jr z,.wait
+        ld a,(PEND)
+        cp 4
+        ret z
+.wait:  ld a,1
+        ld (DOCW),a
+        ret
+; idle, and a document waits: as Open
+godoc:  xor a
+        ld (DOCW),a
+        ld (DRAGON),a
+        ld (RKEY),a
+        ld a,(DIRTY)
+        or a
+        jr z,loaddoc
+        ld a,4
+        call ask
+        ld a,(MODE)
+        or a
+        jp nz,fflags
+        inc a                   ; no box could be had: again next turn
+        ld (DOCW),a
+        jp fflags
+; DOCN loaded, as a name chosen in the file box
+loaddoc:ld hl,DOCN
+        ld de,FD_NAME
+        ld bc,13
+        ldir
+        xor a
+        ld (UKIND),a            ; (as Open)
+        inc a
+        ld (DOCL),a
+        call load
+        xor a
+        ld (DOCL),a
+        jp fbdone.said
+
 do_new: ld a,(DIRTY)
         or a
         jp z,newdoc
@@ -1774,6 +1854,8 @@ answer: cp 1
         jp z,newdoc
         dec a
         jp z,openlist
+        dec a
+        jp nz,loaddoc           ; 4: the document
         jp shut
 .as:    ld a,(PEND)             ; Save As first, then on
         push af
@@ -2110,6 +2192,8 @@ fbdone: xor a
         jr z,.new
         dec a
         jr z,.open
+        dec a
+        jp nz,loaddoc
         call shut
         jp fflags
 .new:   call newdoc

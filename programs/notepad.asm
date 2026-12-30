@@ -5,6 +5,7 @@
 ; - Select by dragging, CAPS SHIFT + click, a second click (the word), or CAPS SHIFT + an arrow. Arrows (with a mouse),
 ;   Page Up / Down, right Ctrl + left / right (the line's ends). Delete and these repeat.
 ; - Scroll bar: click or drag. A status line: line, column, words, characters, and what happened last.
+; - Takes a document from another program (API 18), as Open does.
 ; - Open / Save As: the kernel's file box (API 11). The questions and failures are dialog boxes. 7,600 characters, wrapped at words. Lines end LF, CR or CR LF, kept as found
 ;   (a new file: LF; a mixed one: the commonest). A CR LF text that has grown too big for that is saved as LF, and
 ;   says so. A file that cannot be opened leaves the text (its Undo goes).
@@ -97,6 +98,9 @@ CLIPT   equ $C0E0               ; one byte of the clipboard
 BLINE   equ $C0E2
 PY0     equ $C0E4               ; the window's units being painted
 PY1     equ $C0E5
+DOCN    equ $C0E6               ; 13: a document to open (K_DOCGET)
+DOCW    equ $C0F3               ; 1 = it waits until the program is idle (tick)
+DOCL    equ $C0F4               ; 1 = it is being loaded
 WIDTH   equ $C100               ; by character: its advance (a page)
 LINES   equ $C200               ; MAXL words: where each line starts
 STASH   equ LINES               ; while a file is read, the text it may replace: over LINES to STBUF, all made again
@@ -1632,6 +1636,95 @@ fresh:  ld hl,0
         call retitle
         jp repaint
 
+; ---- a document from another program (docs/PROGRAMS.md, "Files and documents") ----------------------------------------
+; Taken at once, its name in capitals as the file box gives them. A newer one replaces it; while the question about
+; changes for one is up (PEND 4) its answer loads the newer.
+takedoc:ld hl,DOCN
+        call K_DOCGET
+        ret c
+        ld hl,DOCN
+.u:     ld a,(hl)
+        or a
+        jr z,.got
+        cp "a"
+        jr c,.n
+        cp "z"+1
+        jr nc,.n
+        sub 32
+        ld (hl),a
+.n:     inc hl
+        jr .u
+.got:   ld a,(MODE)
+        or a
+        jr z,.wait
+        ld a,(PEND)
+        cp 4
+        ret z
+.wait:  ld a,1
+        ld (DOCW),a
+        ret
+; idle, and a document waits: as Open
+godoc:  xor a
+        ld (DOCW),a
+        ld (DRAGON),a
+        ld a,(DIRTY)
+        or a
+        jr z,loaddoc
+        ld a,4
+        call ask
+        ld a,(MODE)
+        or a
+        jp nz,flags
+        inc a                   ; no box could be had: again next turn
+        ld (DOCW),a
+        jp flags
+; DOCN loaded, as a name chosen in the file box
+loaddoc:ld hl,DOCN
+        ld de,FD_NAME
+        ld bc,13
+        ldir
+        ld a,1
+        ld (DOCL),a
+        call load
+        xor a
+        ld (DOCL),a
+        jp fbdone.said
+; BUF holds BC bytes of a document: Z = it is a Write file or a picture, which a Save here would spoil
+foreign:ld a,(DOCL)
+        dec a
+        ret nz
+        ld a,b
+        or a
+        jr nz,.long
+        ld a,c
+        cp 4
+        jr c,.no
+.long:  ld hl,(BUF)
+        ld de,"W"+256*"R"
+        sbc hl,de               ; (carry clear: cp)
+        jr z,.wri
+        ld hl,(BUF)
+        ld de,"P"+256*"N"
+        or a
+        sbc hl,de
+        ret nz
+        ld a,(BUF+2)
+        cp "T"
+        ret nz
+        ld a,(BUF+3)
+        cp "1"
+        ret
+.wri:   ld a,(BUF+2)
+        cp "I"
+        ret nz
+        ld a,(BUF+3)
+        cp "1"
+        ret z
+        cp "2"
+        ret
+.no:    or 1
+        ret
+
 ; NAME = HL
 setname:ld de,NAME
         ld bc,13
@@ -1672,6 +1765,9 @@ load:   ld hl,FD_NAME
         ld bc,ROOM
         call K_LOAD
         jr c,.bad
+        call foreign
+        ld hl,m_nottext
+        jr z,.back
         ld hl,BUF
         call K_ENDINGS
         ld d,a
@@ -1947,6 +2043,8 @@ answer: cp 1
         jp z,newdoc
         dec a
         jp z,openlist
+        dec a
+        jp nz,loaddoc           ; 4: the document
         jp shut
 .as:    ld a,(PEND)             ; no name yet: Save As first, then on
         push af
@@ -2105,6 +2203,8 @@ key:    ld (WINP),ix
         ld c,a
         cp KEY_DIALOG
         jp z,dialog
+        cp KEY_DOC
+        jp z,takedoc
         ld a,(MODE)             ; a box asked for: its answer is all that counts
         or a
         ret nz
@@ -2650,6 +2750,8 @@ fbdone: xor a
         jr z,.new_
         dec a
         jr z,.open
+        dec a
+        jp nz,loaddoc
         call shut
         jp flags
 .new_:  call newdoc
@@ -2695,6 +2797,9 @@ tick:   ld (WINP),ix
         ld a,(MODE)
         or a
         jp nz,flags
+        ld a,(DOCW)
+        or a
+        jp nz,godoc
         ld a,(DRAGON)
         or a
         call nz,drag
@@ -3092,6 +3197,7 @@ m_fail:                             ; (these are also said in a box)
 m_nocard:   db "No card",0
 m_notfound: db "Not found",0
 m_big:      db "Too big to open (7600)",0
+m_nottext:  db "Not a text file",0
 m_read:     db "Cannot read the card",0
 m_nosave:   db "Not saved: card full or locked",0
 m_fail_end:
@@ -3104,6 +3210,7 @@ m_lines:    db "Only 1024 lines shown",0
         ds BUF+1-$,0
 init:   ld (WINP),ix
         ld (UI_WIN),ix
+        call takedoc            ; opened with a document: loaded at the first tick (this code lies in BUF)
         ld a,2
         call K_GRAB
         ld a," "                ; the widths, once

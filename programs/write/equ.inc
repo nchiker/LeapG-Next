@@ -148,6 +148,9 @@ SIZEB   equ V+224               ; word
 TMP     equ V+226               ; 8
 WWAIT   equ V+234
 SEOL    equ V+235               ; the line ends of the file being written
+DOCN    equ V+236               ; 13: a document to open (K_DOCGET)
+DOCW    equ V+249               ; 1 = it waits until the program is idle (tick)
+DOCL    equ V+252               ; 1 = it is being loaded
 PY0     equ V+250               ; the window's units being painted
 PY1     equ V+251
 SIGS    equ $D680               ; MAXR x SIGLEN = 384, up to $D800
