@@ -30,8 +30,14 @@ follow the desk colour; Notepad's Open said "Failed". Everything in section 3 is
 | 13 | Ctrl + P, then print the `.PS` file from a computer | the page looks like the document |
 | 14 | Menus of both programs; Leap and View while one is in front | all open and work |
 | 15 | Restart | the windows come back |
+| 16 | Save over an existing file in NOTEPAD and in WRITE, then open both again | the new text is there |
+| 17 | Open a `.TXT` in WRITE | it opens and reads right |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
+
+**Known, small (Opus review, lab):** if the card takes more than about 13 s over a save, it says "Not saved" and the next
+card action says "No card" once. In Write, a mouse button held while Ctrl+S is pressed can leave a selection after the
+list (Undo restores what a letter then replaces).
 
 ## 4. Decisions waiting for you
 - In Notepad and Write the arrow keys move the text cursor, not the pointer, when a mouse is there. Keep?
