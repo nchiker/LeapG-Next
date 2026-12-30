@@ -31,7 +31,7 @@ writeFileSync(at('build/desk/HOME.ROM'), home);
 asm(['-Isrc', '-DOUT="build/desk/files.bin"', 'programs/files.asm']);
 // programs for the card's c: (docs/LOADING.md): build/lgp/*.LGP, cut after their last byte used
 mkdirSync(at('build/lgp'), { recursive: true });
-for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'counter', ['-DSECOND']], ['CALC', 'calc', []], ['PUZZLE', 'puzzle', []], ['NOTEPAD', 'notepad', []], ['WRITE', 'write', []]]) {
+for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'counter', ['-DSECOND']], ['CALC', 'calc', []], ['PUZZLE', 'puzzle', []], ['NOTEPAD', 'notepad', []], ['WRITE', 'write', []], ['PAINT', 'paint', []]]) {
   // a program with pages ("LX", docs/LOADING.md) saves its base image and each code page apart: here put together
   const pages = [1, 2, 3, 4].map((n) => `build/lgp/${name}.p${n}`);
   asm(['-Isrc', '-Iprograms', ...flags, `-DOUT="build/lgp/${name}.LGP"`, ...pages.map((p, i) => `-DOUT${i + 1}="${p}"`), `programs/${file}.asm`]);

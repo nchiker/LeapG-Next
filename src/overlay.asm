@@ -5,7 +5,8 @@
 OVB_SYS equ 2                   ; command and added bank. Mapped by the loader, and at rest: start, settings, menus
 OVB_BOX equ 4                   ; dialogs, the file list
 OVB_PRT equ 5                   ; printing
-OVBANKS equ 4                   ; banks 4-7 (6 and 7 spare)
+OVB_PIC equ 6                   ; pictures: API 14 (src/pic.asm)
+OVBANKS equ 4                   ; banks 4-7 (7 spare)
 
 OVBANK: db OVB_SYS              ; what slot 2 shows (the slot registers are not read)
 OVHL:   dw 0                    ; scratch of ovgo: the caller's HL, the inline word
@@ -21,6 +22,9 @@ ov_box: ld (OVHL),hl
         jr ovgo
 ov_prt: ld (OVHL),hl
         ld h,OVB_PRT
+        jr ovgo
+ov_pic: ld (OVHL),hl
+        ld h,OVB_PIC
 ovgo:   ex (sp),hl              ; HL = where the target's address is; the stack: the bank wanted (high), the caller
         ld (OVPTR),hl
         pop hl
@@ -81,3 +85,12 @@ x_fd_draw:      OVER ov_box, box.fd_draw
 x_fd_key:       OVER ov_box, box.fd_key
 x_fd_find:      OVER ov_box, box.fd_find
 x_print:        OVER ov_prt, prt.K_PRINT
+x_pointerl:     OVER ov_pic, pict.K_POINTERL
+x_blit:         OVER ov_pic, pict.K_BLIT
+x_view:         OVER ov_pic, pict.K_VIEW
+x_vdraw:        OVER ov_pic, pict.K_VDRAW
+x_vflood:       OVER ov_pic, pict.K_VFLOOD
+x_pattern:      OVER ov_pic, pict.K_PATTERN
+x_picput:       OVER ov_pic, pict.K_PICPUT
+x_picinfo:      OVER ov_pic, pict.K_PICINFO
+x_floatoff:     OVER ov_pic, pict.floatoff
