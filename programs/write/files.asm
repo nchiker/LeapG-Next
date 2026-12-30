@@ -1,0 +1,1517 @@
+; Write: files, printing and the boxes (the base image's half of slot 5).
+
+init:   ld (WINP),ix
+        ld (UI_WIN),ix
+        call enter
+        ld a,2
+        call K_GRAB
+        ld a,255
+        ld (CHI),a
+        ld hl,$FFFF
+        ld (LBASE),hl
+        ld (WPOS),hl
+        call widthsinit
+        call newtables
+        ld a,DEFATT
+        ld (CURSTY),a
+        ld hl,ONE
+        ld (hl),CR
+        inc hl
+        ld (hl),0
+        dec hl
+        ld de,0
+        ld bc,1
+        call dput
+        ld a,255
+        ld (CLICKT),a
+        call measure
+        call layout0
+        call effect
+        call allsigs
+        FARC 0, flags
+        ld ix,(WINP)
+        ld hl,menus
+        jp K_MENU
+
+; FONTW: every face's advances, asked of the kernel
+widthsinit:
+        ld a,0                  ; A = face: size*2 + bold
+.f:     ld (TMP),a
+        ld c," "
+.c:     ld a,c
+        ld (ONE),a
+        push bc
+        ld hl,ONE
+        ld (GA+4),hl
+        ld a,1
+        ld (GA+6),a
+        ld a,(TMP)
+        ld b,a                  ; the font byte: size | bold
+        rra
+        and 3
+        bit 0,b
+        jr z,.r
+        or F_BOLD
+.r:     call G_FTEXTW
+        pop bc
+        ld a,(TMP)
+        ld b,a
+        rra
+        and 3
+        add a,FONTW/256
+        ld d,a
+        ld a,c
+        bit 0,b
+        jr z,.e
+        or $80
+.e:     ld e,a
+        ld a,l
+        ld (de),a
+        inc c
+        ld a,c
+        cp 127
+        jr c,.c
+        ld a,(TMP)
+        inc a
+        cp 8
+        jr c,.f
+        ret
+
+; The tables as a new text has them: a style for each font byte (0-31: style = font), and ruler 0 with today's look.
+newtables:
+        call newstyles
+        ld hl,RBUF
+        ld de,RBUF+1
+        ld bc,31
+        ld (hl),0
+        ldir
+        ld a,DEFATT
+        ld (RBUF),a
+        xor a
+        ld (RCOK),a
+        call putrul
+        ld a,1
+        ld (NRUL),a
+        ret
+; the styles alone: style n = font byte n
+newstyles:
+        ld hl,IOBUF
+        ld b,0                  ; (256 entries of 4)
+        ld c,0
+.s:     ld a,c
+        cp 32
+        jr c,.f
+        xor a
+.f:     ld (hl),a
+        inc hl
+        ld (hl),0
+        inc hl
+        ld (hl),0
+        inc hl
+        ld (hl),0
+        inc hl
+        ld a,c
+        cp 32
+        jr nc,.z
+        push hl
+        ld l,c
+        ld h,STYF/256
+        ld (hl),c
+        pop hl
+        jr .n
+.z:     push hl
+        ld l,c
+        ld h,STYF/256
+        ld (hl),0
+        pop hl
+.n:     inc c
+        ld a,c
+        cp 128
+        jr c,.s
+        ld hl,0
+        ld de,IOBUF
+        ld bc,512
+        ld a,TABP
+        call topage
+        ld hl,IOBUF             ; styles 128-255: empty
+        ld de,IOBUF+1
+        ld bc,511
+        ld (hl),0
+        ldir
+        ld hl,512
+        ld de,IOBUF
+        ld bc,512
+        ld a,TABP
+        call topage
+        ld a,32
+        ld (NSTY),a
+        ret
+
+; an empty, unnamed text
+newdoc: call newtables
+        ld hl,0
+        ld (LEN),hl
+        xor a
+        ld (NAME),a
+        ld (EOL),a
+        call endmark
+fresh:  ld hl,0
+        ld (CUR),hl
+        ld (TOP),hl
+        ld (MSG),hl
+        ld (WORDS),hl
+        xor a
+        ld (SELON),a
+        ld (DRAGON),a
+        ld (DIRTY),a
+        ld (UKIND),a
+        ld (GOALON),a
+        ld (MFAIL),a
+        inc a
+        ld (WDIRTY),a
+        call cursty
+        call layout0
+        call retitle
+        jp repaint
+; the pair at LEN: a return with ruler 0
+endmark:ld hl,ONE
+        ld (hl),CR
+        inc hl
+        ld (hl),0
+        dec hl
+        ld de,(LEN)
+        ld bc,1
+        jp dput
+
+setname:ld de,NAME
+        ld bc,13
+        ldir
+        ret
+
+; HL = a name: Z = it ends in the three letters at DE
+isext:  ld a,(hl)
+        or a
+        jr z,.no
+        inc hl
+        cp "."
+        jr nz,isext
+        ld b,3
+.c:     ld a,(de)
+        cp (hl)
+        ret nz
+        inc de
+        inc hl
+        djnz .c
+        ld a,(hl)
+        or a
+        ret
+.no:    or 1
+        ret
+
+; ---- reading ---------------------------------------------------------------------------------------------------------
+; FD_NAME read; a failure says why and leaves the text, but for a card that stops while it is being read the second time.
+; What the file is, its first bytes say: "WRI1" or "WRI2", whatever its name. The first reading checks all of it (the
+; card, the size, a text's length with its line ends made returns); only then is the text there thrown away.
+load:   ld hl,FD_NAME
+        call fd_find
+        dec a
+        ld hl,m_nocard
+        jp z,.no
+        dec a
+        ld hl,m_notfound
+        jp z,.no
+        ld a,(FD_SIZE+3)
+        or a
+        ld hl,m_big
+        jp nz,.no
+        ld hl,(FD_SIZE)
+        ld (SIZEB),hl
+        ld hl,FD_NAME           ; the name, put by
+        ld de,PSNAME
+        ld bc,13
+        ldir
+        ld hl,HEAD
+        ld de,HEAD+1
+        ld bc,11
+        ld (hl),0
+        ldir
+        ld hl,PSNAME
+        call K_ROPEN
+        ld hl,m_read
+        jp c,.no
+        ld de,HEAD
+        ld bc,12
+        call kread
+        ld hl,m_read
+        jp c,.no
+        ld (GOT_),bc
+        call iswri
+        ld a,(ISWRI)
+        or a
+        jr z,.plain
+        call checkwri           ; HL = what is wrong, or 0
+        ld a,h
+        or l
+        jp nz,.close
+        jr .drain
+.plain: ld hl,PSNAME
+        ld de,s_wri
+        call isext
+        jr nz,.txt
+        ld hl,m_notwri
+        jp .close
+.txt:   ld a,(FD_SIZE+2)        ; 64K or more cannot fit
+        or a
+        ld hl,m_big
+        jp nz,.close
+        xor a
+        ld (ISWRI),a
+        call txstart            ; counted only
+        ld hl,HEAD
+        ld bc,(GOT_)
+        call txbytes
+.tl:    ld de,RUNBUF
+        ld bc,256
+        call kread
+        ld hl,m_read
+        jp c,.no
+        ld a,b
+        or c
+        jr z,.tend
+        ld hl,RUNBUF
+        call txbytes
+        ld hl,(TXLEN)
+        ld de,MAX+1
+        or a
+        sbc hl,de
+        jr c,.tl
+        ld hl,m_big
+        jp .close
+.tend:  ld hl,(TXLEN)
+        ld de,MAX+1
+        or a
+        sbc hl,de
+        ld hl,m_big
+        jp nc,.close
+        jr .second
+.drain: ld de,RUNBUF            ; the rest of a Write file read through: the card can give it all
+        ld bc,256
+        call kread
+        ld hl,m_read
+        jp c,.no
+        ld a,b
+        or c
+        jr nz,.drain
+.second:call K_RCLOSE
+        ld hl,m_read
+        jp c,.no
+        ld hl,PSNAME
+        call K_ROPEN
+        ld hl,m_read
+        jp c,.no
+        xor a                   ; from here the old text goes
+        ld (UKIND),a
+        call newtables
+        ld a,(ISWRI)
+        or a
+        jr z,.ltxt
+        call loadwri
+        jr c,.lost
+        xor a
+        ld (EOL),a
+        jr .ok
+.ltxt:  call loadtxt
+        jr c,.lost
+.ok:    call K_RCLOSE
+        ld ix,(WINP)
+        ld (UI_WIN),ix
+        xor a
+        ld (FD_ON),a
+        ld hl,PSNAME
+        call setname
+        call fresh
+        ld hl,m_opened
+        ld a,(LTRUNC)           ; (more lines than are shown: say that instead)
+        or a
+        jr z,.no
+        ld hl,m_lines
+        jr .no
+.lost:  call newdoc
+        ld hl,m_lost_read
+        jr .no
+.close: push hl
+        call K_RCLOSE
+        pop hl
+.no:    ld (MSG),hl
+        ret
+
+; HEAD's first bytes: ISWRI = 1 (WRI1), 2 (WRI2), 0
+iswri:  xor a
+        ld (ISWRI),a
+        ld hl,HEAD
+        ld de,s_magic
+        ld b,3
+.m:     ld a,(de)
+        cp (hl)
+        ret nz
+        inc hl
+        inc de
+        djnz .m
+        ld a,(hl)
+        cp "1"
+        ld a,1
+        jr z,.s
+        ld a,(hl)
+        cp "2"
+        ret nz
+        ld a,2
+.s:     ld (ISWRI),a
+        ret
+; the header against the file's size: HL = 0 it is right, else what to say
+checkwri:
+        ld bc,(HEAD+6)          ; the characters
+        ld hl,MAX
+        or a
+        sbc hl,bc
+        jr c,.bad
+        ld hl,8
+        ld a,(ISWRI)
+        dec a
+        jr z,.len
+        ld a,(HEAD+5)           ; reserved
+        ld hl,HEAD+10
+        or (hl)
+        inc hl
+        or (hl)
+        jr nz,.bad
+        ld hl,8
+        ld a,(HEAD+8)
+        or a
+        jr z,.bad
+        ld a,(HEAD+9)
+        or a
+        jr z,.bad
+        cp MAXRUL+1
+        jr nc,.bad
+        ld a,(HEAD+9)           ; 12 + styles * 4 + rulers * 32
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,(HEAD+8)
+        ld e,a
+        ld d,0
+        add hl,de
+        add hl,hl
+        add hl,hl
+        ld de,12
+        add hl,de
+.len:   xor a                   ; + 2 * characters + 1, in A:HL
+        add hl,bc
+        adc a,0
+        add hl,bc
+        adc a,0
+        ld de,1
+        add hl,de
+        adc a,0
+        ld de,(FD_SIZE)
+        sbc hl,de
+        jr nz,.bad
+        ld hl,FD_SIZE+2
+        cp (hl)
+        jr nz,.bad
+        ld hl,0
+        ret
+.bad:   ld hl,m_notwri
+        ret
+
+; K_READ and K_WRITE for Write's loops (each certain to end): bytes moved = busy, not stuck
+kread:  call K_READ
+        ret c
+        ld a,b
+        or c                    ; (carry clear)
+        call nz,K_BUSY
+        ret
+kwrite: call K_WRITE
+        ret c
+        jp K_BUSY
+
+; BC bytes to DE from the file, all of them: carry if it ends first or fails
+rd:     push bc
+        call kread
+        pop hl
+        ret c
+        or a
+        sbc hl,bc
+        ret z
+        scf
+        ret
+
+; a Write file, from its start: tables, text, attributes. Carry = failed.
+loadwri:ld de,HEAD
+        ld bc,8
+        ld a,(ISWRI)
+        cp 1
+        jr z,.h
+        ld bc,12
+.h:     call rd
+        ret c
+        ld bc,(HEAD+6)
+        ld (LEN),bc
+        ld a,(HEAD+4)
+        and 1
+        ld (PAGE),a
+        ld a,(ISWRI)
+        dec a
+        call nz,loadtabs
+        ret c
+        ; the characters, 256 at a time
+        ld hl,0
+        ld (CRI),hl
+.t:     ld hl,(LEN)
+        ld de,(CRI)
+        or a
+        sbc hl,de
+        jr z,.atts
+        call upto256
+        push bc
+        ld de,RUNBUF
+        call rd
+        pop bc
+        ret c
+        push bc
+        ld hl,RUNBUF
+        ld de,IOBUF
+        ld a,c
+.p:     push af
+        ld a,(hl)
+        ld (de),a
+        inc hl
+        inc de
+        xor a
+        ld (de),a
+        inc de
+        pop af
+        dec a
+        jr nz,.p
+        pop bc
+        push bc
+        ld hl,IOBUF
+        ld de,(CRI)
+        call dput
+        pop bc
+        ld hl,(CRI)
+        add hl,bc
+        ld (CRI),hl
+        jr .t
+.atts:  call endmark            ; (the end's return, its ruler to come)
+        ld hl,0
+        ld (CRI),hl
+.a:     ld hl,(LEN)
+        inc hl
+        ld de,(CRI)
+        or a
+        sbc hl,de
+        jr nz,.a1
+        call newstyles          ; (the file's styles are gone from the text: each is its font byte now)
+        or a
+        ret
+.a1:    call upto256
+        push bc
+        ld de,RUNBUF
+        call rd
+        pop bc
+        ret c
+        push bc
+        ld hl,IOBUF
+        ld de,(CRI)
+        call dget
+        pop bc
+        push bc
+        ld ix,IOBUF
+        ld hl,RUNBUF
+        ld b,c                  ; (0 = 256)
+.f:     push bc
+        ld e,(hl)
+        ld a,(ISWRI)
+        cp 2
+        jr z,.two
+        ld a,e                  ; WRI1: the font byte, on a return also the alignment
+        and $7F
+        ld e,a
+        and ALMASK
+        cp ALMASK
+        jr nz,.al
+        ld a,e
+        and $FF-ALMASK
+        ld e,a
+.al:    ld a,(ix+0)
+        cp CR
+        jr z,.ret
+        ld a,e
+        and STYMASK
+        jr .set
+.ret:   push hl
+        ld d,0
+        call rulfor
+        pop hl
+        jr .set
+.two:   ld a,(ix+0)             ; WRI2: an index, held to the table; a style's becomes its font byte
+        cp CR
+        jr z,.tworet
+        ld a,(NSTY)
+        ld d,a
+        ld a,e
+        cp d
+        jr c,.tw1
+        xor a
+.tw1:   push hl
+        ld l,a
+        ld h,STYF/256
+        ld a,(hl)
+        pop hl
+        jr .set
+.tworet:ld a,(NRUL)
+        ld d,a
+        ld a,e
+        cp d
+        jr c,.set
+        xor a
+.set:   ld (ix+1),a
+        inc hl
+        inc ix
+        inc ix
+        pop bc
+        djnz .f
+        pop bc
+        push bc
+        ld hl,IOBUF
+        ld de,(CRI)
+        call dput
+        pop bc
+        ld hl,(CRI)
+        add hl,bc
+        ld (CRI),hl
+        jp .a
+; HL = how many are left (not 0): BC = up to 256 of them
+upto256:ld b,h
+        ld c,l
+        ld a,h
+        or a
+        ret z
+        ld bc,256
+        ret
+; a WRI2 file's styles and rulers into the table page. Carry = failed.
+loadtabs:
+        ld a,(HEAD+8)
+        ld (NSTY),a
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl               ; bytes of styles
+        ld de,0                 ; where in the page
+        call .block
+        ret c
+        ld a,(HEAD+8)
+        ld b,a
+        ld hl,0
+        ld (CRI),hl
+.s:     push bc                 ; the fonts to STYF
+        ld hl,(CRI)
+        add hl,hl
+        add hl,hl
+        ld de,RUNBUF
+        ld bc,4
+        ld a,TABP
+        call frompage
+        ld a,(RUNBUF)
+        and STYMASK
+        ld hl,(CRI)
+        ld h,STYF/256
+        ld (hl),a
+        ld hl,CRI
+        inc (hl)
+        pop bc
+        djnz .s
+        ld a,(HEAD+9)
+        ld (NRUL),a
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,TABRUL
+        call .block
+        ret c
+        ld a,(HEAD+9)
+        ld c,a
+        ld b,0
+.r:     push bc
+        ld a,b
+        call getrul
+        pop bc
+        ld l,b
+        ld h,RMARK/256
+        ld a,(RBUF)
+        ld e,a
+        ld a,(NSTY)
+        ld d,a
+        ld a,e
+        cp d
+        jr c,.ok
+        xor a
+.ok:    ld l,a
+        ld h,STYF/256
+        ld a,(hl)               ; the mark's font byte = its style from now on
+        ld (RBUF),a
+        ld a,(RBUF+1)
+        and 3
+        cp 3
+        jr c,.al3
+        xor a
+.al3:   ld (RBUF+1),a
+        push bc
+        ld a,b
+        call putrul
+        pop bc
+        inc b
+        ld a,b
+        cp c
+        jr c,.r
+        or a
+        ret
+; HL = bytes of the file, to the table page from DE: 512 at a time
+.block: ld a,h
+        or l
+        ret z                   ; (carry clear)
+        ld bc,512
+        push hl
+        or a
+        sbc hl,bc
+        pop hl
+        jr nc,.full
+        ld b,h
+        ld c,l
+.full:  push hl
+        push de
+        push bc
+        ld de,NEWBUF
+        call rd
+        pop bc
+        pop de
+        pop hl
+        ret c
+        push hl
+        push bc
+        push de
+        ex de,hl
+        ld de,NEWBUF
+        ld a,TABP
+        call topage
+        pop de
+        pop bc
+        ex de,hl
+        add hl,bc
+        ex de,hl
+        pop hl
+        or a
+        sbc hl,bc
+        jr .block
+
+; ---- a text file: its line ends made returns ------------------------------------------------------------------------
+txstart:ld hl,0
+        ld (TXLEN),hl
+        ld (TXCR),hl
+        ld (TXLF),hl
+        ld (TXCRLF),hl
+        xor a
+        ld (TXPREV),a
+        ld (TXN),a
+        ret
+; HL = bytes, BC = how many
+txbytes:ld a,b
+        or c
+        ret z
+        ld a,(hl)
+        inc hl
+        dec bc
+        push hl
+        push bc
+        call txbyte
+        pop bc
+        pop hl
+        jr txbytes
+txbyte: ld e,a
+        ld a,(TXPREV)
+        or a
+        jr z,.n
+        xor a
+        ld (TXPREV),a
+        ld a,e
+        cp LF
+        jr nz,.n
+        ld hl,TXCRLF            ; CR LF: one return
+        call incw
+        ld hl,(TXCR)
+        dec hl
+        ld (TXCR),hl
+        ret
+.n:     ld a,e
+        cp CR
+        jr nz,.lf
+        ld a,1
+        ld (TXPREV),a
+        ld hl,TXCR
+        call incw
+        ld e,CR
+        jr .emit
+.lf:    cp LF
+        jr nz,.emit
+        ld hl,TXLF
+        call incw
+        ld e,CR
+.emit:  ld a,(ISWRI)            ; 0: counted only; else (3) stored
+        or a
+        jr z,.count
+        ld a,(TXN)
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld bc,IOBUF
+        add hl,bc
+        ld (hl),e
+        inc hl
+        ld a,e
+        cp CR
+        ld a,DEFATT
+        jr nz,.a
+        xor a
+.a:     ld (hl),a
+        ld hl,TXN
+        inc (hl)
+        jr nz,.count
+        ld hl,(TXLEN)
+        ld de,-255
+        add hl,de
+        ex de,hl
+        ld hl,IOBUF
+        ld bc,256
+        call dput
+.count: ld hl,TXLEN
+        jp incw
+; the text from its start. Carry = failed.
+loadtxt:ld a,3
+        ld (ISWRI),a
+        call txstart
+.l:     ld de,RUNBUF
+        ld bc,256
+        call kread
+        ret c
+        ld a,b
+        or c
+        jr z,.end
+        ld hl,RUNBUF
+        call txbytes
+        jr .l
+.end:   ld a,(TXN)
+        or a
+        jr z,.len
+        ld c,a
+        ld b,0
+        ld hl,(TXLEN)
+        or a
+        sbc hl,bc
+        ex de,hl
+        ld hl,IOBUF
+        call dput
+.len:   ld hl,(TXLEN)
+        ld (LEN),hl
+        call endmark
+        ; the commonest line end: 0 LF, 1 CR, 2 CR LF
+        ld hl,(TXCRLF)
+        ld de,(TXCR)
+        ld a,2
+        or a
+        sbc hl,de
+        add hl,de
+        jr nc,.two
+        ex de,hl
+        ld a,1
+.two:   ex de,hl                ; DE = the most of the two
+        ld hl,(TXLF)
+        or a
+        sbc hl,de
+        jr c,.k
+        xor a
+.k:     ld (EOL),a
+        or a
+        ret
+
+; ---- writing ---------------------------------------------------------------------------------------------------------
+; ---- writing in pieces ----------------------------------------------------------------------------------------------
+; HL = name: opened. Carry = could not
+oopen:  push hl
+        ld hl,0
+        ld (OPTR),hl
+        xor a
+        ld (OERR),a
+        ld (PSCOL),a
+        pop hl
+        jp K_WOPEN
+; A = a byte. Keeps BC, DE, HL.
+oput:   push hl
+        push de
+        push bc
+        ld hl,(OPTR)
+        ld de,PSB
+        add hl,de
+        ld (hl),a
+        ld hl,(OPTR)
+        inc hl
+        ld (OPTR),hl
+        ld a,l
+        cp PSBN
+        call z,oflush
+        pop bc
+        pop de
+        pop hl
+        ret
+oflush: ld bc,(OPTR)
+        ld hl,0
+        ld (OPTR),hl
+        ld a,b
+        or c
+        ret z
+        ld a,(OERR)
+        or a
+        ret nz
+        ld de,PSB
+        call kwrite
+        ret nc
+        ld a,1
+        ld (OERR),a
+        ret
+; carry = something failed
+oclose: call oflush
+        call K_WCLOSE
+        ret c
+        ld a,(OERR)
+        or a
+        ret z
+        scf
+        ret
+; HL = a zero-ended string: written
+ostr:   ld a,(hl)
+        or a
+        ret z
+        call oput
+        inc hl
+        jr ostr
+
+; the document to NAME. Z = saved, with everything in it
+save:   ld hl,NAME
+        call fd_find
+        cp 1
+        ld hl,m_nocard
+        jp z,.say
+        ld a,(EOL)
+        ld (SEOL),a
+        ld hl,NAME
+        ld de,s_wri
+        call isext
+        jp nz,.txt
+        ld hl,s_magic2
+        ld de,HEAD
+        ld bc,4
+        ldir
+        ld a,(PAGE)
+        ld (HEAD+4),a
+        xor a
+        ld (HEAD+5),a
+        ld hl,(LEN)
+        ld (HEAD+6),hl
+        ld a,(NSTY)
+        ld (HEAD+8),a
+        ld a,(NRUL)
+        ld (HEAD+9),a
+        ld hl,0
+        ld (HEAD+10),hl
+        ld hl,NAME
+        call K_WOPEN
+        jp c,.fail
+        ld de,HEAD
+        ld bc,12
+        call kwrite
+        jp c,.fail
+        ld a,(NSTY)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        ld de,0
+        call wtable
+        jp c,.fail
+        ld a,(NRUL)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,TABRUL
+        call wtable
+        jp c,.fail
+        ld bc,(LEN)
+        ld a,0
+        call wpairs
+        jp c,.fail
+        ld bc,(LEN)
+        inc bc
+        ld a,1
+        call wpairs
+        jp c,.fail
+        call K_WCLOSE
+        jp c,.fail
+        jr .saved
+.txt:   ld hl,NAME
+        call oopen
+        jr c,.fail
+        ld hl,0
+        ld (CRI),hl
+.c:     ld hl,(LEN)
+        ld de,(CRI)
+        or a
+        sbc hl,de
+        jr z,.end
+        call upto256
+        push bc
+        ld hl,IOBUF
+        ld de,(CRI)
+        call dget
+        pop bc
+        push bc
+        ld hl,IOBUF
+        ld b,c
+.p:     ld a,(hl)
+        cp CR
+        jr nz,.put
+        ld a,(SEOL)
+        cp 1
+        ld a,CR
+        jr z,.put
+        ld a,(SEOL)
+        cp 2
+        ld a,LF
+        jr nz,.put
+        ld a,CR
+        call oput
+        ld a,LF
+.put:   call oput
+        inc hl
+        inc hl
+        djnz .p
+        pop bc
+        ld hl,(CRI)
+        add hl,bc
+        ld (CRI),hl
+        jr .c
+.end:   call oclose
+        jr c,.fail
+        call plaindoc
+        jr z,.saved
+        call setdirty           ; written, but the styles are only here: still changed
+        ld hl,m_lost
+        jr .say
+.saved: xor a
+        ld (DIRTY),a
+        call retitle
+        ld hl,m_saved
+        ld (MSG),hl
+        xor a
+        ret
+.fail:  ld hl,m_nosave
+.say:   ld (MSG),hl
+        or 1
+        ret
+; HL = bytes of the table page from DE: written. Carry = failed.
+wtable: ld a,h
+        or l
+        ret z
+        ld bc,512
+        push hl
+        or a
+        sbc hl,bc
+        pop hl
+        jr nc,.full
+        ld b,h
+        ld c,l
+.full:  push hl
+        push de
+        push bc
+        ex de,hl
+        ld de,NEWBUF
+        ld a,TABP
+        call frompage
+        pop bc
+        push bc
+        ld de,NEWBUF
+        call kwrite
+        pop bc
+        pop de
+        pop hl
+        ret c
+        ex de,hl
+        add hl,bc
+        ex de,hl
+        or a
+        sbc hl,bc
+        jr wtable
+; BC = how many, A = 0 the characters, 1 the attributes: written. Carry = failed.
+wpairs: ld (TMP+4),a
+        ld (TMP+6),bc
+        ld hl,0
+        ld (CRI),hl
+.c:     ld hl,(TMP+6)
+        ld de,(CRI)
+        or a
+        sbc hl,de
+        ret z                   ; (carry clear)
+        call upto256
+        push bc
+        ld hl,IOBUF
+        ld de,(CRI)
+        call dget
+        pop bc
+        push bc
+        ld hl,IOBUF
+        ld a,(TMP+4)
+        or a
+        jr z,.s
+        inc hl
+.s:     ld de,RUNBUF
+        ld b,c
+.m:     ld a,(hl)
+        ld (de),a
+        inc hl
+        inc hl
+        inc de
+        djnz .m
+        pop bc
+        push bc
+        ld de,RUNBUF
+        call kwrite
+        pop bc
+        ret c
+        ld hl,(CRI)
+        add hl,bc
+        ld (CRI),hl
+        jr .c
+
+; Z = no character has anything but the usual style
+plaindoc:
+        ld hl,(LEN)
+        inc hl
+        ld b,h
+        ld c,l
+        ld de,0
+.l:     push bc
+        call getl
+        pop bc
+        cp DEFATT
+        ret nz
+        inc de
+        dec bc
+        ld a,b
+        or c
+        jr nz,.l
+        ret
+
+; ---- printing -----------------------------------------------------------------------------------------------------
+; NAME.PS from NAME; the kernel writes the PostScript (K_PRINT)
+psname: ld hl,NAME
+        ld a,(hl)
+        or a
+        jr nz,.n
+        ld hl,s_untitled8
+.n:     ld de,PSNAME
+        ld b,8
+.c:     ld a,(hl)
+        or a
+        jr z,.e
+        cp "."
+        jr z,.e
+        ld (de),a
+        inc hl
+        inc de
+        djnz .c
+.e:     ld hl,s_ps
+        jp ui_cat
+
+print:  call psname
+        ld hl,PSNAME            ; never over the text's own file
+        ld de,NAME
+.same:  ld a,(de)
+        cp (hl)
+        jr nz,.other
+        inc hl
+        inc de
+        or a
+        jr nz,.same
+        ld hl,m_psself
+        ld (MSG),hl
+        jp alert
+.other: ld a,(PAGE)             ; the paper: a radio button each
+        ld (pb_a4),a
+        xor 1
+        ld (pb_letter),a
+        ld hl,s_printto
+        ld de,QBUF
+        call ui_cat
+        ld hl,PSNAME
+        call ui_cat
+        ld a,4
+        ld hl,printbox
+        jp box
+; Print was chosen in that box
+.chosen:ld a,(pb_a4)
+        call c_page
+        ld hl,PSNAME
+        call fd_find
+        or a
+        jr nz,.go
+        ld hl,s_replace         ; there already: ask
+        call qline
+        ld a,3
+        ld hl,repbox
+        jp box
+.go:    ld hl,(LEN)
+        ld (PBLOCK+6),hl
+        ld a,(PAGE)
+        or $80                  ; the text in pages (API 14)
+        ld (PBLOCK+8),a
+        ld hl,PSNAME
+        ld (PBLOCK),hl
+        ld hl,DOCP
+        ld (PBLOCK+2),hl
+        ld hl,STYF
+        ld (PBLOCK+4),hl
+        ld hl,PBLOCK
+        call K_PRINT
+        jp c,.fail
+        ld hl,s_printed
+        ld de,STMSG
+        call ui_cat
+        ld hl,PSNAME
+        call ui_cat
+        ld hl,STMSG
+        ld (MSG),hl
+        ld hl,$FFFF
+        ld (STSIG+6),hl
+        ret
+.fail:  dec a                   ; 1: cancelled
+        jr nz,.failed
+        ld hl,m_cancel
+        ld (MSG),hl
+        ret
+.failed:ld hl,m_noprint
+        ld (MSG),hl
+        call update
+        jp alert
+; "HL NAME.PS?" for the box
+qline:  ld de,QBUF
+        call ui_cat
+        ld hl,PSNAME
+        call ui_cat
+        ld hl,s_q
+        jp ui_cat
+
+
+do_new: ld a,(DIRTY)
+        or a
+        jp z,newdoc
+        ld a,1
+        jr ask
+do_open:ld a,(DIRTY)
+        or a
+        jr z,openlist
+        ld a,2
+ask:    ld (PEND),a
+        ld de,QBUF              ; "Save the changes to NAME?"
+        ld hl,s_ask
+        call ui_cat
+        ld hl,NAME
+        ld a,(hl)
+        or a
+        jr nz,.n
+        ld hl,s_untitled
+.n:     call ui_cat
+        ld hl,s_q
+        call ui_cat
+        ld a,2
+        ld hl,askbox
+; a dialog: A = the MODE that waits for its answer, HL = its block
+box:    ld (MODE),a
+        xor a
+        ld (DRAGON),a
+        call K_DIALOG
+        ret nc
+; a box could not be had (another is up): nothing is asked, nothing done
+refused:xor a
+        ld (MODE),a
+        ld (PEND),a
+        ret
+; what failed is also said in a box: MSG, if it is one of the failures
+alert:  ld a,(MODE)
+        or a
+        ret nz
+        ld hl,(MSG)
+        ld de,m_fail
+        or a
+        sbc hl,de
+        ret c
+        add hl,de
+        ld de,m_fail_end
+        or a
+        sbc hl,de
+        ret nc
+        add hl,de
+        ld (al_line),hl
+        ld a,5
+        ld hl,alertbox
+        jr box
+openlist:
+        ld a,1
+        ld (MODE),a
+        xor a
+        ld (DRAGON),a
+        ld (PEND),a
+        ld (UKIND),a
+        ld hl,s_wri
+        ld de,NAME
+        ld bc,0                 ; (A = 0: Open)
+        call K_FILEBOX
+        jr c,refused
+        ret
+do_save:ld a,(NAME)
+        or a
+        jr z,do_saveas
+        ld hl,NAME              ; styles in a file that is not .WRI would be lost: ask for a name
+        ld de,s_wri
+        call isext
+        jr z,.go
+        call plaindoc
+        jr nz,do_saveas
+.go:    call save
+        call update
+        jp alert
+do_saveas:
+        xor a                   ; (the list takes Undo's room)
+        ld (UKIND),a
+        inc a
+        ld (MODE),a
+        ld hl,NAME              ; the name offered
+        ld a,(hl)
+        or a
+        ld de,s_newname
+        jr z,.open
+        ld de,PSNAME
+        ld bc,13
+        ldir
+        call plaindoc
+        jr z,.asis
+        ld hl,PSNAME
+        ld de,s_wri
+        call isext
+        jr z,.asis
+        ld hl,PSNAME             ; styled: NAME.WRI
+.dot:   ld a,(hl)
+        or a
+        jr z,.add
+        inc hl
+        cp "."
+        jr nz,.dot
+        jr .ext
+.add:   ld (hl),"."
+        inc hl
+.ext:   ex de,hl
+        ld hl,s_wri
+        ld bc,4
+        ldir
+.asis:  ld de,PSNAME
+.open:  ld a,1
+        ld hl,s_wri
+        ld bc,NAME              ; only the file that was opened is "the same file": a suggested name asks before replacing
+        call K_FILEBOX
+        jp c,refused
+        ret
+
+; the question's buttons: 0 Don't save, 1 Cancel, 2 Save
+askdone:inc a
+        cp 3
+        jr c,answer
+        xor a
+; A = the answer: 0 Save, 1 Don't, 2 Cancel
+answer: cp 1
+        jr z,.go
+        jr nc,.cancel
+        xor a
+        ld (MODE),a
+        ld a,(NAME)
+        or a
+        jr z,.as
+        ld hl,NAME
+        ld de,s_wri
+        call isext
+        jr z,.sv
+        call plaindoc
+        jr nz,.as
+.sv:    call save
+        jr nz,.fail
+.go:    xor a
+        ld (MODE),a
+        ld a,(PEND)
+        ld b,a
+        xor a
+        ld (PEND),a
+        ld a,b
+        dec a
+        jp z,newdoc
+        dec a
+        jp z,openlist
+        jp shut
+.as:    ld a,(PEND)             ; Save As first, then on
+        push af
+        call do_saveas
+        pop af
+        ld (PEND),a
+        ret
+.fail:  call .cancel
+        jp alert
+.cancel:xor a
+        ld (PEND),a
+        ld (MODE),a
+        jp repaint
+
+shut:   xor a
+        ld (MODE),a
+        call K_ASKCLOSE
+        jp K_CLOSE
+closing:ld a,(DIRTY)
+        or a
+        jr z,shut
+        ld a,3
+        jp ask
+
+c_print:call print
+        jp update
+c_letter:
+        xor a
+        jr c_page
+c_a4:   ld a,1
+c_page: ld hl,PAGE
+        cp (hl)
+        ret z
+        ld (hl),a
+        call setdirty
+        call repaint
+        jp update
+; the boxes' answers
+dialog: call K_DLGSEL
+        ld c,a
+        ld a,(MODE)
+        cp 1
+        jr z,fbdone
+        cp 2
+        jr nz,.n2
+        ld a,c
+        call askdone
+        FARC 0, flags
+        ret
+.n2:    ld b,a
+        xor a
+        ld (MODE),a
+        push bc
+        call repaint
+        pop bc
+        ld a,c
+        dec a                   ; the second button: Replace, Print
+        jr nz,.done
+        ld a,b
+        cp 3
+        jr z,.rep
+        cp 4
+        jr nz,.done
+        call print.chosen
+        jr .done
+.rep:   call print.go
+.done:  jp fflags
+
+; C = the file box's: 1 a name, 2 cancelled
+fbdone: xor a
+        ld (MODE),a
+        push bc
+        ld hl,(MAXW)            ; the window resized while the list was up: lay out
+        ld de,(LAIDW)
+        or a
+        sbc hl,de
+        call nz,layout0
+        pop bc
+        ld a,c
+        dec a
+        jr nz,.cancel
+        ld a,(FD_MODE)
+        or a
+        jr nz,.save
+        call load
+        jr .said
+.save:  ld hl,NAME              ; keep the old name if it does not work
+        ld de,STBUF
+        ld bc,13
+        ldir
+        ld hl,FD_NAME
+        call setname
+        call save
+        jr nz,.failed
+        ld a,(PEND)
+        ld b,a
+        xor a
+        ld (PEND),a
+        ld a,b
+        or a
+        jr z,.back
+        dec a
+        jr z,.new
+        dec a
+        jr z,.open
+        call shut
+        jp fflags
+.new:   call newdoc
+        jr .back
+.open:  call openlist
+        jp fflags
+
+.failed:ld hl,(MSG)             ; (saved as text, styles lost: the file is there, the name stays)
+        ld de,m_lost
+        or a
+        sbc hl,de
+        jr z,.keep
+        ld hl,STBUF
+        call setname
+.keep:  call retitle
+        xor a
+        ld (PEND),a
+.said:  call repaint
+        call alert
+        jp fflags
+.cancel:xor a
+        ld (PEND),a
+.back:  call repaint
+        jp fflags
+
+fflags: FARC 0, flags
+        ret
+s_magic2: db "WRI2",0

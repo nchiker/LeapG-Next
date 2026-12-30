@@ -100,6 +100,7 @@ screen (stage 1). The tests below were not reported one by one.
 | 20 | In NOTEPAD type, click the close box; try each button, and a fast double click on the close box | a centred box; no answer from the double click |
 | 21 | Ctrl + O and Save As | a centred file box; list, scroll bar, names, "Replace?" |
 | 22 | In WRITE, Ctrl + P | the box with two round buttons; the circles look round on the monitor |
+| 23 | Long documents (send the set and the `.LGP` files again): in WRITE open a long `.TXT` (20-30K), type at the start, middle and end, Save As `.WRI`, open it again, print | typing keeps up; the text is all there |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 

@@ -54,17 +54,24 @@ Asks before New or Open throws away changes. 7,600 characters; lines end LF, CR 
 The close box and "Close window" ask too when there are changes (**API 9**, `K_ASKCLOSE`).
 It needed two additions (**API 8**, `PROGRAMS.md`): `K_POINTER` and `K_GRAB` 2.
 
-## Write (`programs/write.asm`, `WRITE.LGP`; built 2026-12-29, lab only; API 9)
+## Write (`programs/write.asm`, `programs/write/`, `WRITE.LGP`; built 2026-12-29, lab only; API 14)
 Word wrap; per character: four sizes, bold, italic, underline; per paragraph: left, centred, right. Menus File (New,
 Open..., Save, Save As..., Print, Letter, A4), Edit (Undo, Cut, Copy, Paste, Select All), Style, Size (with Bigger and
 Smaller), ticked to match the caret or selection. A toolbar with the same. Status line: line, column, words, messages.
 Right Ctrl + N O S P Z X C V A B I U L E R G K. Selection, arrows, pages and scroll bar as in Notepad. Title: the file
 name, ` *` when changed; New, Open and closing ask. The clipboard gets plain text; styles are kept within one Write.
-**Files:** `NAME.WRI` = `WRI1`, paper (0 Letter, 1 A4), 0, length (word), the text (returns are 13), length + 1 attribute
-bytes (the `G_FTEXT` font: size, bold, underline, italic; on a return and on the last byte, alignment in bits 5-6).
-A file that begins `WRI1` opens as one whatever its name; any other opens as text, every byte kept (what is no character
+**Files:** `NAME.WRI` is `WRI2`: `WRI2`, paper (0 Letter, 1 A4), 0, length (word), number of styles (byte), number of
+rulers (byte), 0 (word); the styles, 4 bytes each (font byte: the `G_FTEXT` font, size, bold, underline, italic; typeface 0;
+flags 0; 0); the rulers, 32 bytes each (return mark style, alignment 0-2, line spacing, number of tabs, left, right,
+first-line indent (words), 0 (word), 10 tab words); the text (returns are 13); length + 1 attribute bytes. A character's
+attribute is a style's number; a return's (and the last byte's) is a ruler's number. Margins, indent, tabs and spacing are
+0 and not yet used. A file with a reserved byte or word set (header byte 5, the word at 10) is refused. Styles are
+brought to their font bytes as a file is read. A new ruler in a full table (192) takes the place of one nothing uses; if
+there is none the paragraph keeps its own and Write says "Too many paragraph styles". `WRI1` (paper, 0, length, text, length + 1 font bytes with alignment in bits 5-6) still opens; it is
+saved as `WRI2`.
+A file that begins `WRI1` or `WRI2` opens as one whatever its name; any other opens as text, every byte kept (what is no character
 shows as a space), lines ending as the commonest kind. Only `NAME.WRI` is written in Write's form: any other name is saved
-as text, and with styles Save offers `NAME.WRI`. CR LF text too big to open again is saved with LF, and says so.
+as text, and with styles Save offers `NAME.WRI`.
 A failed Open leaves the text, unless the card stops while a Write file is being read ("Read failed: text lost").
 **Print:** the machine has no printer port. Print writes `NAME.PS` to the card (`K_PRINT`): PostScript, Helvetica, 9, 12,
 18 and 24 point, 72 point margins, on Letter or A4, as many pages as needed. A computer or PostScript printer prints it.
@@ -72,6 +79,13 @@ Print opens a box first: the file it will write, Letter or A4 (kept in the docum
 writes over the text's own file, and asks before replacing a `.PS`.
 The printer wraps the lines with its own font, so line breaks differ from the window's.
 
-**Limits:** 4,000 characters; 512 lines; one level of Undo, for at most 1,024 characters or styles (a bigger edit says
-"Too long to Undo"), lost when the Open / Save As list is opened; a paste keeps styles for up to 96 changes of style; with
-no mouse there are no arrow keys (as in Notepad).
+**Limits:** 32,000 characters. 6,144 lines are laid out and shown; a text with more says "Too many lines", and all of it
+is kept and saved. BREAK/Esc held does not stop a long operation; during printing it cancels ("Not printed"). One level of Undo, for any deletion or paste however large. Undo of a change of style or alignment
+holds 2,048 runs; a bigger change is made and says "Too long to Undo". Undo is lost when the Open / Save As list is opened.
+The clipboard holds 4,096 characters: a bigger copy or cut says "Too big to copy (4096)" and does nothing. A paste that
+does not fit goes in as far as there is room and says "The text is full (32000)"; over a large selection in a nearly full
+text it may say "Paste: delete the selection first". A paste keeps styles for up to 96 changes of style. With no mouse
+there are no arrow keys (as in Notepad).
+
+**Memory:** `LX`, 14 pages (1 of code, 8 of text as character and attribute pairs, 3 of line table, 1 of styles and rulers,
+1 of scratch), 17 banks in all. Too few free: "Not enough memory", nothing taken.

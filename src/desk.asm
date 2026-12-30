@@ -240,6 +240,7 @@ isr:    push af
         ENTRY api.K_BANK, K_BANK
         ENTRY api.K_MOVE, K_MOVE
         ENTRY api.K_SCROLL, K_SCROLL
+        ENTRY api.K_BUSY, K_BUSY
 
 K_VERSION:
         ld a,api.API_VER
@@ -2594,6 +2595,13 @@ K_NUM:  ld bc,-10000
         ld (de),a
         inc de
         ret
+; a program's call: it is busy, not stuck. Keeps every register.
+K_BUSY: push af
+        xor a
+        ld (BRKN),a
+        pop af
+        ret
+
 ; a program's call, from draw: B to C = the screen's y units being painted, HL to DE = the screen's x (API 13)
 K_PAINTING:
         ld de,(CX1)

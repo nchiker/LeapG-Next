@@ -25,6 +25,11 @@ use the mouse in LeapG-Next. Not reported one by one: the pointer's speed, drag,
 (`tests/chip.mjs`). Board check: scroll in both editors, open and close menus over text, the showpiece's picture (the DMA
 from added memory to video has not been seen on the board from this program; the Paint probe tried video to video).
 
+**Write restructured (memory plan step 5, API 14, 2026-12-29; lab only):** 32,000 characters, `WRI2` (`API7.md`), 14 pages.
+Lab, speed 8: a keystroke takes about 3-5 frames in a short text and 3-13 at 31,000 characters; some deletes and returns
+reach half a second, and far more (1.6 s) if the whole 31,000 are one paragraph. Opening 31,000 takes 1.5 s, printing
+30,000 about 5 s. Board check: type in a long document, open, save, print.
+
 ## Board check (the owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
     cd ~/Projects/2068-Hardware-IDE

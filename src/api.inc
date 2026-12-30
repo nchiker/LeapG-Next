@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 13
+API_VER equ 14
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -94,6 +94,7 @@ K_WCLOSE   equ $0169            ; the new file takes the old one's place. Carry 
                                 ; no other card call between them. A file left open when it returns is given up.
 K_PRINT    equ $016C            ; a text and its styles to PostScript on the card. HL = dw name, text, styles (0 = all
                                 ; plain), length; db paper 0 Letter, 1 A4. Carry = failed. (docs/PROGRAMS.md)
+                                ; API 14: paper bit 7: the text is in my pages (dw first page, dw 768 bytes of tables)
 K_PAINTING equ $016F            ; from draw: B = the first y unit of the SCREEN being painted, C = the one after the
                                 ; last. What lies outside need not be drawn (it would be clipped).
 KEY_CLOSE  equ 4                ; the key K_ASKCLOSE gives
@@ -139,6 +140,8 @@ NPAGE_MAX  equ 16               ; pages a program may ask for, code and data tog
 ;       org $8035 : db code pages, data pages : dw bytes of the base image (57-16384)
 ; The file is the base image and then each code page whole (8192 bytes each). Pages are numbered code first, from 0.
 ; version 13 (docs/PROGRAMS.md): what is on the screen already, moved by the chip instead of painted again.
+K_BUSY     equ $01BD            ; (API 14) "still working": the BREAK hold counts from here again. Only at the end of a
+                                ; piece of a loop that is certain to end.
 K_SCROLL   equ $01BA            ; IX = my window; HL = x0, DE = x1, B = y0, C = y1 inside it (as K_INVWIN), A = the y that
                                 ; y0 goes to. Carry = not done, paint it as usual (not in front, a menu or box up, outside
                                 ; the window, or something there not yet painted). From key or tick, never draw.

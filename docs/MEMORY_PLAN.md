@@ -21,7 +21,9 @@ Before step 2 the kernel had about 700 bytes free below `$6800`, Write about 623
    call; menu and dialog blocks live where they stay mapped.
 4. Chip audit's kernel calls (done, lab only; API 13): `K_SCROLL` (Notepad and Write use it), `G_IMAGE` by DMA, a menu
    closed by copying back what it covered (kept in video banks 50-61, `src/menu.asm`). Tests: `tests/chip.mjs`.
-5. **Write restructured, no new features** except a longer document and `WRI2`: resident core in slot 4; slot 5 a command
+5. **Write restructured** (done, lab only; `programs/write/`, `tests/write.mjs`). As planned, except: 14 pages, not 16 (8
+   text, 3 lines, 1 tables, 1 scratch, 1 code); Undo holds only what changed (deleted text moves to the far end of the text
+   pages, styles as runs); `K_PRINT` learnt to read pages (API 14). The plan was: **no new features** except a longer document and `WRI2`: resident core in slot 4; slot 5 a command
    overlay or a page of text; 32K characters and 32K attributes; own banks for the line table and Undo. The attribute byte
    becomes an index into a style table and a return's byte an index into a ruler table, so the format changes once.
 6. Stages 2, 3, 4, 5.
