@@ -139,6 +139,13 @@ launch: ld a,(PNAME)
         ld hl,m_read
         jp c,msgfail
         ld (LGOT),bc
+        ld a,(LHEAD+14)         ; bit 7 of the version: an icon block follows the first 57 bytes (docs/LAUNCHER.md)
+        ld e,a
+        and $80
+        ld (LFLAG),a
+        ld a,e
+        and $7F                 ; (the program sees its version as it was)
+        ld (LHEAD+14),a
         ld hl,21                ; the header whole, the mark, a version this kernel has
         or a
         sbc hl,bc
@@ -184,6 +191,41 @@ launch: ld a,(PNAME)
 .badlen:pop hl
         jp .refuse
 .count: ld (LNC),de
+        ld hl,LBLK              ; no block: the name shown is the file's
+        ld (hl),0
+        ld a,(LFLAG)
+        or a
+        jr z,.nob
+        ld hl,(LGOT)
+        ld de,LXHEAD
+        or a
+        sbc hl,de
+        ld hl,m_not
+        jp nz,.refuse
+        ld de,LBLK
+        ld bc,LBLKH
+        call exact
+        ld hl,m_read
+        jp c,.refuse
+        ld hl,(LBLK)
+        ld de,"C"*256+"I"
+        or a
+        sbc hl,de
+        ld hl,m_not
+        jp nz,.refuse
+        ld hl,(LBLK+2)          ; the block's length, this head included: the icon at least, 8K at most
+        ld de,LBLKH+1152
+        or a
+        sbc hl,de
+        ld hl,m_not
+        jp c,.refuse
+        ld hl,(LBLK+2)
+        ld de,$2001
+        or a
+        sbc hl,de
+        ld hl,m_not
+        jp nc,.refuse
+.nob:   ld de,(LNC)
         ld a,d                  ; C = banks wanted, B = free ones
         add a,e
         add a,3
@@ -202,7 +244,8 @@ launch: ld a,(PNAME)
         cp c
         ld hl,m_mem
         jp c,.refuse
-        ; all that can be checked has been: take them
+        ; all that can be checked has been: say so (at once: the card is slow), and take them
+        call opening
         ld a,(LWIN)
         call progrec
         ld b,3
@@ -258,6 +301,20 @@ launch: ld a,(PNAME)
         ld de,$8000
         ld bc,(LGOT)
         ldir                    ; DE = where the rest goes
+        ld a,(LFLAG)            ; the rest of the icon block is not the program's: read away into its data (startprog
+        or a                    ; clears that)
+        jr z,.plain
+        push de
+        ld hl,(LBLK+2)
+        ld de,-LBLKH
+        add hl,de
+        ld b,h
+        ld c,l
+        ld de,$C000
+        call exact
+        pop de
+        jp c,.lost
+.plain:
         ld a,(LHEAD+13)
         cp "X"
         jr z,.lx
@@ -318,6 +375,7 @@ launch: ld a,(PNAME)
         pop af
         push af
         call k_open
+        call opened
         pop af
         or a
         ret
@@ -336,6 +394,75 @@ launch: ld a,(PNAME)
 msgfail:call msgshow
         scf
         ret
+
+; "Opening <name>..." on the bottom line, painted at once (no program is called: a file is open). What the line said
+; before (a program that could not be put back at the start) comes back when the program is in.
+opening:ld hl,(MSG)
+        ld (LOLD),hl
+        ld a,(MSGLEN)
+        ld (LOLDLEN),a
+        ld hl,o_open
+        ld de,OPENMSG+1
+        ld bc,8
+        ldir
+        ld hl,LBLK+4            ; the block's name, else the file's
+        ld b,15
+        ld a,(LBLK)
+        or a
+        jr z,.file
+        ld a,(hl)
+        or a
+        jr nz,.n
+.file:  ld hl,PNAME
+        ld b,8
+.n:     ld a,(hl)
+        or a
+        jr z,.d
+        ld (de),a
+        inc hl
+        inc de
+        djnz .n
+.d:     ld a,"."
+        ld (de),a
+        inc de
+        ld (de),a
+        inc de
+        ld (de),a
+        inc de
+        ld hl,-(OPENMSG+1)
+        add hl,de
+        ld a,l
+        ld (OPENMSG),a
+        ld hl,OPENMSG
+        call msgshow
+        ld hl,0
+        ld de,512
+        ld bc,184*256+192
+        call msgstrip
+        jp G_NOCLIP
+; the program is in: the line goes, or says again what it said
+opened: ld hl,(LOLD)
+        ld a,h
+        or l
+        jp z,msgclear
+        ld (MSG),hl
+        ld a,(LOLDLEN)
+        ld (MSGLEN),a
+        jp msgdmg
+; the line, if it still says "Opening ..." (BREAK while the program started)
+openclr:ld hl,(MSG)
+        ld de,OPENMSG+1
+        or a
+        sbc hl,de
+        ret nz
+        jp msgclear
+o_open: db "Opening "
+OPENMSG:ds 1+8+15+3
+LOLD:   dw 0
+LOLDLEN:db 0
+LFLAG:  db 0                    ; the file has an icon block
+LBLKH   equ 20                  ; "IC", its length, the name shown (16)
+LBLK:   ds LBLKH
 
 ; BC bytes to DE from the file, all of them: carry if it ends first or fails
 exact:  push bc

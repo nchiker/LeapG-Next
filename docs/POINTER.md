@@ -15,7 +15,7 @@
   close box closes it when let go inside it. A title bar or grow box of a window behind can be dragged in the same stroke.
 - A click inside the front window goes to the program as key code 2, the place from `K_MOUSE` (API 5). Only to programs
   whose header says API 5 or later.
-- "Open a program": click a row to choose it, click it again to open it.
+- "Programs": a click chooses, a double click opens (`docs/LAUNCHER.md`).
 - A drag, the close box and a menu row act where the button was let go, even if the desktop only looks later (the
   interrupt notes the place).
 - **Sprites:** the interrupt is the only writer of the sprite registers. `K_SPRITE` and the kernel write a shadow

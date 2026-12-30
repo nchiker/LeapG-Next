@@ -1,6 +1,7 @@
 # Writing a program for the desktop
 
 `src/api.inc` is the whole interface; `programs/counter.asm` is a complete program. Needs `sjasmplus` and `node`.
+A `.LGP` file may carry its icon and name for the "Programs" window: `docs/LAUNCHER.md` (`tools/lgp.mjs`).
 
     node tools/run-program.mjs programs/counter.asm        # build, boot in the lab, build/program.png
     node tools/run-program.mjs mine.asm bbb                # the same, typing bbb into it

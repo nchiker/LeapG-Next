@@ -11,7 +11,7 @@ and said to start it in a new session.
 
 Suggested order, each built by Sonnet and reviewed by Opus:
 1. Kernel: `K_DELETE`, `K_FREE`, `K_FCOPY` with their tests (the card driver, `src/card.asm`).
-2. `programs/files-mgr.asm` to `FILES.LGP` (`programs/files.asm` is already the built-in "Open a program"; leave it).
+2. `programs/files-mgr.asm` to `FILES.LGP` (`programs/files.asm` is already the built-in "Programs", the icon launcher, `docs/LAUNCHER.md`; leave it. The document icons for Files are in `tools/icons.mjs`).
 3. `K_RUNDOC`, `K_DOCGET`, `KEY_DOC`, and Notepad, Write and Paint taking them. **Done** (lab).
 4. Docs (`api.inc` notes, `PROGRAMS.md`, runbook board tests), full suites, commit and push.
 
@@ -48,7 +48,7 @@ Sending to the card: `RUNBOOK.md`, "Send a build to the card". The card needs `R
 and every `.LGP` together.
 
 ## Keys
-With the pointer: Alt / F1 clicks. CAPS SHIFT + `O` or `3` opens a program; `1` `2` raise the built-ins; `x` close; CAPS SHIFT +
+With the pointer: Alt / F1 clicks. CAPS SHIFT + `O` or `3` opens "Programs" (icons; `docs/LAUNCHER.md`); `1` `2` raise the built-ins; `x` close; CAPS SHIFT +
 `5 6 7 8` move; `o p q a` size; CAPS SHIFT + `C` desk colour; CAPS SHIFT + SPACE held stops a stuck program. A program that
 takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in front: use the pointer for those jobs.
 

@@ -119,6 +119,90 @@ G_IMAGE:ld (ISRC),hl
         out (DATA),a
         ret
 
+; As G_IMAGE, but pixels of colour A are left as they are: the picture goes by DMA to picture 1's spare lines
+; (ICLINE on) and the chip's see-through copy puts it on the screen. GA w even up to 512, h up to 64 lines; HL in
+; $8000-$DFFF. Carry = refused (a bad size, or not there) and nothing drawn.
+ICLINE  equ 320                 ; lines 320-383 (304-311 are Paint's pattern strip)
+G_IMAGEK:
+        ld (IKEY),a
+        ld (ISRC),hl
+        ld hl,(GA+4)
+        ld de,513
+        or a
+        sbc hl,de
+        ccf
+        ret c
+        add hl,de
+        srl h
+        rr l
+        ld a,h
+        or l
+        scf
+        ret z
+        ld (ICOUNT),hl
+        ld hl,(GA+6)
+        ld a,h
+        or a
+        scf
+        ret nz
+        ld a,l
+        dec a
+        cp 64
+        ccf
+        ret c
+        inc a
+        ld (IH),a
+        call G_SYNC             ; (the copy before this one may still be reading)
+        ld a,$14
+        out (SELECT),a
+        in a,(DATA)
+        ld (IBANK),a
+        ld a,$15
+        out (SELECT),a
+        in a,(DATA)
+        ld (IBANK+1),a
+        ld a,$16
+        out (SELECT),a
+        in a,(DATA)
+        ld (IBANK+2),a
+        ld hl,PICC*32+ICLINE    ; (idma counts lines from the start of video memory: picture 1 begins at bank PICC)
+        ld (ILINE),hl
+        ld hl,0
+        ld (ILEFT),hl
+.row:   call idma
+        ret c
+        ld hl,(ISRC)
+        ld de,(ICOUNT)
+        add hl,de
+        ld (ISRC),hl
+        ld hl,(ILINE)
+        inc hl
+        ld (ILINE),hl
+        ld hl,IH
+        dec (hl)
+        jr nz,.row
+        ld hl,0
+        ld (SX),hl
+        ld hl,ICLINE
+        ld (SY),hl
+        ld hl,(GA)
+        ld (RX),hl
+        ld hl,(GA+2)
+        add hl,hl
+        ld (RY),hl
+        ld hl,(GA+4)
+        ld (RW),hl
+        ld hl,(GA+6)
+        ld (RH),hl
+        ld a,(IKEY)
+        ld e,$81
+        call tail
+        ld a,6
+        ld (CMDB),a
+        call blit
+        or a
+        ret
+
 ; The line at ISRC (ICOUNT bytes) to screen line ILINE from ILEFT by DMA, a go for each 8K bank it lies in. Carry = not
 ; done, or not all (not in slots 4-6, or no added memory there): the caller copies it through VBUF.
 idma:   ld hl,(ISRC)

@@ -85,9 +85,9 @@ sections.rows = () => {
   const check = (what) => { eq(d.menu(), -1, what + ': the menu is gone'); d.paintOk(what); };
   for (const way of WAYS) {
     // Leap
-    d.openClick(LEAP); eq(d.labels(), ['Open a program.', 'Counter', 'Second Counter'], 'the Leap menu'); d.away();
+    d.openClick(LEAP); eq(d.labels(), ['Programs...', 'Counter', 'Second Counter'], 'the Leap menu'); d.away();
     d.pick(LEAP, 0, way);
-    eq(d.front(), 2, way + ': Leap > Open a program'); check(way + ': Open a program');
+    eq(d.front(), 2, way + ': Leap > Programs'); check(way + ': Programs');
     for (const [row, n] of [[1, 0], [2, 1]]) {
       d.pick(LEAP, row, way); eq(d.front(), n, `${way}: Leap row ${row} raises`); check(way + ': raise ' + n);
       d.pick(LEAP, row, way); eq(d.front(), n, `${way}: Leap row ${row}, already in front`); check(way + ': in front ' + n);

@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 18
+API_VER equ 19
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -225,3 +225,8 @@ K_DOCGET   equ $0205            ; HL = a 13-byte buffer: the document I was open
                                 ; A program just loaded calls it in init; one already open gets KEY_DOC and calls it then.
                                 ; Take it at once (before any K_RUNDOC of your own) and keep your copy.
 KEY_DOC    equ 6                ; key: a document is waiting (K_DOCGET)
+; version 19 (docs/LAUNCHER.md): a picture with a see-through colour, and the time.
+G_IMAGEK   equ $0208            ; as G_IMAGE (GA x, y, w even, h SCREEN LINES up to 64; HL = pixels, two a byte, in
+                                ; $8000-$DFFF) but pixels of colour A are left as they are. Carry = not drawn (refused)
+K_FRAMES   equ $020B            ; HL = the frame counter (60 a second), for timing a double click
+; K_GRAB with A = 3 (API 19): the arrows (with a mouse) and Page Up / Down are mine; the plain keys stay the desktop's.
