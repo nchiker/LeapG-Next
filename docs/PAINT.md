@@ -143,6 +143,9 @@ and checks itself by reading video memory back.
 If 1 or 2 fail or are slow: canvas copies go by the processor through `$E0` (about 5 times slower, estimate). If 3 fails:
 the bucket is a software fill.
 
+**Result (board, 2026-12-29): all passed.** DMA copy 96K 14.7 ms: the Undo copy at the start of a stroke stays. Restore
+23.5 ms. `FILL` 69.9 ms blank, 235.5 ms worst maze: the bucket uses `FILL`; speed claims for it use these, not the lab's.
+
 ## 9. Tests (lab, `tests/paint.mjs`; random bytes in memory first; a planted fault for each group)
 - Each tool, plain, mirrored, patterned and clipped at each view edge, against a JavaScript model of the canvas.
 - Screen equals master (in the view) after every operation; after cover, move, zoom, scroll, menu, dialog, and another

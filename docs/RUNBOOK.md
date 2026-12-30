@@ -29,7 +29,9 @@ Done 2026-12-29: `CHIP_AUDIT.md`. In stage 2, in this order: editors scroll by c
 replaces it: measure before changing. Paint builds on the chip's line, box, circle, fill and copy.
 
 Seen on the board (owner, 2026-12-29, the Paint probe): all five tests passed, `FILL` in mode 5 and DMA video to video among
-them. The times were not reported.
+them. Times on the board: 96K DMA copy 14.7 ms; restore of 448 x 288 a line at a go 23.5 ms (target 30); `FILL` blank view
+69.9 ms, snake maze 235.5 ms (the lab showed 43 ms for the maze). Chip version 3, timer ok. So Paint may copy Undo when a
+stroke starts.
 
 ## Send a build to the card (owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
