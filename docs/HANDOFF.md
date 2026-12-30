@@ -8,8 +8,11 @@ kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.m
 Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program
 (`programs/files-mgr.asm` to `FILES.LGP`, `tests/files.mjs`; `programs/files.asm` is the other thing, the built-in
 "Programs"). Opus reviewed the
-kernel calls, editors, launcher and Files, and the findings are fixed. **Open:** the last two fix commits (`a8c0b07`
-launcher, `ee5381e` card and Files) have had no Opus review (auto mode blocked the request); not pushed; the owner's
+kernel calls, editors, launcher and Files, and the findings are fixed. Opus also
+reviewed the last two fix commits (`a8c0b07`, `ee5381e`): nothing blocks a push. **Open**, both in "Programs" only, lab:
+a program file that answers with an error after more than 4.3 s stops the icons of those after it (`programs/files.asm`,
+`tick`); a failed card read can lose the chosen program, so an older choice comes back (`.fail`, call `keep` first);
+not pushed; the owner's
 board checks (`RUNBOOK.md`, stage 8: spare card first).
 
 ## Rules for this work (owner)
