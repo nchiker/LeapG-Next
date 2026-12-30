@@ -337,17 +337,18 @@ load:   ld a,(FLOAT)
         ld hl,0
         ld (INPOS),hl
         ld (INLEN),hl
-        ld hl,NAME
+        ld hl,FD_NAME
         call K_ROPEN
         jp c,.nofile
         ld hl,s_magic
         ld b,9
 .m:     call getb
-        jp c,.bad
+        jp c,.badm
         cp (hl)
-        jp nz,.bad
+        jp nz,.badm
         inc hl
         djnz .m
+        call fdname
         call saveundo           ; from here the picture changes: Undo gives it back
         ld hl,ROW1              ; colours and patterns wait here until the rows are good
         ld b,48+128
@@ -452,11 +453,12 @@ load:   ld a,(FLOAT)
         ld a,1
         ld (DIRTY),a
         call applypal
-        call retitle
-.nofile:xor a
+        xor a
         ld (NAME),a
         call retitle
-        ld hl,s_nofile
+        jr .nofile
+.badm:  call K_RCLOSE           ; not a picture: nothing has changed
+.nofile:ld hl,s_nofile
         jp alert
 
 ; ---- print -----------------------------------------------------------------------------------------------------------

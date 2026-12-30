@@ -2946,28 +2946,29 @@ canpt:  ld hl,(PTY)
         call smin
         pop de
         ret
-; carry = PT inside the selection
+; carry = PT inside the selection: SELX <= x < SELX+SELW, the same for y; signed (a float may hang off any side)
 insel:  call canpt
-        push de
+        push de                 ; y
         ld de,(SELX)
-        or a
-        sbc hl,de
+        call less
         jr c,.no
-        ld de,(SELW)
-        or a
-        sbc hl,de
+        ld bc,(SELW)
+        ex de,hl
+        add hl,bc
+        ex de,hl                ; DE = the right edge
+        call less
         jr nc,.no
         pop hl
         ld de,(SELY)
-        or a
-        sbc hl,de
-        ret c                   ; (carry: above; cleared below)
-        ld de,(SELH)
-        or a
-        sbc hl,de
-        ret
+        call less
+        jr c,.above
+        ld bc,(SELH)
+        ex de,hl
+        add hl,bc
+        ex de,hl
+        jp less
 .no:    pop hl
-        or a
+.above: or a
         ret
 selstart:
         ld a,(SEL)
@@ -4747,8 +4748,7 @@ dialog: call K_DLGSEL
         ld a,c
         dec a
         jp nz,inval
-        call fdname
-        jp load
+        jp load                 ; (NAME is taken from FD_NAME only when the file is a picture)
 .saved: xor a
         ld (MODE),a
         ld a,c

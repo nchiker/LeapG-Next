@@ -938,7 +938,7 @@ K_BLIT: ld de,BB
         call smin
         ld de,(KX)
         call less
-        ret c
+        jp c,.gone
         or a
         sbc hl,de
         ret z
@@ -956,7 +956,7 @@ K_BLIT: ld de,BB
         call smin
         ld de,(KY)
         call less
-        ret c
+        jp c,.gone
         or a
         sbc hl,de
         ret z
@@ -1000,6 +1000,8 @@ K_BLIT: ld de,BB
         ld hl,256
         ld (BDS),hl
         jp core
+.gone:  or a                    ; wholly clipped away: nothing to do, and no failure
+        ret
 
 ; ---- the picture clipboard (slot 0) and the float (slot 1), in banks of added memory, one run of them --------------
 PICB:   db 0,0                  ; first bank, how many (0 = none), width, height

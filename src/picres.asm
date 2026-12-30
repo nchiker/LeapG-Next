@@ -84,4 +84,10 @@ K_PALETTE:
         ld a,255
         ld (PALNOW),a
         jp palsync
-.none:  jr .set
+.none:  ld a,(PWHO)             ; only the owner takes its palette away
+        inc a
+        ld hl,PALWIN
+        cp (hl)
+        ret nz
+        xor a
+        jr .set

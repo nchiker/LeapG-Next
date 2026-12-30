@@ -565,4 +565,55 @@ sections.break_palette = () => {
   must([...d.video.colour(4)].join(), red, 'Paint keeps its colours');
 };
 
+const sel = (d) => [s16(d.v('SELX')), s16(d.v('SELY')), d.v('SELW'), d.v('SELH')];
+const selected = () => { const d = machine(61); d.pick(T.select); d.path([d.at(100, 100), d.at(140, 140)]); return d; };
+sections.above_new = () => {
+  const d = selected(); d.path([d.at(120, 50), d.at(160, 70)]);
+  must([...sel(d), d.b8('FLOAT')], [120, 50, 42, 21, 0], 'a drag from above a selection starts a new one');
+  const e = selected(); e.click(...e.at(120, 50)); e.drawn();
+  eq([e.b8('FLOAT'), e.b8('SEL')], [0, 0], 'one click above it does not lift it');
+};
+sections.float_left = () => {
+  const d = selected(); d.path([d.at(120, 120), d.at(0, 120)]);
+  const [x, y] = sel(d); ok(x < 0 && d.b8('FLOAT') === 1, 'a float off the left: ' + x);
+  d.path([d.at(5, y + 10), d.at(65, y + 10)]);
+  must([...sel(d).slice(0, 2), d.b8('FLOAT')], [x + 60, y, 1], 'a press on it grabs it');
+};
+sections.float_above = () => {
+  const d = selected(); d.path([d.at(120, 120), d.at(120, 0)]);
+  ok(sel(d)[1] < 0 && d.b8('FLOAT') === 1, 'a float off the top: ' + sel(d));
+  d.click(...d.at(120, 200)); d.drawn();
+  must([d.b8('FLOAT'), d.b8('SEL')], [0, 0], 'a press far below it does not grab it');
+};
+sections.not_a_picture = () => {
+  const good = (() => { const d = machine(13); saveAs(d); return Buffer.from(d.disk.get('PICTURE.PNT')); })();
+  const magic = Buffer.from(good); magic[0] = 65;
+  const d = machine(62, { 'BADM.PNT': magic });
+  saveAs(d);
+  const title = d.title(d.w);
+  ok(title.includes('PICTURE'), 'named: ' + title); eq(d.b8('DIRTY'), 0, 'clean');
+  openFile(d, 'b', 100); ok(d.peek(DLG) >= 3, 'an alert'); d.arm(); d.press(['\n']); d.drawn();
+  must([d.title(d.w), d.b8('DIRTY')], [title, 0], 'the old name, and not marked changed');
+  d.path([d.at(10, 10), d.at(40, 40)]); d.ctl('s'); d.run(200); d.settle(); d.drawn();
+  eq([d.peek(DLG) >= 3, d.b8('DIRTY')], [false, 0], 'Save writes under that name without asking');
+  eq(Buffer.from(flat(unpack(d.disk.get('PICTURE.PNT')))).equals(Buffer.from(rows(d))), true, 'the file has the new line');
+};
+// kernel: K_BLIT wholly clipped away is no failure; K_PALETTE 0 from another program leaves the owner's
+sections.blit_clipped = () => {
+  const d = machine(63, { 'BLITK.LGP': assemble('BLITK', 'tests/fixtures/blitclip.asm') }, ['BLITK']);
+  d.ink(4); menu(d, 'Options', 4); d.arm(); for (let i = 0; i < 6; i++) d.press(['^', '0']); for (const c of 'ff0000') d.press([c]); d.press(['\n']); d.drawn();
+  const red = [...d.video.colour(4)].join();
+  let z = d.geom(d.w); d.click(z.x + z.w - 14, 2 * z.y + 8); d.drawn();
+  z = d.geom(d.w); d.drag(z.x + z.w - 6, 2 * (z.y + z.h) - 6, z.x + 200, 2 * z.y + 260); d.drawn();
+  const list = d.wins().find((w) => w.n !== d.w && w.n !== d.before.BLITK);
+  if (list) { d.click(list.x + list.w - 30, 2 * list.y + 8); d.drawn(); d.click(list.x + 20, 2 * list.y + 8); d.drawn(); }
+  const h = d.geom(d.before.BLITK); d.click(h.x + h.w - 16, 2 * h.y + 8); d.drawn();
+  eq(d.order()[0], d.before.BLITK, 'the other program in front');
+  d.press(['b']); d.settle();
+  must([...d.data(d.before.BLITK, 6)], [0, 0, 0, 0, 0, 0], 'view, inside, right, below, left, above: no carry');
+  d.press(['n']); d.drawn();
+  d.click(100, 2 * d.geom(d.w).y + 8); d.drawn(); eq(d.order()[0], d.w, 'Paint in front');
+  eq([...d.video.colour(4)].join(), red, 'Paint keeps its colours');
+};
+
 runSections();
