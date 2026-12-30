@@ -1,7 +1,7 @@
 # Hand-off and runbook (overnight, 2026-12-28)
 
 Read this, then `CLAUDE.md`, then `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window kernel), `LOADING.md`,
-`POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`; for program writers `PROGRAMS.md` and `src/api.inc` (API 11; Notepad and Write: `API7.md`).
+`POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`; for program writers `PROGRAMS.md` and `src/api.inc` (API 14; Notepad and Write: `API7.md`; Paint: `PAINT.md`).
 
 ## Where it stands
 Branch `main`. Commits from this night are **not pushed** (push only when the owner asks; `nchiker/LeapG-Next`, private).
@@ -25,14 +25,17 @@ use the mouse in LeapG-Next. Not reported one by one: the pointer's speed, drag,
 (`tests/chip.mjs`). Board check: scroll in both editors, open and close menus over text, the showpiece's picture (the DMA
 from added memory to video has not been seen on the board from this program; the Paint probe tried video to video).
 
-**Write restructured (memory plan step 5, API 14, 2026-12-29; lab only):** 32,000 characters, `WRI2` (`API7.md`), 14 pages.
+**Write restructured (memory plan step 5, API 14, 2026-12-29; lab only):** 32,000 characters, `WRI2` (`API7.md`), 14 pages then (15 now).
 Lab, speed 8: a keystroke takes about 3-5 frames in a short text and 3-13 at 31,000 characters; some deletes and returns
 reach half a second, and far more (1.6 s) if the whole 31,000 are one paragraph. Opening 31,000 takes 1.5 s, printing
 30,000 about 5 s. Board check: type in a long document, open, save, print.
 
-**Write stage 2 (2026-12-30; lab only, Opus review still to do):** ruler, tabs, justified, spacing, marks, triple click,
+**Paint (stage 6, API 14; lab only):** `PAINT.LGP` (`docs/PAINT.md`, `tests/paint.mjs`). `K_BUSY` is at `$01D8`.
+Board check: `RUNBOOK.md` 27-31.
+
+**Write stage 2 (2026-12-30; lab only; Opus reviewed, fixes in):** ruler, tabs, justified, spacing, marks, triple click,
 drag of text, Revert, autosave copy, About, `WELCOME.WRI` (`API7.md`). Write is 15 pages now. Not done: printing the
-ruler's margins, tabs, spacing and justifying. Board check: `RUNBOOK.md` 24-30.
+ruler's margins, tabs, spacing and justifying. Board check: `RUNBOOK.md` 32-38.
 
 ## Board check (the owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
@@ -87,5 +90,5 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 
 ## Next
 1. The owner's board check above.
-2. Key Caps, Paint (16 colours, needs its own contract and file format), Files (list, copy, delete), then phase 6.
+2. Key Caps, Files (list, copy, delete), then phase 6.
 3. Find in Notepad and Write. Write is built (`API7.md`, lab only; `WRITE.LGP`): board check in `RUNBOOK.md`.

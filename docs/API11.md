@@ -22,7 +22,9 @@ buttons. A program calls it with a block in its own memory and gets the answer l
 with A = a new code), so no call blocks. Clicks do nothing until the button has been up since the box appeared (a double
 click must never answer a question); letter keys wait the same way (Enter and Esc do not). BREAK held for 3 s while
 boxes are up closes the program that asked (one that asks again on every answer would lock the desktop). Only time with
-a box asked for or up counts, and a hold that has stopped one program stops no other until BREAK is let go. It does not depend on the window's size.
+a box asked for or up counts, and for boxes a hold that has stopped one program closes no other until BREAK is let go
+(this does not cover programs stuck in their own routines: one long hold can stop two of them in turn). It does not
+depend on the window's size.
 
 Use it for: the question before closing unsaved work, "Replace?", failures (not saved, not found, too big, no card),
 Open and Save As (a centred file box, replacing the list drawn inside the window), and in Write: Print (paper size) and

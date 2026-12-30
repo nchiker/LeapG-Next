@@ -319,6 +319,12 @@ take:   push hl
 unload: push af
         ld c,a
         inc c
+        ld hl,PALWIN            ; its palette goes with it: the number may be given out again
+        ld a,c
+        cp (hl)
+        jr nz,.pal
+        ld (hl),0
+.pal:   call x_floatoff           ; and its float picture (slot 1), while the banks still say whose
         ld hl,BMAP+POOL
         ld b,NBANK-POOL
 .f:     ld a,(hl)

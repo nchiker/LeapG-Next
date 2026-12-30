@@ -1,7 +1,9 @@
 // Bigger programs (docs/LOADING.md, "LX"): pages, K_BANK, K_MOVE, the streamed read, the clipboard's bank.
 //   node tools/build-desk.mjs && node tests/banks.mjs
-import { boot, assemble, createMemoryDisk, ok, eq, sections, runSections, rng, PROGS, BMAP, POOL, NBANK, BANK, PLANT, current, sym, Stop } from './harness.mjs';
+import { read, boot, assemble, createMemoryDisk, ok, eq, sections, runSections, rng, PROGS, BMAP, POOL, NBANK, BANK, PLANT, current, sym, Stop } from './harness.mjs';
 
+const { machineFor } = await import('../vendor/hw-core/core/config.js');
+const { createSlowDisk } = await import('../vendor/hw-core/core/storage-part.js');
 const API = 'tests/fixtures/multi.asm';
 const PAGES = 0x6F00, FOPEN = 0xF076, CLIPBANK = POOL - 1;
 const NC = 2, ND = 3, NP = NC + ND;
@@ -311,6 +313,43 @@ sections.restart = () => {
     loaded(x, at, file, fill, name + ' after the restart');
   }
   e.paintOk('after the restart');
+};
+
+// BREAK while the card is still on an OPEN or a CLOSE: handle 0 must not be left open (the card would be blocked)
+sections.breakopen = () => {
+  const L = assemble('LOOPO', 'tests/fixtures/openloop.asm');
+  for (let t = 0; t < 8; t++) {
+    const inner = createMemoryDisk({ 'LOOPO.LGP': L, 'H.BIN': new Uint8Array(100) });
+    const slow = createSlowDisk(inner, 28224000 * 0.02);           // 20 ms a host call
+    let useSlow = false;
+    const disk = new Proxy(inner, { get: (o, k) => { const s = useSlow ? slow : o; const v = s[k] ?? o[k]; return typeof v === 'function' ? v.bind(s) : v; } });
+    const d = boot(disk, { seed: 1 + t });
+    d.press(['x']); d.press(['x']);
+    d.press(['3']); d.press(['\n']);
+    const n = d.order().length;
+    useSlow = true;
+    d.down(['h']); d.run(8 + t); d.up(['h']); d.run(30);
+    d.down(['^', ' ']); d.run(110); d.up(['^', ' ']); d.run(20); useSlow = false; d.settle();
+    must([d.order().length, d.peek(FOPEN)], [n - 1, 0], `stopped at ${t}: closed, no file left open`);
+    d.press(['3']); d.press(['\n']);
+    must(d.order().length, n, `stopped at ${t}: the card still opens programs`);
+  }
+};
+
+// without the DMA (part bit 4 of register $04) the loader says so and stops
+sections.nodma = () => {
+  const rom = { home: read('build/desk/HOME.ROM'), ex: read('vendor/hw-core/roms/ts2068-1.rom'), commands: read('build/desk/BANKS.BIN') };
+  const slots = { rom: 'stock-commands', speed: 8, contention: 'measured', memory: 'plus-512k', video: 'scld2', sound: 'ay-8912', extras: 'none' };
+  for (const dma of [true, false]) {
+    const m = machineFor(slots, rom, { storageHost: createMemoryDisk() });
+    const ports = m.bus.devices.find((x) => x.name === 'hardware registers'), rd = ports.portRead.bind(ports);
+    if (!dma) ports.portRead = (port, t) => rd(port, t) & ((port & 0xFF) === 0x2F && rd(0x27, t) === 4 ? ~16 : 0xFF);
+    m.memory.ram.fill(0, 0x4000, 0x5800);
+    for (let i = 0; i < 60; i++) m.runFrame();
+    const stopped = m.cpu.state.halted && m.cpu.state.pc < 0x2000, shown = m.memory.ram.slice(0x4000, 0x5800).some(Boolean);
+    must(shown, !dma, dma ? 'with the DMA: no message' : 'without the DMA: a message');
+    if (!dma) must(stopped, true, 'and it stops there');
+  }
 };
 
 runSections();

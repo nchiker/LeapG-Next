@@ -63,6 +63,7 @@ fopen:  ld a,(FOPEN)
 
 ; give up an open file: a written one is left as it was before
 fdrop:  REG $C4,0
+        call cwait              ; (BREAK may have cut in on a command still running: it would ignore DISCARD)
         REG $C2,11
         call cwait
         xor a

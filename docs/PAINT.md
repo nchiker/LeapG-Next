@@ -1,4 +1,13 @@
-# Paint (contract, 2026-12-29; stage 6 of `RUNBOOK.md`; nothing built)
+# Paint (contract, 2026-12-29; stage 6 of `RUNBOOK.md`)
+
+**Built 2026-12-29, lab only, not yet seen on the board** (`programs/paint.asm`, `src/pic.asm`, `tests/paint.mjs`). Where
+it differs from the text below, which is kept as written:
+- The kernel calls are **API 14** (12 and 13 were taken), named `K_VIEW`, `K_VDRAW`, `K_VFLOOD`, `K_PATTERN` for the
+  `G_` names; `docs/PROGRAMS.md` lists them.
+- No `K_PICGET` (`K_BLIT` reads the clipboard) and no `K_PRINTPIC` (Paint writes its own PostScript).
+- FatBits has no 1:1 inset. Its bucket shows the place 1:1 for the moment of the fill, so it uses the chip too.
+- A colour is edited as six hex digits (RRGGBB), not +/- rows.
+- The bucket is not mirrored.
 
 A program along the lines of MacPaint, in 16 colours: `programs/paint.asm`, `PAINT.LGP`. It uses the chip wherever the
 chip can do the job (`CLAUDE.md`). Chip facts: Hardware-IDE `docs/SCLD2_REGISTERS.md`, `docs/DMA.md`, `CHIP_AUDIT.md`.
@@ -108,10 +117,11 @@ a place, clipped (`K_BLIT` from the clipboard). How `.WRI` stores a picture is s
 ## 6. Printing
 No printer port: File > Print writes `NAME.PS`, as Write does, on Letter or A4. Level 2 PostScript: an `/Indexed
 /DeviceRGB` colour space with the picture's 16 colours, a 4-bit image, data through `/ASCII85Decode` and
-`/RunLengthDecode` (the file's PackBits rows, without row types 1 and 2). Scaled to the page width inside 72 point margins
+`/RunLengthDecode` (the file's PackBits rows, without row types 1 and 2). An existing `NAME.PS` is replaced only after asking.
+Scaled to the page width inside 72 point margins
 (512 dots = 468 points on Letter). Typical 5-40K, worst 125K (about 16 s).
 
-## 7. Kernel additions (API 12; added at the end of the table)
+## 7. Kernel additions (API 13; added at the end of the table)
 | Call | Does |
 |---|---|
 | `K_POINTERL` | `K_POINTER` with y in screen lines. Without it only every other line can be drawn |

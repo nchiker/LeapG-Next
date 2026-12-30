@@ -13,11 +13,11 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | # | Stage | State |
 |---|---|---|
 | 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | built, lab only; Opus review next |
-| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | built, lab only; Opus review next |
+| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | built, lab only; Opus review done, fixes in |
 | 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | approved |
 | 4 | Find and Change | approved |
 | 5 | Font menu: serif, sans, typewriter; outline and shadow | approved |
-| 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | approved |
+| 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only |
 | 7 | Pictures from Paint in Write documents | approved |
 
 ## Before stage 2: room
@@ -47,6 +47,25 @@ stroke starts.
 Start "Paint probe" from the board's menu; press a key when test 4 asks. Report the whole final screen. If there is no
 report after about 2 minutes, note the border colour (blue 1, red 2, magenta 3, green 4, cyan 5) and reset.
 If tests 3 and 4 both fail, trust test 3. "0 cells done" in test 4 is normal.
+
+## Bigger programs check (API 12: `PROBE12.LGP`)
+    cd ~/Projects/LeapG-Next && node tools/build-desk.mjs && node tools/probe12.mjs
+    cd ~/Projects/2068-Hardware-IDE
+    node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/card/ROMS/LEAPG/* --to ROMS/LEAPG
+    node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/lgp/PROBE12.LGP
+
+Open `PROBE12` (CAPS SHIFT + O). Wait a few seconds for the window. Close it and open it again (this checks that used
+pages come back zeroed). Report the whole window. Good: `ALL PASS`. Lab times in ms, lines 1-7: 29, 117, 3.3, 3.3, 0.7,
+220, 5.0 (a time over 4 s wraps). If no window appears after 30 s, hold CAPS SHIFT + SPACE and say so.
+
+Report both windows (first and second opening). Line 6, reading from the card, takes about 2 s on the board (220 ms in the
+lab), and the window takes about as long to appear: that is not a fault.
+
+## Chip speed-ups check (API 13; send the set and every `.LGP` together)
+1. Open the showpiece: its picture is complete, no torn or shifted lines, also after dragging a window across it (the
+   first use on the board of DMA from added memory to video).
+2. Open, switch and close menus over text in Write: nothing is left behind.
+3. Hold the down and up arrows through a long text in Notepad and Write; add and delete lines in the middle.
 
 ## Board results
 Owner, 2026-12-29: the build with Notepad and Write "looks good"; a window could not be made to reach the bottom of the
@@ -83,16 +102,28 @@ screen (stage 1). The tests below were not reported one by one.
 | 22 | In WRITE, Ctrl + P | the box with two round buttons; the circles look round on the monitor |
 | 23 | Long documents (send the set and the `.LGP` files again): in WRITE open a long `.TXT` (20-30K), type at the start, middle and end, Save As `.WRI`, open it again, print | typing keeps up; the text is all there |
 
+### Write long documents and Paint (API 14; send the set and every `.LGP` together)
+| # | Do | Good if |
+|---|---|---|
+| 24 | In WRITE, type and delete near the start of a 20-30K text; scroll to the end and back | typing keeps up; scrolling speed is acceptable |
+| 25 | Select all of a long text, make it bold, then Undo | it finishes; nothing lost, the program is not stopped |
+| 26 | Print a long `.WRI`; hold CAPS SHIFT + SPACE during a second print | all pages are in the `.PS`; the second print cancels and the old file stays |
+| 27 | Open PAINT; try each tool, patterns, colours, FatBits | drawing keeps up with the pointer; nothing outside the canvas |
+| 28 | Bucket a large open area, then one with many small shapes | fills only inside; the time is acceptable |
+| 29 | Select, drag, CAPS SHIFT + drag, Copy, Paste, Undo | the picture is as expected, no torn lines |
+| 30 | Edit a colour, then switch to another window and back | the colour comes and goes with Paint in front |
+| 31 | Save as `.PNT`, close, open; then Print and open the `.PS` on a computer | the same picture and colours; the time to save is acceptable |
+
 ### Stage 2 (Write; send the set, the `.LGP` files and `build/lgp/WELCOME.WRI`)
 | # | Do | Good if |
 |---|---|---|
-| 24 | Open `WELCOME.WRI` in WRITE | ruler, justified paragraph and tab columns show; no leftovers on the screen |
-| 25 | Drag each ruler triangle; click the ruler for a tab, drag it, pull it off | the text follows when the button is let go |
-| 26 | Ctrl+Y, then q a o p t, Delete, Enter | the same by keys |
-| 27 | Ctrl+J, Style > Double space, Ctrl+M | justified; spaced; marks show |
-| 28 | Triple click a paragraph, drag it elsewhere, Ctrl+Z | it moves and comes back |
-| 29 | Type in a long document, then leave it 20 s; note how long the card is busy | "Autosaved copy (.ASV)". Keys pressed while the card writes are lost (known): say how long that is |
-| 30 | Change, then File > Revert to Saved | the saved text is back |
+| 32 | Open `WELCOME.WRI` in WRITE | ruler, justified paragraph and tab columns show; no leftovers on the screen |
+| 33 | Drag each ruler triangle; click the ruler for a tab, drag it, pull it off | the text follows when the button is let go |
+| 34 | Ctrl+Y, then q a o p t, Delete, Enter | the same by keys |
+| 35 | Ctrl+J, Style > Double space, Ctrl+M | justified; spaced; marks show |
+| 36 | Triple click a paragraph, drag it elsewhere, Ctrl+Z | it moves and comes back |
+| 37 | Type in a long document, then leave it 20 s; note how long the card is busy | "Autosaved copy (.ASV)". Keys pressed while the card writes are lost (known): say how long that is |
+| 38 | Change, then File > Revert to Saved | the saved text is back |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 

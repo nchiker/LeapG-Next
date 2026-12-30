@@ -60,4 +60,5 @@ card that fails part way; banks back on close and BREAK (also in `init` with a p
 against a model, no other bank changed; two programs; the stream read; the clipboard; a restart.
 
 **Board check (owner):** nothing of this has been on the board. It uses the DMA from added memory to added memory, which
-the Paint probe did not try (it tried video memory).
+the Paint probe did not try (it tried video memory). `PROBE12.LGP` checks it (`docs/RUNBOOK.md`; `tools/probe12.mjs`,
+tested by `tests/probe12.mjs`).
