@@ -8,21 +8,34 @@ Commands, keys and traps are in `HANDOFF.md`. This lists what is open, in order.
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/card/ROMS/LEAPG/* --to ROMS/LEAPG
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/lgp/*.LGP        # to FILES, the c: drive
 
-## 2. Board results (owner, 2026-12-29)
-All resolved except: the border (blue, but did not follow the desk colour), the white bar at the bottom, Notepad's Open
-("Failed"), and Notepad's design. Also untried: unplugging the mouse; a Pi 400.
+## 2. Seen on the board (owner, 2026-12-29)
+The mouse in the desktop, and the fixes to the arrow, close box, grow box and Calculator. The border was blue but did not
+follow the desk colour; Notepad's Open said "Failed". Everything in section 3 is newer: **lab only**.
 
-## 3. Since then, lab only
-The border follows the desk colour (CAPS SHIFT + C, View > Desk colour). Notepad was rebuilt on menus and a file list.
-Write is new, and closing a window with unsaved text now asks. Send the build (section 1: the set and the `.LGP` files,
-both changed) to see it.
+## 3. Your board tests (send the set and the `.LGP` files first, section 1: all of them changed)
+| # | Do | Good if |
+|---|---|---|
+| 1 | CAPS SHIFT + C, or View > Desk colour | the border changes with the desk |
+| 2 | Look at the bottom of the screen | desk to the last line, no white bar |
+| 3 | Open NOTEPAD; type quickly | typing keeps up; no crash over a few minutes of use |
+| 4 | Drag to select; right Ctrl + C, V, Z | copies, pastes, undoes |
+| 5 | Ctrl + A, letting go of Ctrl before A | the text stays selected, no "a" typed |
+| 6 | Save, New, Open | the list shows your file; it opens |
+| 7 | Save As over an existing file | asks "Replace?" |
+| 8 | Change the text, click the close box | asks first |
+| 9 | Open WRITE; type a paragraph | typing keeps up |
+| 10 | Each size, bold, italic, underline, centre and right | looks right and readable |
+| 11 | Scroll a long document; Page Up and Down | speed is acceptable |
+| 12 | Save as `.WRI`, close, open | sizes and styles come back |
+| 13 | Ctrl + P, then print the `.PS` file from a computer | the page looks like the document |
+| 14 | Menus of both programs; Leap and View while one is in front | all open and work |
+| 15 | Restart | the windows come back |
 
-**Write on the board:** open `WRITE`; type a paragraph (does typing keep up?); Ctrl+G, Ctrl+B, Ctrl+E on a title; drag
-over words and press Ctrl+I; Save, close, open again; change something and click the close box (it asks); Ctrl+P, then
-print `UNTITLED.PS` (or the name's `.PS`) from a computer.
+Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 
-## 4. Open
-- **Notepad Open "Failed":** expected if no file of that name was saved. To check: does Save say "Saved" first?
+## 4. Decisions waiting for you
+- In Notepad and Write the arrow keys move the text cursor, not the pointer, when a mouse is there. Keep?
+- Print makes a PostScript file on the card (the machine has no printer port).
 
 ## 5. Next work
 1. Find in Notepad and Write.
