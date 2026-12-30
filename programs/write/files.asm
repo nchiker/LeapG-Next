@@ -758,6 +758,7 @@ sane:   ld hl,RBUF+1
         jr c,.n
         ld (hl),10
 .n:     ld hl,RBUF+12           ; a tab far off would not be reached in a sitting: held
+        push bc                 ; (the caller's count)
         ld b,10
 .t:     inc hl
         ld a,(hl)
@@ -769,6 +770,7 @@ sane:   ld hl,RBUF+1
         inc hl
 .ok:    inc hl
         djnz .t
+        pop bc
         ret
 ; ---- a text file: its line ends made returns ------------------------------------------------------------------------
 txstart:ld hl,0
