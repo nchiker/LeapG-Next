@@ -7,15 +7,17 @@ Orchestrate: Sonnet builds; **Opus reviews all code**; a problem not solved afte
 Add clear improvements, not a bare port. Test in the lab; commit and push when a stage passes tests and review. Board
 tests are the owner's, collected here.
 
+Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order.
+
 ## Stages
 | # | Stage | State |
 |---|---|---|
 | 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | next |
 | 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2 | after 1 |
-| 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | owner's go |
-| 4 | Find and Change | owner's go |
-| 5 | Font menu: serif, sans, typewriter; outline and shadow | owner's go |
-| 6 | Pictures in documents (needs Paint) | owner's go |
+| 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | approved |
+| 4 | Find and Change | approved |
+| 5 | Font menu: serif, sans, typewriter; outline and shadow | approved |
+| 6 | Pictures in documents (needs Paint) | approved |
 
 ## Send a build to the card (owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
