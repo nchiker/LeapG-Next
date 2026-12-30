@@ -28,7 +28,8 @@ Done 2026-12-29: `CHIP_AUDIT.md`. In stage 2, in this order: editors scroll by c
 `G_IMAGE`; menu close restores by copy; Write typing copies the line's tail. The font drawing has no chip command that
 replaces it: measure before changing. Paint builds on the chip's line, box, circle, fill and copy.
 
-Not yet seen on the board, needed before Paint's contract: `FILL` in mode 5, and DMA video to video in mode 5.
+Seen on the board (owner, 2026-12-29, the Paint probe): all five tests passed, `FILL` in mode 5 and DMA video to video among
+them. The times were not reported.
 
 ## Send a build to the card (owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
