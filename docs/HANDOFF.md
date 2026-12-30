@@ -94,4 +94,6 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 ## Next
 1. The owner's board check above.
 2. Key Caps, Files (list, copy, delete), then phase 6.
-3. Find in Notepad and Write. Write is built (`API7.md`, lab only; `WRITE.LGP`): board check in `RUNBOOK.md`.
+3. Runbook stage 4, Find and Change in Write and Find in Notepad: built (`API7.md`, `programs/write/find.asm`; lab only):
+   board check `RUNBOOK.md` 45-49. Cut: Change All is refused when Undo would not fit (about 270 matches of a 9-letter
+   word at 30,000 characters).

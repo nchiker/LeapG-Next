@@ -1681,4 +1681,64 @@ sections.find_low = () => {                          // a very low window in pag
   d.pick(2, ED.view); d.settle(); d.paintOk('draft');
 };
 
+// BREAK held through a search that finds a first letter everywhere: the program is busy, not stuck
+const holdFrom = (d, start, frames = 900) => { start(); d.run(3); d.down(['^', ' ']); d.run(frames); d.up(['^', ' ']); d.run(300); d.settle(); };
+const tapQ = (d) => () => { d.nk[2] |= 2; d.down(['q']); d.run(2); d.up(['q']); d.nk[2] &= ~2; };
+const enterTap = (d) => () => { d.down(['\n']); d.run(3); d.up(['\n']); };
+
+sections.find_break = () => {
+  const s = 'a'.repeat(32000), w = opened('L.WRI', s, Array(s.length + 1).fill(1)), { d } = w, f = finder(w);
+  const kept = (what) => { ok(d.isOpen(), `${what}: still open`); must(d.isOpen() && d.wd(S.LEN), 32000, `${what}: the text`); must(msg(d), 'Not found', what); };
+  f.open('ab'); holdFrom(d, enterTap(d)); kept('find');
+  holdFrom(d, tapQ(d)); kept('next');
+  const tx = d.peek16(0x6D03 + 4); d.warp(tx + 6, 7); d.buttonDown(); d.buttonUp(); d.warp(d.peek16(MX0) + 20, 2 * (10 + 8 * ED.prev) + 7); d.turn();
+  holdFrom(d, () => { d.nk[1] |= 0x80; d.run(3); d.nk[1] = 0; }); kept('previous');
+};
+
+sections.find_break_note = () => {
+  const d = open({ programs: ['NOTEPAD'], files: { 'A.TXT': new Uint8Array(Buffer.from('a'.repeat(7600))) } });
+  d.ctrl('o'); d.settle(); d.arm(); d.str('a.txt'); d.press(['\n']); d.settle(); d.settle();
+  must(d.wd(0xC000), 7600, 'opened');
+  d.ctrl('w'); d.settle(); d.arm(); for (const c of 'a'.repeat(30) + 'b') d.chr(c); holdFrom(d, enterTap(d), 600);
+  ok(d.isOpen(), 'find: still open'); must(d.isOpen() && d.wd(0xC000), 7600, 'the text');
+  holdFrom(d, tapQ(d), 600); ok(d.isOpen(), 'next: still open'); must(d.isOpen() && d.wd(0xC000), 7600, 'the text');
+};
+
+// Cancel leaves the boxes' words and marks as they were
+sections.find_cancel = () => {
+  const w = opened('F.WRI', 'one two one', Array(12).fill(1)), { d } = w, f = finder(w);
+  const str = (a, n = 32) => { let t = ''; for (let i = 0; i < n && d.b(a + i); i++) t += String.fromCharCode(d.b(a + i)); return t; };
+  f.open('one'); d.press(['\n']); d.settle();
+  d.ctrl('w'); d.settle(); d.arm(); item(d, 0); item(d, 1); for (const c of 'xyz') d.chr(c); d.esc(); d.settle();
+  must([str(S.FPAT), d.b(S.FCASE), d.b(S.FWORD), d.b(S.MODE)], ['one', 0, 0, 0], 'Esc in the Find box');
+  d.ctrl('w'); d.settle(); d.arm(); for (const c of 'xyz') d.chr(c); button(d, 0); must(str(S.FPAT), 'one', 'the Cancel button');
+  d.ctrl('h'); d.settle(); d.arm(); for (const c of '1') d.chr(c); button(d, 1); must(str(S.FRPL), '1', 'used'); d.ctrl('z'); d.settle();
+  d.ctrl('h'); d.settle(); d.arm(); for (const c of '23') d.chr(c); d.esc(); d.settle(); must([str(S.FRPL), d.text()], ['1', 'one two one'], 'Esc in the Change box');
+
+  const n = open({ programs: ['NOTEPAD'] }), sym = noteSym(), note = () => { let t = ''; for (let i = 0; n.b(sym.FPAT + i); i++) t += String.fromCharCode(n.b(sym.FPAT + i)); return t; };
+  n.str('one'); n.ctrl('w'); n.settle(); n.arm(); for (const c of 'one') n.chr(c); n.press(['\n']); n.settle();
+  n.ctrl('w'); n.settle(); n.arm(); n.click(n.peek16(DBX) + n.peek(DTX) + 6, 2 * (n.peek(DBY) + n.peek(DIY) + 4)); for (const c of 'xyz') n.chr(c); n.esc(); n.settle();
+  must([note(), n.b(sym.FCASE)], ['one', 0], 'Esc in Notepad');
+};
+const noteSym = () => {
+  execFileSync('sjasmplus', ['--nologo', '--msg=none', '-Isrc', '-Iprograms', `-DOUT="${SYM}.n.bin"`, `--sym=${SYM}.n`, 'programs/notepad.asm'], { cwd: root });
+  const out = Object.fromEntries(readFileSync(SYM + '.n', 'utf8').split('\n').map((l) => l.match(/^(\S+):\s+EQU\s+0x([0-9A-F]+)/i)).filter(Boolean).map((m) => [m[1], parseInt(m[2], 16) & 0xFFFF]));
+  rmSync(SYM + '.n'); rmSync(SYM + '.n.bin', { force: true });
+  return out;
+};
+
+// the widest word a box can be given stays inside the Change box
+sections.find_wide = () => {
+  const w = writer(), { d } = w, f = finder(w);
+  d.str('x'); d.settle();
+  for (const c of ['W', 'M', 'm']) {
+    f.open(c.repeat(31)); d.press(['\n']); d.settle(); d.ctrl('h'); d.settle(); must(d.b(S.MODE), 11, 'the Change box');
+    let t = ''; for (let i = 0; d.b(S.QBUF + i); i++) t += String.fromCharCode(d.b(S.QBUF + i));
+    const px = [...t].reduce((a, ch) => a + UIW[ch.charCodeAt(0) - 32], 0);
+    ok(px <= 312 && t.startsWith('Change "' + c) && t.endsWith('..." to:'), `${c}: ${px} pixels, ${t}`); d.paintOk('a wide word');
+    d.esc(); d.settle();
+  }
+};
+const UIW = read('build/font.bin');
+
 runSections();
