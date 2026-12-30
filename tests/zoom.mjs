@@ -110,4 +110,19 @@ sections.saved = () => {
   later(e); e.click(...zoombox(e)); eq(front(e), home, 'and back');
 };
 
+// a program whose header asks for all of the area: the box still does something, both ways
+sections.fullheader = () => {
+  const big = Uint8Array.from(STATIC); big.set([0, 0, 8, 184, 0, 2], 15);
+  const d = start({ A: big });
+  d.load(['A']);
+  eq(front(d), FULL, 'opens full');
+  const small = { x: 32, y: 24, h: 144, w: 448 };
+  for (let i = 0; i < 2; i++) {
+    later(d); d.click(...zoombox(d));
+    eq(front(d), small, 'the box makes it smaller'); d.paintOk('smaller');
+    later(d); d.click(...zoombox(d));
+    eq(front(d), FULL, 'and fills again'); d.paintOk('full again');
+  }
+};
+
 runSections();

@@ -2,9 +2,10 @@
 //   node tools/build-desk.mjs && node tests/dialog.mjs
 import { writeFileSync } from 'node:fs';
 import { deflateSync, crc32 } from 'node:zlib';
-import { boot, diskOf, assemble, ok, eq, sections, runSections, PLANT, PROGS, BANK, DLG, DBX, DBY, DBTY, DIY, DTX, DXS, DWS, DFY, PICTURE, current, read, DREC } from './harness.mjs';
+import { boot, diskOf, assemble, ok, eq, sections, runSections, PLANT, PROGS, BANK, DLG, DBX, DBY, DBTY, DIY, DTX, DXS, DWS, DFY, PICTURE, current, read, DREC, sym, Stop } from './harness.mjs';
 
 const ASK = assemble('ASK', 'tests/fixtures/dialog.asm');
+const LATE = assemble('LATE', 'tests/fixtures/late.asm', ['-DTK=300']);
 const HANG = assemble('HANGT', 'tests/fixtures/hangtick.asm'), NAG = assemble('NAG', 'tests/fixtures/tickdlg.asm');
 const planted = new Set();
 const plant = () => PLANT && !planted.has(current()) && !!planted.add(current());
@@ -145,6 +146,56 @@ sections.stuck = () => {
   must(d.peek(DLG), 1, 'asked, not yet up');
   d.down(['^', ' ']); d.run(90); d.up(['^', ' ']); d.run(5); d.settle();
   must([d.order().includes(o.HT), d.order().includes(w), d.peek(DLG)], [false, true, 3], "BREAK on the other's tick: the box asked for still comes");
+};
+
+// a long hold that stopped a stuck program does not go on to stop the next one, whose box then comes up
+sections.spent = () => {
+  const d = boot(diskOf({ NOTEPAD: read('build/lgp/NOTEPAD.LGP'), HT: HANG }));
+  d.press(['x']); d.press(['x']);
+  const o = d.load(['HT', 'NOTEPAD'], { keepList: true }), w = o.NOTEPAD;
+  for (const c of 'abc') d.press([c]);
+  const g = d.geom(w);
+  d.warp(g.x + 20, 2 * (g.y + 5)); d.nk[1] |= 0x80; d.run(3); d.nk[1] = 0; d.run(4);
+  d.down(['^', ' ']); d.run(420);
+  must([d.order().includes(o.HT), d.order().includes(w)], [false, true], 'held 7 s: only the stuck one is stopped');
+  d.up(['^', ' ']); d.run(5); d.settle();
+  must([d.order().includes(w), d.peek(DLG)], [true, 3], 'and its box is up');
+  d.down(['^', ' ']); d.run(240); d.up(['^', ' ']); d.run(10); d.settle();
+  must(d.order().includes(w), true, 'a new hold answers the box (Esc) and stops nothing: it was not asked again');
+};
+
+// time held with no box does not count
+sections.late = () => {
+  const d = boot(diskOf({ LT: LATE }));
+  d.press(['x']); d.press(['x']);
+  const w = d.load(['LT'], { keepList: true }).LT;
+  d.down(['^', ' ']);
+  for (let n = 0; n < 900 && !d.peek(DLG); n++) d.run(1);
+  must(!!d.peek(DLG), true, 'asked');
+  d.run(120);
+  must(d.order().includes(w), true, 'two seconds after the box: still there');
+  d.run(120);
+  must(d.order().includes(w), false, 'three seconds with the box: stopped');
+  d.up(['^', ' ']); d.run(10); d.settle();
+};
+
+// K_FILEBOX finds out whether it may without writing DLG: BREAK's interrupt can come between any two instructions
+sections.filebox_dlg = () => {
+  const d = machine();
+  const call = (dlg) => {
+    const s = d.state, idle = sym.get('IDLE'), idleSP = s.sp, seen = new Set();
+    d.poke(DLG, dlg);
+    const sp = (idleSP - 2) & 0xFFFF;
+    d.poke(sp, idle & 255); d.poke(sp + 1, idle >> 8);
+    Object.assign(s, { sp, pc: sym.get('K_FILEBOX'), a: 1, halted: 0, prefix: 0 });
+    for (let n = 0; !(s.pc === idle && s.sp === idleSP); n++) { if (n > 200) throw new Stop('no return'); d.m.stepInstruction(); seen.add(d.peek(DLG)); }
+    d.poke(DLG, 0);
+    return { seen: [...seen], carry: s.f & 1 };
+  };
+  d.run(2); d.settle();
+  for (const up of [1, 2, 3, 4]) must(call(up), { seen: [up], carry: 1 }, 'refused: DLG ' + up + ' never written');
+  must(call(0), { seen: [0, 2], carry: 0 }, 'taken');
+  must(d.peek(0xE54D), 1, 'the mode was kept');
 };
 
 sections.nag = () => {

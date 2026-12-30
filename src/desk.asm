@@ -418,6 +418,8 @@ recover:ld sp,$FF00
         ld (DCNT),a
         ld (DRAG),a
         ld (CLICK),a
+        inc a
+        ld (DBWAIT),a           ; this hold of BREAK is spent (dbreak)
         ld a,(PWHO)             ; a box it had asked for goes; another program's stays
         ld hl,DWHO
         cp (hl)
@@ -1845,6 +1847,17 @@ zoom:   ld a,(ZCNT)
         ld bc,6
         ldir
         call fitwin
+        ld a,(ix+WIN_H)         ; a program that asks for all of the area: the box would do nothing
+        cp 184
+        jr nz,.paint
+        ld a,(ix+WIN_W+1)
+        cp 2
+        jr nz,.paint
+        push ix
+        pop de
+        ld hl,unfull
+        ld bc,6
+        ldir
         jr .paint
 .keep:  push ix                 ; where it is, kept; then all of the area
         pop hl
@@ -1872,6 +1885,8 @@ zoom:   ld a,(ZCNT)
 .paint: ld a,(ZLIST)
         call winrec
         jp dwindow
+
+unfull: dw 32 : db 24, 144 : dw 448     ; x, y, h, w: a full window with nowhere else to go
 
 ; D = change in x (signed), E = change in y: move the front window, kept on the desktop
 nudge:  ld a,(ZCNT)

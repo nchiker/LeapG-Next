@@ -41,8 +41,9 @@ FBEXT   equ $E54E               ; word
 FBNAME  equ $E550               ; word
 FBOWN   equ $E552               ; word
 DBRK    equ $E554               ; word: FRAMES when BREAK was first seen held, 0 not held
+DBWAIT  equ $E556               ; not 0: this hold of BREAK has stopped a program; nothing more until it is let go
 DREC    equ $E560               ; the file box's window record (16)
-        ASSERT LUT+4 <= DLG && FBOWN+2 <= DBRK && DBRK+2 <= DREC && DREC+16 <= ZOOMT
+        ASSERT LUT+4 <= DLG && FBOWN+2 <= DBRK && DBRK+2 <= DBWAIT && DBWAIT+1 <= DREC && DREC+16 <= ZOOMT
 
 DARM    equ 30                  ; frames the button must be up before the box takes a click
 KEY_DLG equ api.KEY_DIALOG
@@ -68,13 +69,14 @@ K_DIALOG:
 ; A = 0 Open, 1 Save As; HL = the extension; DE = the name offered; BC = the text's own name, which Save writes over
 ; without asking (0 = none)
 K_FILEBOX:
-        push hl
-        ld hl,DLG
-        inc (hl)                ; a refused call changes nothing of the box asked for
-        dec (hl)
-        pop hl
+        push af                 ; a refused call changes nothing of the box asked for, and DLG is not written to find out
+        ld a,(DLG)              ; (BREAK's interrupt may come at any point)
+        or a
+        jr z,.free
+        pop af
         scf
-        ret nz
+        ret
+.free:  pop af
         ld (FBMODE),a
         ld (FBEXT),hl
         ld (FBNAME),de
@@ -1350,8 +1352,9 @@ fileclick:
         ld a,2
         jp filekey
 
-; BREAK held for 3 s with a box up, however often it is asked again: its program is stuck (the interrupt's way out
-; does not see it: nothing of the program's is running)
+; BREAK held for 3 s with a box asked for or up, however often it is asked again: its program is stuck (the interrupt's
+; way out does not see it: nothing of the program's is running). A hold that has already stopped a program is spent, and
+; time with no box does not count: it would close a program that has done nothing.
 dbreak: ld a,$FE
         in a,($FE)
         rra
@@ -1360,6 +1363,12 @@ dbreak: ld a,$FE
         in a,($FE)
         rra
         jr c,.up
+        ld a,(DBWAIT)
+        or a
+        jr nz,.no
+        ld a,(DLG)
+        or a
+        jr z,.no
         ld hl,(FRAMES)
         ld de,(DBRK)
         ld a,d
@@ -1371,13 +1380,12 @@ dbreak: ld a,$FE
         ld de,180
         sbc hl,de
         ret c
-        ld a,(DLG)
-        or a
-        ret z
         ld a,(DWHO)
         ld (PWHO),a
         jp recover
-.up:    ld hl,0
+.up:    xor a
+        ld (DBWAIT),a
+.no:    ld hl,0
         ld (DBRK),hl
         ret
 
