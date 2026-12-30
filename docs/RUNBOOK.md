@@ -12,13 +12,13 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 ## Stages
 | # | Stage | State |
 |---|---|---|
-| 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | built, lab only; Opus review next |
-| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | built, lab only; Opus review done, fixes in |
-| 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print (`API7.md`, "Pages"; API 15) | built, lab only; Opus review next |
-| 4 | Find and Change (Write; Find in Notepad) | built, lab only; Opus review next |
-| 5 | Font menu: serif, sans, typewriter; outline and shadow (`API16.md`) | built, lab only; Opus review next |
-| 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only |
-| 7 | Pictures from Paint in Write documents (`API7.md`, "Pictures"; API 17) | built, lab only; Opus review next |
+| 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | built, lab only; Opus reviewed, fixes in |
+| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | built, lab only; Opus reviewed, fixes in |
+| 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print (`API7.md`, "Pages"; API 15) | built, lab only; Opus reviewed, fixes in |
+| 4 | Find and Change (Write; Find in Notepad) | built, lab only; Opus reviewed, fixes in |
+| 5 | Font menu: serif, sans, typewriter; outline and shadow (`API16.md`) | built, lab only; Opus reviewed, fixes in |
+| 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only; Opus reviewed, fixes in |
+| 7 | Pictures from Paint in Write documents (`API7.md`, "Pictures"; API 17) | built, lab only; Opus reviewed, fixes in |
 
 ## Before stage 2: room
 `MEMORY_PLAN.md` (Opus): kernel overlays, bigger programs, Write restructured. In that order, each reviewed.
@@ -72,9 +72,10 @@ Owner, 2026-12-29: the build with Notepad and Write "looks good"; a window could
 screen (stage 1). The tests below were not reported one by one.
 
 ## All 1,792K check (lab only so far)
-Send the set and every `.LGP`. Open programs until several Paint and Write windows are up at once (more than 512K in
-all), draw, copy a picture and paste it into Write, then use File > Revert to Saved on a document with two large
-pictures. Good: every program opens, pictures are whole, Revert works.
+Send the set and every `.LGP`. There is only ever one Paint and one Write, so open them all to get past 512K: Calculator,
+Puzzle, Notepad, Counter, Counter 2, Write, Paint. In Paint draw, Edit > Select all, then Copy. In Write
+use File > Paste picture, then save, add a second picture, save, type a letter and File > Revert to Saved.
+Good: every program opens, both pictures are whole, Revert works.
 
 ## Board tests still to report (send the set and the `.LGP` files first, section 1: all of them changed)
 | # | Do | Good if |

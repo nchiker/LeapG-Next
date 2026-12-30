@@ -1331,7 +1331,7 @@ bankpos:ld c,a
         ld a,b
         and $1F
         ret
-; A = a bank: HL = its byte in BMAP, which crosses a page (bank 32 up). Keeps BC, DE.
+; A = a bank: HL = its byte in BMAP, which crosses a page. Keeps BC, DE.
 bmapat: add a,BMAP&255
         ld l,a
         adc a,BMAP/256
