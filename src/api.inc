@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 11
+API_VER equ 12
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -123,3 +123,18 @@ K_FILEBOX  equ $01A5            ; A = 0 Open, 1 Save As; HL = extension ("TXT",0
                                 ; The answer: 1 a name was chosen (FD_NAME), 2 cancelled
 K_DLGSEL   equ $01A8            ; A = the answer: the button (0 = the first), or the file box's 1 or 2
 KEY_DIALOG equ 5
+; version 12 (docs/LOADING.md, docs/PROGRAMS.md): a file read in pieces, and programs bigger than 24K.
+K_ROPEN    equ $01AB            ; HL = name: open it for reading. Carry = could not (or a file is open). As K_WOPEN: read
+K_READ     equ $01AE            ; and close within one call, no other card call between. DE = buffer, BC = how many: BC =
+K_RCLOSE   equ $01B1            ; those read, fewer only at the end. Carry = failed, and the file is given up. K_RCLOSE:
+                                ; carry = failed
+K_BANK     equ $01B4            ; A = my page 0.. : shown at $A000-$BFFF until my routine returns; 255 = my own code there
+                                ; again. Call it from code below $A000. Carry = no such page
+K_MOVE     equ $01B7            ; HL = db from page : dw from : db to page : dw to : dw length. A page and an offset (0-8191;
+                                ; the length may run on into the next pages), or PG_MINE and an address $8000-$DFFF of my own
+                                ; banks. Overlaps are right. By DMA. Carry = refused (not mine: nothing moved) or failed
+PG_MINE    equ 255
+NPAGE_MAX  equ 16               ; pages a program may ask for, code and data together
+; The header of a program with pages has "LX" for "LG" and, after the title's 31 bytes:
+;       org $8035 : db code pages, data pages : dw bytes of the base image (57-16384)
+; The file is the base image and then each code page whole (8192 bytes each). Pages are numbered code first, from 0.

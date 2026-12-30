@@ -127,6 +127,8 @@ No printer port: File > Print writes `NAME.PS`, as Write does, on Letter or A4. 
 This is the first use of the DMA in LeapG-Next (`NEEDS.TXT` already asks for it): never use it from the interrupt, and put register
 `$27`'s selection back. `K_BLIT` is also what `CHIP_AUDIT.md` C (`G_IMAGE`, editor moves) wants.
 
+(`K_ROPEN`, `K_READ`, `K_RCLOSE` are built, API 12, with bigger programs: the other calls here will be API 13.)
+
 ## 8. Board probe, first (owner)
 Not yet seen on the board: `FILL` in mode 5, and DMA from video to video. A small set of its own, `tools/probe-paint.mjs`
 (card folder `ROMS/PROBE`, with a command bank so the hardware is switched on). It shows PASS or FAIL and a time for each,

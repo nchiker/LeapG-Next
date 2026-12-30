@@ -18,6 +18,9 @@ use the mouse in LeapG-Next. Not reported one by one: the pointer's speed, drag,
 
 **What is still open: `docs/RUNBOOK.md`.**
 
+**Bigger programs (API 12, 2026-12-29; lab only):** pages, `K_BANK`, `K_MOVE`, reading a file in pieces
+(`docs/LOADING.md`, `tests/banks.mjs`).
+
 ## Board check (the owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
     cd ~/Projects/2068-Hardware-IDE

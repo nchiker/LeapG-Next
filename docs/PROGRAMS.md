@@ -97,6 +97,20 @@ file as PostScript; carry = failed. Returns (13) end paragraphs. Attributes: a b
 **Painting less.** In `draw`, `K_PAINTING` gives B = the first `GA y` unit of the screen being painted, C = the one after
 the last: skip what lies outside (your window's y is `IX+WIN_Y`).
 
+## Reading a file in pieces, and bigger programs (API 12)
+`K_ROPEN` (HL = name), `K_READ` (DE = buffer, BC = how many; BC = bytes read, fewer only at the end; carry = failed),
+`K_RCLOSE`. As with writing: one file at a time, all within one call of your program, no other card call between
+(while a file is open `K_ROPEN`, `K_WOPEN`, `K_LOAD`, `K_SAVE` and `K_DIR` give carry).
+
+**Pages** (`docs/LOADING.md`: the `LX` header and file). `K_BANK` with A = a page shows it at `$A000-$BFFF` until your
+routine returns; A = 255 shows your own code there again. Call it from code below `$A000`. Every call of your routines
+starts with your own code there, so what the kernel reads later (menu blocks, dialog blocks and their strings) must not
+be in a page: keep it below `$A000`, in your data, or in your base code.
+
+`K_MOVE` with HL = `db from page : dw from : db to page : dw to : dw length` copies by DMA. Each end is a page and an
+offset in it (0-8191), the length running on into the following pages, or `PG_MINE` and an address `$8000-$DFFF` (your
+own code and data, whatever `$A000` shows). Overlapping copies are right. Carry = refused, nothing moved.
+
 ## The file list (`programs/filedlg.inc`)
 Open / Save As inside your window, for any editor: `fd_open`, `fd_draw`, `fd_key`, `fd_find`; the head of the file says how.
 Since **API 10** the code is in the kernel (`src/filedlg.asm`), so it costs your program no room. It uses the 2K of your

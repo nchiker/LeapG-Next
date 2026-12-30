@@ -23,7 +23,7 @@ const PLANT = process.env.PLANT === '1';
 // ---- memory facts
 const DONE = 0xE046, FRAMES = 0xE044, ZCNT = 0xF000, DCNT = 0xF009, TICKS = 0xF061, TSEEN = 0xF062, ZLIST = 0xE1E0;
 const WINS = 0xE100, PROGS = 0xE200, BMAP = 0xE2E0, PEND = 0xE700;
-const NPROG = 3, NWIN = 14, POOL = 17, NBANK = 64, BANK = 8192;
+const NPROG = 3, NWIN = 14, POOL = 18, NBANK = 64, BANK = 8192;
 const PICTURE = 512 * 384 / 2, STRIP = 368 * 256, STACK_LO = 0xF100;
 
 // ---- programs

@@ -34,8 +34,8 @@ SPRN    equ 18
 PSHAPE  equ 32                  ; its shapes: video bank 49
         ASSERT SPR+SPRN*8 <= $E800
 ; $E700-$E7EF is laid out by hand, here and in desk.asm and menu.asm: nothing may run into the next
-        ASSERT PEND == $E700 && PEND+1 <= PNAME && PNAME+8 <= FNAME && FNAME+13 <= MSG && MSG+2 <= MSGLEN && MSGLEN+1 <= LBANKS
-        ASSERT LBANKS+3 <= BOOTING && BOOTING+1 <= RIDX && RIDX+1 <= UX && UX+2 <= UY && UY+2 <= RAWK && RAWK+1 <= RAWWAS
+        ASSERT PEND == $E700 && PEND+1 <= PNAME && PNAME+8 <= FNAME && FNAME+13 <= MSG && MSG+2 <= MSGLEN && MSGLEN+1 <= BOOTING
+        ASSERT BOOTING+1 <= RIDX && RIDX+1 <= UX && UX+2 <= UY && UY+2 <= RAWK && RAWK+1 <= RAWWAS
         ASSERT RAWWAS+1 <= CODEWAS && CODEWAS+1 <= PX && PX+2 <= PY && PY+2 <= HELD && HELD+1 <= BTN && BTN+1 <= CLICK
         ASSERT CLICK+1 <= CX && CX+2 <= CY && CY+2 <= HASKEYS && HASKEYS+1 <= SDIRTY && SDIRTY+1 <= DRAG && DRAG+1 <= GRABX
         ASSERT GRABX+2 <= GRABY && GRABY+2 <= MOUSEX && MOUSEX+2 <= MOUSEY && MOUSEY+2 <= MHAVE && MHAVE+1 <= MLASTX

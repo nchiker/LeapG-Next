@@ -1,8 +1,8 @@
 ; API 7 (docs/API7.md): the program's menus in the bar, its title, the clipboard. And where G_FTEXT's variables are.
-; Slot 3, above the kernel's code: MBUF the labels of the menu that is open, KV variables (zero at start), CLIPB.
+; Slot 3, above the kernel's code: MBUF the labels of the menu that is open, KV variables (zero at start). The clipboard
+; has a bank of its own (src/banks.asm); $7000 up is resident code.
 MBUF    equ $6A00               ; NITEMS x 32: a length and up to 31 letters
 KV      equ $6D00               ; 512 bytes
-CLIPB   equ $7000
 CLIPMAX equ 4096
 NPMENU  equ 4                   ; a program's menus
 NITEMS  equ 18                  ; items in one
@@ -71,7 +71,7 @@ FVB     equ KV+185
 FINK    equ KV+186
 GBUF    equ KV+192              ; 64: a glyph's rows
         ASSERT RCODE+NROWS <= TBUF && RFLAG+NROWS <= RCODE && TBUF+NPMENU*(TMAX+1) <= OLDWHO && GBUF+64 <= KV+512
-        ASSERT MBUF+NITEMS*32 <= KV && KV+512 <= CLIPB && CLIPB+CLIPMAX <= $8000
+        ASSERT MBUF+NITEMS*32 <= KV && KV+512 <= PAGES
         ASSERT NITEMS+2 <= NROWS
 
 ; ---- the calls ----
@@ -118,46 +118,6 @@ K_TITLE:
         add a,12
         ld c,a
         jp damage
-
-; HL = bytes, BC = how many
-K_CLIPPUT:
-        push hl
-        ld hl,CLIPMAX
-        or a
-        sbc hl,bc
-        jr nc,.fits
-        ld bc,CLIPMAX
-.fits:  pop hl
-        ld (CLIPLEN),bc
-        ld a,b
-        or c
-        ret z
-        ld de,CLIPB
-        ldir
-        ret
-
-; HL = buffer, BC = its size: BC = bytes copied
-K_CLIPGET:
-        ex de,hl
-        ld hl,(CLIPLEN)
-        call umin_bc
-        ld a,b
-        or c
-        ret z
-        push bc
-        ld hl,CLIPB
-        ldir
-        pop bc
-        ret
-; BC = the lesser of HL and BC
-umin_bc:push hl
-        or a
-        sbc hl,bc
-        pop hl
-        ret nc
-        ld b,h
-        ld c,l
-        ret
 
 ; ---- the bar ----
 ; the words of the bar and the menus: resident, as pointers to them are kept (BARS, MITEMS)

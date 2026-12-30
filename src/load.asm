@@ -73,58 +73,8 @@ launch: ld a,(PNAME)
         jr c,.s
         ld hl,m_wins
         jp msgfail
-.win:   ld hl,BMAP+POOL         ; three free banks
-        ld de,LBANKS
-        ld b,3
-        ld a,POOL
-.b:     ex af,af'
-        ld a,(hl)
-        or a
-        jr nz,.bn
-        ex af,af'
-        ld (de),a
-        inc de
-        dec b
-        jr z,.got
-        ex af,af'
-.bn:    ex af,af'
-        inc hl
-        inc a
-        cp NBANK
-        jr c,.b
-        ld hl,m_mem
-        jp msgfail
-.got:   ld a,c                  ; take them, and fill the entry
-        push af
-        call progrec
-        ex de,hl                ; DE = the entry
-        ld hl,LBANKS
-        ld b,3
-.take:  ld a,(hl)
-        ld (de),a
-        push hl
-        ld l,a
-        ld h,0
-        push de
-        ld de,BMAP
-        add hl,de
-        pop de
-        ld (hl),1
-        pop hl
-        inc hl
-        inc de
-        djnz .take
-        ld hl,PNAME
-        ld bc,8
-        ldir
-        pop af
-        push af
-        call mapprog
-        ld hl,$8000             ; a short file leaves zeros behind it
-        ld de,$8001
-        ld bc,$3FFF
-        ld (hl),0
-        ldir
+.win:   ld a,c                  ; (nothing is taken until the header has been read and the banks counted)
+        ld (LWIN),a
         ld hl,PNAME
         ld de,FNAME
         ld b,8
@@ -139,26 +89,172 @@ launch: ld a,(PNAME)
         ld bc,5
         ldir
         ld hl,FNAME
-        ld de,$8000
-        ld bc,$4000
-        call K_LOAD
+        call K_ROPEN
         ld hl,m_read
-        jr c,.undo
+        jp c,msgfail
+        ld de,LHEAD
+        ld bc,LXHEAD
+        call K_READ
+        ld hl,m_read
+        jp c,msgfail
+        ld (LGOT),bc
         ld hl,21                ; the header whole, the mark, a version this kernel has
         or a
         sbc hl,bc
         ld hl,m_not
-        jr nc,.undo
-        ld a,($800C)
+        jp nc,.refuse
+        ld a,(LHEAD+12)
         cp "L"
-        jr nz,.undo
-        ld a,($800D)
-        cp "G"
-        jr nz,.undo
-        ld a,($800E)
+        jp nz,.refuse
+        ld a,(LHEAD+14)
         cp api.API_VER+1
-        jr nc,.undo
-        pop af
+        jp nc,.refuse
+        ld de,0                 ; E = code pages, D = data pages
+        ld a,(LHEAD+13)
+        cp "G"
+        jr z,.count
+        cp "X"
+        jp nz,.refuse
+        ld a,(LGOT)
+        cp LXHEAD
+        jp c,.refuse
+        ld bc,(LHEAD+LX_LEN)    ; the base image: the header to 16K
+        push hl
+        ld hl,$4000
+        or a
+        sbc hl,bc
+        jr c,.badlen
+        ld hl,LXHEAD-1
+        or a
+        sbc hl,bc
+        jr nc,.badlen
+        pop hl
+        ld de,(LHEAD+LX_CODE)
+        ld a,e
+        cp NPAGE+1
+        jp nc,.refuse
+        ld a,d
+        cp NPAGE+1
+        jp nc,.refuse
+        add a,e
+        cp NPAGE+1
+        jp nc,.refuse
+        jr .count
+.badlen:pop hl
+        jp .refuse
+.count: ld (LNC),de
+        ld a,d                  ; C = banks wanted, B = free ones
+        add a,e
+        add a,3
+        ld c,a
+        ld hl,BMAP+POOL
+        ld e,NBANK-POOL
+        ld b,0
+.fr:    ld a,(hl)
+        or a
+        jr nz,.used
+        inc b
+.used:  inc hl
+        dec e
+        jr nz,.fr
+        ld a,b
+        cp c
+        ld hl,m_mem
+        jp c,.refuse
+        ; all that can be checked has been: take them
+        ld a,(LWIN)
+        call progrec
+        ld b,3
+.base:  call take
+        ld (hl),a
+        inc hl
+        djnz .base
+        ld de,PNAME
+        ex de,hl
+        ld bc,8
+        ldir
+        ld a,(LWIN)
+        call pagerec            ; (its entry is zeros)
+        ld de,(LNC)
+        ld a,e
+        add a,d
+        jr z,.taken
+        ld b,a
+.pg:    call take
+        ld (hl),a
+        inc hl
+        djnz .pg
+        ld a,d                  ; the data pages start as zeros
+        or a
+        jr z,.taken
+        ld b,a
+.zp:    dec hl
+        push bc
+        push hl
+        ld a,(hl)
+        call dmazero
+        pop hl
+        pop bc
+        jp c,.lost
+        djnz .zp
+.taken: ld a,(LWIN)
+        call mapprog
+        ld hl,$8000             ; a short file leaves zeros behind it
+        ld de,$8001
+        ld bc,$3FFF
+        ld (hl),0
+        ldir
+        ld hl,LHEAD
+        ld de,$8000
+        ld bc,(LGOT)
+        ldir                    ; DE = where the rest goes
+        ld a,(LHEAD+13)
+        cp "X"
+        jr z,.lx
+        ld hl,$C000             ; "LG": the rest, 16K in all at most
+        or a
+        sbc hl,de
+        ld b,h
+        ld c,l
+        call K_READ
+        jr c,.lost
+        jr .end
+.lx:    ld hl,(LHEAD+LX_LEN)    ; "LX": exactly the rest of the base image ...
+        ld bc,-LXHEAD
+        add hl,bc
+        ld b,h
+        ld c,l
+        call exact
+        jr c,.lost
+        ld a,(LWIN)             ; ... and each code page whole, loaded through slot 5
+        call pagerec
+        ld a,(LNC)
+        or a
+        jr z,.end
+        ld b,a
+.code:  push bc
+        push hl
+        ld a,(hl)
+        call show5
+        ld de,$A000
+        ld bc,$2000
+        call exact
+        pop hl
+        pop bc
+        jr c,.lost
+        inc hl
+        djnz .code
+        ld a,(LWIN)
+        call mapprog
+.end:   ld de,LTAIL             ; nothing may follow
+        ld bc,1
+        call K_READ
+        jr c,.lost
+        ld a,b
+        or c
+        jr nz,.lost
+        call K_RCLOSE
+        ld a,(LWIN)
         push af
         call header
         pop af
@@ -174,35 +270,73 @@ launch: ld a,(PNAME)
         pop af
         or a
         ret
-.undo:  pop af
-        push hl
+.lost:  ld a,(FOPEN)            ; after the banks were taken: given back
+        or a
+        call nz,fdrop
+        ld a,(LWIN)
         call unload
+        ld hl,m_read
+        jp msgfail
+.refuse:push hl                 ; before: only the file is open
+        ld a,(FOPEN)
+        or a
+        call nz,fdrop
         pop hl
 msgfail:call msgshow
         scf
         ret
 
-; A = a loaded program, its window closed: its banks back, its entry and record empty
+; BC bytes to DE from the file, all of them: carry if it ends first or fails
+exact:  push bc
+        call K_READ
+        pop hl
+        ret c
+        or a
+        sbc hl,bc
+        ret z
+        scf
+        ret
+; A = a free bank, marked as window LWIN's. There is one. Keeps BC, DE, HL.
+take:   push hl
+        push bc
+        ld hl,BMAP+POOL
+        ld c,POOL
+.f:     ld a,(hl)
+        or a
+        jr z,.got
+        inc hl
+        inc c
+        jr .f
+.got:   ld a,(LWIN)
+        inc a
+        ld (hl),a
+        ld a,c
+        pop bc
+        pop hl
+        ret
+
+; A = a loaded program, its window closed: its banks back, its entry, pages and record empty
 unload: push af
-        call progrec
-        ld b,3
-.f:     ld e,(hl)
+        ld c,a
+        inc c
+        ld hl,BMAP+POOL
+        ld b,NBANK-POOL
+.f:     ld a,(hl)
+        cp c
+        jr nz,.n
         ld (hl),0
-        inc hl
-        ld d,0
-        push hl
-        ld hl,BMAP
-        add hl,de
-        ld a,e
-        cp POOL
-        jr c,.kept
-        ld (hl),0
-.kept:  pop hl
+.n:     inc hl
         djnz .f
-        ld b,13
-.z:     ld (hl),0
-        inc hl
-        djnz .z
+        pop af
+        push af
+        call progrec
+        ld b,16
+        call .z
+        pop af
+        push af
+        call pagerec
+        ld b,NPAGE
+        call .z
         pop af
         push af
         call unzoomw            ; the next one in this window has not been zoomed
@@ -211,9 +345,9 @@ unload: push af
         push ix
         pop hl
         ld b,16
-.r:     ld (hl),0
+.z:     ld (hl),0
         inc hl
-        djnz .r
+        djnz .z
         ret
 
 ; IX = a record: its place and size made ones the desktop allows
@@ -261,7 +395,11 @@ fitwin: res 0,(ix+WIN_X)
 
 ; HL = the first entry wanted, DE = a 256-byte buffer: up to 16 directory entries (12 of name, 4 of size) into it.
 ; A = how many, carry = the card could not be read. Fewer than 16 is the end.
-K_DIR:  ld (BUFP),de
+K_DIR:  ld a,(FOPEN)            ; a file open (K_ROPEN, K_WOPEN) has the card
+        or a
+        scf
+        ret nz
+        ld (BUFP),de
         push hl
         ld a,4
         call creg

@@ -12,7 +12,10 @@ Before step 2 the kernel had about 700 bytes free below `$6800`, Write about 623
    - The editors' drawing helpers (`ui_`, `K_ENDINGS`, `K_ROOM`) stay resident (`src/ui.asm`): programs call them while
      drawing. So do the dialog calls and `dbreak`.
    - `DISP $4000` is for BOX and PRINT only; SYS is at its own address.
-3. **Bigger programs:** clipboard into a kernel bank; streamed card read (`K_ROPEN`, `K_READ`, `K_RCLOSE`); LGP format 2
+3. **Bigger programs** (done, lab only; `docs/LOADING.md`, `src/banks.asm`). As planned, except: resident code also has
+   `$7000-$7FFF` now (the clipboard moved to added bank 17, so the pool starts at 18); an `LX` header carries the base
+   image's length so that cut files are found; `K_MOVE` also reaches the program's own `$8000-$DFFF` and runs across page
+   boundaries. Planned as: clipboard into a kernel bank; streamed card read (`K_ROPEN`, `K_READ`, `K_RCLOSE`); LGP format 2
    (`LX`: extra code and data banks, checked before any is taken); `BMAP` records the owning window; per-program page
    table at `$6F00`; `K_BANK` (show my page in slot 5) and `K_MOVE` (DMA between my pages). Base slot 5 is mapped at each
    call; menu and dialog blocks live where they stay mapped.

@@ -120,7 +120,7 @@ sections.rows = () => {
       const o = d.order();
       d.pick(FILE, 0, way);
       eq(d.order(), o.slice(1), way + ': File > Close window'); check(way + ': close ' + o[0]);
-      if (o[0] >= 3) eq(d.bytes(BMAP + 17, 47).some(Boolean), false, way + ': a loaded window closed this way gives its banks back');
+      if (o[0] >= 3) eq(d.bytes(BMAP + 18, 46).some(Boolean), false, way + ': a loaded window closed this way gives its banks back');
       if (o.length === d.order().length) break;
     }
     // with nothing open the row does nothing

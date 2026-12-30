@@ -27,14 +27,14 @@ start:  di
         ld bc,$E600-DLG-1
         ld (hl),a
         ldir
-        ld hl,KV                ; API 7's variables
+        ld hl,KV                ; API 7's variables, and the programs' pages
         ld de,KV+1
-        ld bc,$1FF
+        ld bc,PAGES+$FF-KV
         ld (hl),0
         ldir
         ld hl,BMAP              ; the kernel's and the built-in programs' banks are taken
         ld b,POOL
-.bm:    ld (hl),1
+.bm:    ld (hl),$FF
         inc hl
         djnz .bm
         ld ix,PROGS
