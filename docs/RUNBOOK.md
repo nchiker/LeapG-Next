@@ -36,6 +36,15 @@ Not yet seen on the board, needed before Paint's contract: `FILL` in mode 5, and
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/card/ROMS/LEAPG/* --to ROMS/LEAPG
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/lgp/*.LGP        # to FILES, the c: drive
 
+## Paint probe (board, before Paint is built)
+    cd ~/Projects/LeapG-Next && node tools/probe-paint.mjs
+    cd ~/Projects/2068-Hardware-IDE
+    node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/card/ROMS/PROBE/* --to ROMS/PROBE
+
+Start "Paint probe" from the board's menu; press a key when test 4 asks. Report the whole final screen. If there is no
+report after about 2 minutes, note the border colour (blue 1, red 2, magenta 3, green 4, cyan 5) and reset.
+If tests 3 and 4 both fail, trust test 3. "0 cells done" in test 4 is normal.
+
 ## Board results
 Owner, 2026-12-29: the build with Notepad and Write "looks good"; a window could not be made to reach the bottom of the
 screen (stage 1). The tests below were not reported one by one.
