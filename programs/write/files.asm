@@ -77,6 +77,8 @@ newtables:
         ret
 ; the styles of a new program: 0-31 the font bytes in the system face
 newstyles:
+        xor a
+        ld (SFULL),a
         ld hl,STYF
         ld de,STYF+1
         ld bc,255
@@ -121,8 +123,11 @@ fresh:  ld hl,0
         ld (RKEY),a
         ld (CHANGED),a
         ld (ASVNAME),a
+        ld (NEWPIC),a
+        ld (NEWPIC+1),a
         inc a
         ld (WDIRTY),a
+        FARC 2, picgc           ; pictures nothing refers to are let go
         call measure            ; (the paper may be another)
         call cursty
         call layout0
@@ -208,7 +213,17 @@ load:   ld hl,FD_NAME
         ld a,h
         or l
         jp nz,.close
-        jr .drain
+        ld a,(ISWRI)
+        dec a
+        jr z,.drain
+        ld a,(HEAD+10)
+        or a
+        jr z,.drain
+        FARC 2, picscan         ; to the end of the file, and room for them, before anything goes
+        ld a,h
+        or l
+        jp nz,.close
+        jr .second
 .plain: ld hl,PSNAME
         ld de,s_wri
         call isext
@@ -328,24 +343,30 @@ checkwri:
         ld hl,MAX
         or a
         sbc hl,bc
-        jr c,.bad
+        jp c,.bad
         ld hl,8
         ld a,(ISWRI)
         dec a
         jr z,.len
         ld a,(HEAD+5)           ; 0, 1: rulers an older Write would not lay out; 2: header, footer, page breaks
         cp 4
-        jr nc,.bad
-        xor a
-        ld hl,HEAD+10
-        or (hl)
-        inc hl
-        or (hl)
-        jr nz,.bad
+        jp nc,.bad
+        ld a,(HEAD+11)          ; pictures (the word at 10): only with header byte 5 = 3
+        or a
+        jp nz,.bad
+        ld a,(HEAD+10)
+        or a
+        jr z,.nop
+        cp PICN_+1
+        jp nc,.bad
+        ld a,(HEAD+5)
+        cp 3
+        jp nz,.bad
+.nop:
         ld hl,8
         ld a,(HEAD+8)
         or a
-        jr z,.bad
+        jp z,.bad
         ld a,(HEAD+9)
         or a
         jr z,.bad
@@ -385,17 +406,47 @@ checkwri:
         ld de,2*HFSZ            ; the header and footer at the end
         add hl,de
         adc a,0
-.nohf:  ld de,(FD_SIZE)
+.nohf:  ld (PBASE),hl
+        ld (PBASE+2),a
+        ld e,a
+        ld a,(ISWRI)
+        dec a
+        jr z,.exact
+        ld a,(HEAD+10)
+        or a
+        jr z,.exact
+        ld a,(FD_SIZE+2)        ; pictures follow: at least this much (picscan checks the rest)
+        ld c,a
+        push hl
+        ld hl,(FD_SIZE)
+        ex de,hl
+        ld b,l                  ; B = the need's top
+        pop hl                  ; HL = the need
+        ex de,hl
+        or a
+        sbc hl,de
+        ld a,c
+        sbc a,b
+        jr c,.bad
+        jr .right
+.exact: ld a,e
+        ld de,(FD_SIZE)
         or a
         sbc hl,de
         jr nz,.bad
         ld hl,FD_SIZE+2
         cp (hl)
         jr nz,.bad
-        ld hl,0
+.right: ld hl,0
         ret
 .bad:   ld hl,m_notwri
         ret
+; C:HL = a Write file's length without its pictures
+pbase:  ld hl,(PBASE)
+        ld a,(PBASE+2)
+        ld c,a
+        ret
+PBASE:  ds 3
 
 ; K_READ and K_WRITE for Write's loops (each certain to end): bytes moved = busy, not stuck
 kread:  call K_READ
@@ -499,7 +550,15 @@ loadwri:ld de,HEAD
         call hfsane
         ld hl,FTR
         call hfsane
-.nhf:   or a
+.nhf:   ld a,(ISWRI)
+        cp 2
+        jr nz,.npic
+        ld a,(HEAD+10)
+        or a
+        jr z,.npic
+        FARC 2, picload
+        ret
+.npic:  or a
         ret
 .a1:    call upto256
         push bc
@@ -558,6 +617,27 @@ loadwri:ld de,HEAD
 .two:   ld a,(ix+0)             ; WRI2: an index, held to the table; a style's becomes Write's number for it
         cp CR
         jr z,.tworet
+        ld a,e                  ; a picture's: its number in the file becomes its slot
+        inc a
+        jr nz,.text_
+        ld a,(HEAD+10)
+        ld d,a
+        ld a,(ix+0)
+        sub PICCH
+        jr c,.text_
+        cp d
+        jr nc,.text_
+        push hl
+        add a,SMAP&255
+        ld l,a
+        ld h,SMAP/256
+        ld a,(hl)
+        pop hl
+        add a,PICCH
+        ld (ix+0),a
+        ld a,PICATT
+        jr .set
+.text_:
         ld a,(HEAD+8)
         ld d,a
         ld a,e
@@ -581,7 +661,8 @@ loadwri:ld de,HEAD
         inc ix
         inc ix
         pop bc
-        djnz .f
+        dec b
+        jp nz,.f
         pop bc
         push bc
         ld hl,IOBUF
@@ -620,6 +701,8 @@ loadtabs:
         ld b,a
         ld hl,0
         ld (CRI),hl
+        xor a
+        ld (SFULL),a
 .s:     push bc                 ; the fonts to STYF
         ld hl,(CRI)
         add hl,hl
@@ -651,6 +734,8 @@ loadtabs:
         inc (hl)
         pop bc
         djnz .s
+        ld a,(SFULL)            ; (kept: the status line may be drawn, and take SFULL, before the file is open)
+        ld (LSFULL),a
         ld a,(HEAD+9)
         ld (NRUL),a
         ld l,a
@@ -969,6 +1054,7 @@ writewri:
         ldir
         ld a,(PAGE)
         ld (HEAD+4),a
+        FARC 2, picmap
         call usesfaces
         ld (FACED),a
         call extended
@@ -987,7 +1073,9 @@ writewri:
 .ns:    ld (HEAD+8),a
         ld a,(NRUL)
         ld (HEAD+9),a
-        ld hl,0
+        ld a,(NPICF)            ; pictures: an older Write refuses the word set
+        ld l,a
+        ld h,0
         ld (HEAD+10),hl
         pop hl
         call K_WOPEN
@@ -1025,7 +1113,12 @@ writewri:
         ld bc,2*HFSZ
         call kwrite
         ret c
-.nhf:   jp K_WCLOSE
+.nhf:   ld a,(NPICF)
+        or a
+        jr z,.cl
+        FARC 2, picsave
+        ret c
+.cl:    jp K_WCLOSE
 
 ; A = 1 if a letter or a paragraph mark is in another face
 usesfaces:
@@ -1179,10 +1272,10 @@ save:   ld hl,NAME
         ld hl,NAME
         call writewri
         jp c,.fail
-        jr .saved
+        jp .saved
 .txt:   ld hl,NAME
         call oopen
-        jr c,.fail
+        jp c,.fail
         ld hl,0
         ld (CRI),hl
 .c:     ld hl,(LEN)
@@ -1199,7 +1292,12 @@ save:   ld hl,NAME
         push bc
         ld hl,IOBUF
         ld b,c
-.p:     ld a,(hl)
+.p:     inc hl                  ; (a text file has no pictures)
+        ld a,(hl)
+        dec hl
+        inc a
+        jr z,.skip
+        ld a,(hl)
         cp CR
         jr nz,.put
         ld a,(SEOL)
@@ -1214,7 +1312,7 @@ save:   ld hl,NAME
         call oput
         ld a,LF
 .put:   call oput
-        inc hl
+.skip:  inc hl
         inc hl
         djnz .p
         pop bc
@@ -1227,7 +1325,12 @@ save:   ld hl,NAME
         call plaindoc
         jr z,.saved
         call setdirty           ; written, but the styles are only here: still changed
+        FARC 2, picmap
+        ld a,(NPICF)
+        or a
         ld hl,m_lost
+        jr z,.say
+        ld hl,m_lostp
         jr .say
 .saved: call dropcopy           ; the copy this document wrote is out of date
         xor a
@@ -1327,6 +1430,15 @@ wpairs: ld (TMP+4),a
         ld de,(CRI)
         call dget
         pop bc
+        push bc
+        ld a,(TMP+4)
+        or a
+        jr nz,.ren
+        ld a,(NPICF)
+        or a
+        jr z,.ren
+        FARC 2, picren
+.ren:   pop bc
         push bc
         ld hl,IOBUF
         ld a,(TMP+4)
@@ -1858,6 +1970,10 @@ opened: ld hl,NAME
         ld hl,STMSG
         ret
 .plain: ld hl,m_opened
+        ld a,(LSFULL)
+        or a
+        ret z
+        ld hl,m_styles          ; faces were lost: said instead
         ret
 
 c_print:call print
@@ -1933,9 +2049,22 @@ fbdone: xor a
         sbc hl,de
         call nz,layout0
         pop bc
+        ld a,(PICOPEN)
+        or a
+        jr z,.doc
+        xor a
+        ld (PICOPEN),a
+        push bc
+        call repaint
+        pop bc
         ld a,c
         dec a
-        jr nz,.cancel
+        jp nz,.back
+        FARC 2, loadpnt
+        jp fflags
+.doc:   ld a,c
+        dec a
+        jp nz,.cancel
         ld a,(FD_MODE)
         or a
         jr nz,.save
@@ -1985,6 +2114,11 @@ fbdone: xor a
         ld de,m_lost
         or a
         sbc hl,de
+        jr z,.keep
+        ld de,m_lost-m_lostp
+        add hl,de
+        ld a,h
+        or l
         jr z,.keep
         ld hl,STBUF
         call setname

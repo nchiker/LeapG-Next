@@ -15,7 +15,7 @@ STYMASK equ $1F
 ALMASK  equ $60
 CR      equ 13
 LF      equ 10
-NCMD    equ 49
+NCMD    equ 51
 PGW_LET equ 468                 ; the text's width on paper (points = pixels): Letter and A4 less 72 point margins
 PGW_A4  equ 451
 PGH_LET equ 324                 ; and its height in units (648 and 698 points)
@@ -241,6 +241,25 @@ SPFACE  equ $D66B               ; word: the face's bits kept, and put in (as SPR
 FACED   equ $D66D               ; the file being written has faces
 FMAP    equ $D700               ; 256, in SIGS: while a file is read, its styles' numbers here (nothing is drawn then)
 ENDV    equ $D680
+; pictures (write/picres.asm, pict.asm)
+PICCH   equ $80                 ; a picture's character: PICCH + its slot
+PICATT  equ $FF
+PICN_   equ 12                  ; slots
+PICHD   equ 64                  ; a first page's room before the rows (every page has it: the palette is in the first)
+PICPAGE equ DOCP+NDATA          ; the first page K_PGTAKE gives
+PICMAXP equ 32-PICPAGE
+PICW    equ 448                 ; a picture is made no wider and no higher than this (by 1/2, 1/3 ...)
+PICH_   equ 240
+CLIPPIC equ $D110               ; word: the slots the clipboard's pictures are in
+NEWPIC  equ $D112               ; word: slots taken and not yet in the text
+PICPGS  equ $D114               ; byte: pages taken
+PICOPEN equ $D115               ; byte: the file box up is for a picture
+NPICF   equ $D116               ; byte: pictures in the file being written or read
+SMAP    equ $D117               ; PICN_: writing: a slot's number in the file, from 1; reading: the file's k-th's slot
+CMATCH  equ $D123               ; byte: the clipboard is as Write put it
+SFULL   equ $D124               ; byte: a letter style was wanted and the table is full
+LSFULL  equ $D125               ; byte: SFULL as the file being opened left it
+PICT    equ $D1F0               ; PICN_ x 8: first page (0 free), pages, width (word), height (word), stride, rows a page
 HDR     equ $D140               ; HFSZ: the header, and after it the footer (the two go to the file together)
 FTR     equ HDR+HFSZ
 HFBAK   equ FTR+HFSZ            ; HFSZ: the one being typed, as it was
@@ -253,6 +272,6 @@ RGAP    equ PGN+2               ; byte: the row's gap above, and below
 RFOOT   equ RGAP+1
 PRN     equ RFOOT+1             ; byte: 1 = the row is being printed, not drawn
 RBASE   equ PRN+1               ; byte: the row's letters' room, in units
-        ASSERT RBASE < $D250
+        ASSERT RBASE < PICT && PICT+PICN_*8 <= $D250
         ASSERT ENDV <= SIGS && SIGS+MAXR*SIGLEN <= $D800
         ASSERT CRLE+CRMAX*2 <= PSB && PSB+PSBN <= RBUF

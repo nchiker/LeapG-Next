@@ -103,6 +103,10 @@ an older one stays; stop there. With nothing begun (no
 `K_PRSTART`, or its file gone), `K_PRLINE`, `K_PRPAGE` and `K_PREND` give carry with A = 0. `K_PRINT` (API 9-14) is gone:
 it gives carry.
 
+**PostScript of your own (API 17).** `K_PRFLUSH` (`$01F6`) writes to the file what the printing has buffered so far;
+then `K_WRITE` adds your own PostScript (Write does this for pictures), and `K_PRLINE` goes on after it. Carry as
+`K_PRLINE`. The page's prolog defines `PH` (the paper's height) and `M` (the left margin).
+
 **Long work (API 14).** A routine that runs for a second while BREAK/Esc is held is taken to be stuck. `K_BUSY` says it is
 not: call it only at the end of a piece (256 characters, 128 lines) of a loop that is certain to end, never inside
 `K_MOVE`. For a file read or written in pieces, call it after each piece in your own loop.

@@ -100,8 +100,7 @@ start:  push hl
 ; HL = a line: A = the height of its row in units (its letters' room, and in page view the page's gaps). Keeps HL, BC.
 lineh:  push de
         call gaps
-        call lineflags
-        and LH_UNITS
+        call lunits
         add a,d
         add a,e
         pop de
@@ -148,8 +147,7 @@ gaps:   ld de,0
         add hl,de
         pop de
         jr nz,.x
-        call lineflags
-        and LH_UNITS
+        call lunits
         add a,e
         ld l,a                  ; L = the letters and what is below
         add a,d

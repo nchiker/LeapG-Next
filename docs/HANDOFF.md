@@ -21,6 +21,9 @@ use the mouse in LeapG-Next. Not reported one by one: the pointer's speed, drag,
 **Faces (stage 5, API 16; lab only; Opus review next):** Write's Font menu (serif, sans, typewriter), Outline, Shadow
 (`API16.md`, `tests/fonts.mjs`; fonts and licences in `fonts/`). Board check: `RUNBOOK.md` 50-54.
 
+**Pictures in Write (stage 7, API 17; lab only; Opus review next):** `API7.md` "Pictures", `programs/write/pict.asm` and
+`picres.asm`, `tests/write.mjs` `pic_*`. Board check: `RUNBOOK.md` 55-58.
+
 **Bigger programs (API 12, 2026-12-29; lab only):** pages, `K_BANK`, `K_MOVE`, reading a file in pieces
 (`docs/LOADING.md`, `tests/banks.mjs`).
 

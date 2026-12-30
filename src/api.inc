@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 16
+API_VER equ 17
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -193,3 +193,6 @@ FACE_SANS    equ 2
 FACE_TYPE    equ 3
 FACE_OUTLINE equ 4
 FACE_SHADOW  equ 8
+; version 17: what the printing has so far is written to the file, so that a program may add PostScript of its own with
+; K_WRITE (a picture). Carry as K_PRLINE.
+K_PRFLUSH  equ $01F6

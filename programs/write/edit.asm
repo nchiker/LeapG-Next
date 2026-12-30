@@ -211,7 +211,10 @@ insert: ld (ONE),a
         ld l,c
         ld h,RMARK/256
         ld a,(hl)
-.sty:   ld (CURSTY),a
+.sty:   cp PICATT
+        jr nz,.st
+        ld a,DEFATT
+.st:    ld (CURSTY),a
         jr .set
 .plain: ld hl,(CUR)
         ld (E_POS),hl
