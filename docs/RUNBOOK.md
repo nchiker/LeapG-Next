@@ -1,18 +1,33 @@
-# Runbook: outstanding items (2026-12-29)
+# Runbook: Write towards MacWrite 1.0 (2026-12-29)
 
-Commands, keys and traps are in `HANDOFF.md`. This lists what is open, in order.
+Commands, keys and traps are in `HANDOFF.md`.
 
-## 1. Send the new build to the card (owner)
+## Rules (owner)
+Orchestrate: Sonnet builds; **Opus reviews all code**; a problem not solved after two attempts goes to Opus, then Fable.
+Add clear improvements, not a bare port. Test in the lab; commit and push when a stage passes tests and review. Board
+tests are the owner's, collected here.
+
+## Stages
+| # | Stage | State |
+|---|---|---|
+| 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | next |
+| 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2 | after 1 |
+| 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print | owner's go |
+| 4 | Find and Change | owner's go |
+| 5 | Font menu: serif, sans, typewriter; outline and shadow | owner's go |
+| 6 | Pictures in documents (needs Paint) | owner's go |
+
+## Send a build to the card (owner)
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs
     cd ~/Projects/2068-Hardware-IDE
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/card/ROMS/LEAPG/* --to ROMS/LEAPG
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/lgp/*.LGP        # to FILES, the c: drive
 
-## 2. Seen on the board (owner, 2026-12-29)
-The mouse in the desktop, and the fixes to the arrow, close box, grow box and Calculator. The border was blue but did not
-follow the desk colour; Notepad's Open said "Failed". Everything in section 3 is newer: **lab only**.
+## Board results
+Owner, 2026-12-29: the build with Notepad and Write "looks good"; a window could not be made to reach the bottom of the
+screen (stage 1). The tests below were not reported one by one.
 
-## 3. Your board tests (send the set and the `.LGP` files first, section 1: all of them changed)
+## Board tests still to report (send the set and the `.LGP` files first, section 1: all of them changed)
 | # | Do | Good if |
 |---|---|---|
 | 1 | CAPS SHIFT + C, or View > Desk colour | the border changes with the desk |
@@ -39,11 +54,5 @@ Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set 
 card action says "No card" once. In Write, a mouse button held while Ctrl+S is pressed can leave a selection after the
 list (Undo restores what a letter then replaces).
 
-## 4. Decisions waiting for you
+## Decisions waiting for the owner
 - In Notepad and Write the arrow keys move the text cursor, not the pointer, when a mouse is there. Keep?
-- Print makes a PostScript file on the card (the machine has no printer port).
-
-## 5. Next work
-1. Find in Notepad and Write.
-2. Key Caps, Paint, Files (list, copy, delete).
-3. Release and guide (`PLAN.md` phase 7).

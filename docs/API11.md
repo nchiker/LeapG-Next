@@ -1,0 +1,25 @@
+# API 11: full-height windows, zoom box, dialog boxes (contract, 2026-12-29)
+
+Toward MacWrite 1.0 (`RUNBOOK.md`). Owner's words: "we need dialog boxes", "I couldn't get an app to expand to the bottom
+of the screen - should we have some version of maximize".
+
+## Windows
+- A window may use everything below the menu bar, to the last screen line (y to 192 units). Today it stops at 184, left
+  over from the white bar. Moving, resizing, saved settings, programs' layouts and sprites follow. A window's shadow is
+  clipped at the screen's edge. The kernel's message line shows over the bottom lines while there is one, windows or not,
+  and goes away cleanly.
+- **Zoom box** at the right of the front window's title bar (the close box's partner): first click, the window fills the
+  area below the menu bar; next click, its old place and size. Double click on the title bar does the same. A window that
+  is moved or resized after zooming forgets the old place. Programs see an ordinary size change.
+
+## Dialog boxes
+One kind, drawn by the kernel, modal (like a menu: nothing else runs or repaints under it), centred, double frame, buttons
+with a default (Enter; drawn with a heavy border) and Cancel (Esc). Contents: text lines, up to 3 buttons, optionally one
+text field (caret, DELETE), optionally a list (scroll bar, click, arrows, double click), optionally check boxes and radio
+buttons. A program calls it with a block in its own memory and gets the answer later as a key event (as menus do, `key`
+with A = a new code), so no call blocks. Clicks do nothing until the button has been up since the box appeared (a double
+click must never answer a question). It does not depend on the window's size.
+
+Use it for: the question before closing unsaved work, "Replace?", failures (not saved, not found, too big, no card),
+Open and Save As (a centred file box, replacing the list drawn inside the window), and in Write: Print (paper size) and
+page setup later. Notepad, Write and the kernel's "Open a program" all use the shared one.
