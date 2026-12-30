@@ -17,11 +17,12 @@ than the kernel's (a bigger program: "Programs with pages" below). On the board 
 
 ## Kernel
 - 14 windows. Window n is program n. 0-2 are built in (Counter, the showpiece or a second Counter, Open a program).
-- Added banks: 0-7 kernel (with its overlays), 8-13 built-in code, 14-16 their data, 17 the clipboard, **18-63 the pool** (3 banks
-  a loaded program and its pages; the window table allows 11 programs). The bank map `$E2E0` holds 0 (free), `$FF` (the
-  kernel's) or the owning window + 1; a program's page banks are at `$7E00`, 32 a window.
+- Added banks: 0-7 kernel (with its overlays), 8-13 built-in code, 14-16 their data, 17 the clipboard, **18-223 the pool** (3 banks
+  a loaded program and its pages; the window table allows 11 programs). The bank map (`BMAP`, resident, a byte each of
+  224) holds 0 (free), `$FF` (the kernel's, or not fitted: the start reads register `$18`, so a 512K machine has 18-63)
+  or the owning window + 1; a program's page banks are at `$7E00`, 32 a window.
 - Count first, then take: a refusal changes nothing.
-- Slot 7: window records `$E100`, front order `$E1E0`, program table `$E200`, bank map `$E2E0`, titles `$E320-$E4DF`,
+- Slot 7: window records `$E100`, front order `$E1E0`, program table `$E200`, titles `$E320-$E4DF`,
   settings buffer `$EE00`.
 - API 4 adds `K_DIR` (16 directory entries a call) and `K_RUN` (open a program; done after the caller returns).
 - `LEAPG.CFG` version 2: `"LG", 2, colour, open, entries`, then 14 bytes an entry (8 bytes of name, or 1-3 for a built-in;

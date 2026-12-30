@@ -189,8 +189,8 @@ picfit: ld (PSW),hl
         ret
 
 ; ---- pages ---------------------------------------------------------------------------------------------------------
-; HL = width, DE = lines of a picture as kept: a slot with its pages. A = PNEW = the slot, IX = its entry; carry = none
-picalloc:
+; HL = width, DE = lines of a picture as kept: PAW, PAH, PASTR, PARPP, and A = PANP = its pages
+picsize:
         ld (PAW),hl
         ld (PAH),de
         srl h
@@ -226,6 +226,10 @@ picalloc:
         jr nc,.p
 .pn:    ld a,b
         ld (PANP),a
+        ret
+; HL = width, DE = lines of a picture as kept: a slot with its pages. A = PNEW = the slot, IX = its entry; carry = none
+picalloc:
+        call picsize
         call picgc
         xor a
 .s:     ld (PNEW),a
@@ -956,26 +960,29 @@ picscan:ld hl,0
         ld a,b
         or c
         jr nz,.bad
-        ld b,0
+        call picall
+        jr c,.mem
+        ld hl,0
+        ret
+.mem:   call picdrop
+        call picroom            ; would there be room with the old text's pictures gone?
+        ld hl,m_picmem
+        ret c
+        ld a,1                  ; yes: they go when the old text does (picswap)
+        ld (PLATE),a
+        ld hl,0
+        ret
+.read:  ld hl,m_read
+        ret
+.bad:   ld hl,m_notwri
+        ret
+; pages for the file's pictures (sizes at RUSED), SMAP = their slots. Carry = no room
+picall: ld b,0
 .a:     push bc
-        ld a,b
-        add a,a
-        add a,a
-        add a,RUSED&255
-        ld l,a
-        ld h,RUSED/256
-        ld c,(hl)
-        inc hl
-        ld b,(hl)
-        inc hl
-        ld e,(hl)
-        inc hl
-        ld d,(hl)
-        ld h,b
-        ld l,c
+        call picwant
         call picalloc
         pop bc
-        jr c,.mem
+        ret c
         ld a,b
         add a,SMAP&255
         ld l,a
@@ -986,15 +993,89 @@ picscan:ld hl,0
         ld a,(NPICF)
         cp b
         jr nz,.a
-        ld hl,0
+        or a
         ret
-.mem:   call picdrop
-        ld hl,m_picmem
+; B = which of the file's pictures: HL = its width, DE = its lines. Keeps BC.
+picwant:ld a,b
+        add a,a
+        add a,a
+        add a,RUSED&255
+        ld l,a
+        ld h,RUSED/256
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        inc hl
+        push de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        pop hl
         ret
-.read:  ld hl,m_read
+; would the file's pictures fit with only the clipboard's kept (after picgc)? Slots, pages, and the banks for the pages
+; over those held now (taken and given back to see). Nothing changes. Carry = no
+picroom:ld hl,(CLIPPIC)
+        ld c,0                  ; C = slot
+        ld de,0                 ; D = slots kept, E = pages kept
+.c:     ld a,c
+        add a,PICCH
+        call picent
+        srl h
+        rr l
+        jr nc,.cn
+        ld a,(ix+0)
+        or a
+        jr z,.cn
+        inc d
+        ld a,(ix+1)
+        add a,e
+        ld e,a
+.cn:    inc c
+        ld a,c
+        cp PICN_
+        jr c,.c
+        ld a,(NPICF)
+        add a,d
+        cp PICN_+1
+        ccf
+        ret c
+        ld b,0
+.n:     push bc
+        push de
+        call picwant
+        call picsize
+        pop de
+        pop bc
+        add a,e
+        ld e,a
+        cp PICMAXP+1
+        ccf
+        ret c
+        inc b
+        ld a,(NPICF)
+        cp b
+        jr nz,.n
+        ld a,(PICPGS)
+        ld c,a
+        ld a,e
+        sub c                   ; more than are held now
+        jr c,.yes
+        jr z,.yes
+        push af
+        call pgtake
+        pop bc                  ; B = how many
+        ret c
+        ld a,b
+        call pggive
+.yes:   or a
         ret
-.bad:   ld hl,m_notwri
-        ret
+; the old text is about to go (UKIND is 0): if picscan left the file's pictures for now, the old ones go and these are
+; taken. Carry = failed
+picswap:ld hl,0
+        ld (LEN),hl
+        ld (NEWPIC),hl
+        call picgc
+        jp picall
 ; C:HL = bytes of the file read and dropped. Carry = it ends or fails
 skipf:  ld a,c
         or h

@@ -150,6 +150,7 @@ pagecount:
 .n:     pop hl
         ret
 
+BMAP:   ds NBANK                ; a byte an added bank: 0 = free, $FF = the kernel's (or not fitted), else window + 1
 PGBASE: ds NWIN                 ; a window's pages as it was loaded: K_PGGIVE gives back no more than K_PGTAKE took
 
 ; A = how many data pages more, zeros: A = the first one's number. Carry = refused, nothing taken.

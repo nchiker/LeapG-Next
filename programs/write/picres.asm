@@ -234,7 +234,16 @@ picrow: ld de,(RST)
         pop hl
         pop de
         pop bc
-        inc hl
+        ld a,b                  ; too small for a second frame inside it (height under 3 units, width under 6)
+        cp 3
+        ret c
+        ld a,d
+        or a
+        jr nz,.in
+        ld a,e
+        cp 6
+        ret c
+.in:    inc hl
         inc hl
         dec de
         dec de

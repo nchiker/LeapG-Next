@@ -17,13 +17,13 @@ const sym = new Map(readFileSync(root + 'build/desk/desk.sym', 'utf8').split('\n
   .map((l) => l.match(/^(\S+):\s+EQU\s+0x([0-9A-F]+)/i)).filter(Boolean).map((s) => [s[1], parseInt(s[2], 16) & 0xFFFF]));
 const IDLE = sym.get('IDLE'), PAINTALL = sym.get('K_PAINTALL');
 const ROM = { home: read('build/desk/HOME.ROM'), ex: read('vendor/hw-core/roms/ts2068-1.rom'), commands: read('build/desk/BANKS.BIN') };
-const SLOTS = { rom: 'stock-commands', speed: 8, contention: 'measured', memory: 'plus-512k', video: 'scld2', sound: 'ay-8912', extras: 'none' };
+const SLOTS = { rom: 'stock-commands', speed: 8, contention: 'measured', memory: 'plus-1792k', video: 'scld2', sound: 'ay-8912', extras: 'none' };
 const PLANT = process.env.PLANT === '1';
 
 // ---- memory facts
 const DONE = 0xE046, FRAMES = 0xE044, ZCNT = 0xF000, DCNT = 0xF009, TICKS = 0xF061, TSEEN = 0xF062, ZLIST = 0xE1E0;
-const WINS = 0xE100, PROGS = 0xE200, BMAP = 0xE2E0, PEND = 0xE700;
-const NPROG = 3, NWIN = 14, POOL = 18, NBANK = 64, BANK = 8192;
+const WINS = 0xE100, PROGS = 0xE200, BMAP = sym.get('BMAP'), PEND = 0xE700;
+const NPROG = 3, NWIN = 14, POOL = 18, NBANK = 224, BANK = 8192;
 const PICTURE = 512 * 384 / 2, STRIP = 368 * 256, STACK_LO = 0xF100;
 
 // ---- programs

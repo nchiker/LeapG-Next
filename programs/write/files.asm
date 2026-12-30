@@ -172,7 +172,9 @@ isext:  ld a,(hl)
 ; FD_NAME read; a failure says why and leaves the text, but for a card that stops while it is being read the second time.
 ; What the file is, its first bytes say: "WRI1" or "WRI2", whatever its name. The first reading checks all of it (the
 ; card, the size, a text's length with its line ends made returns); only then is the text there thrown away.
-load:   ld hl,FD_NAME
+load:   xor a
+        ld (PLATE),a
+        ld hl,FD_NAME
         call fd_find
         dec a
         ld hl,m_nocard
@@ -281,7 +283,12 @@ load:   ld hl,FD_NAME
         jp c,.no
         xor a                   ; from here the old text goes
         ld (UKIND),a
-        call newtables
+        ld a,(PLATE)
+        or a
+        jr z,.tables
+        FARC 2, picswap         ; (picscan saw that it fits)
+        jr c,.lost
+.tables:call newtables
         ld a,(ISWRI)
         or a
         jr z,.ltxt

@@ -1907,6 +1907,53 @@ sections.pic_memory = () => {                        // short of memory: refused
   paste7(d); must(chs(d), '#0', 'room again');
 };
 
+sections.pic_revert = () => {                        // room only with the old text's pictures gone: they go, the clipboard's stay
+  const w = writer(), { d } = w;
+  const big = (x, y) => ((x >> 4) + (y >> 3)) % 14 + 1;
+  setClip(d, 448, 240, big);
+  d.str('keep'); paste7(d); paste7(d); d.settle();
+  d.ctrl('s'); d.press(['\n']); d.settle(); must(msg(d), 'Saved', 'two of the largest (14 pages of 16) saved');
+  const revert = () => { d.str('z'); d.pick(1, 12); d.settle(); d.dlgClick(1); d.settle(); d.settle(); };
+  const whole = (what) => {
+    must(chs(d).replace(/#\d+/g, '#'), 'keep##', what + ': the text');
+    for (const i of [4, 5]) picIs(d, d.pairAt(i)[0] - 128, 448, 240, what, big);
+    d.paintOk(what);
+  };
+  revert(); whole('reverted');
+  // every free bank taken by others: the old pictures' pages are enough
+  const held = [];
+  d.bytes(BMAP, NBANK).forEach((v, b) => { if (!v) held.push(b); });
+  for (const b of held) d.poke(BMAP + b, 255);
+  revert(); whole('reverted with no bank free');
+  for (const b of held) d.poke(BMAP + b, 0);
+  // both on the clipboard: they stay, so there is no room, and the text is left
+  d.ctrl('a'); d.ctrl('c'); d.esc(); d.settle();
+  d.str('z'); const before = chs(d);
+  d.pick(1, 12); d.settle(); d.dlgClick(1); d.settle(); d.settle();
+  must([chs(d), msg(d)], [before, 'Not enough memory for the picture'], 'refused: the clipboard holds them too'); boxGone(d); d.paintOk('left as it was');
+  // a small one on the clipboard is kept through it
+  d.ctrl('n'); d.arm(); d.press(['d']); d.settle();
+  setClip(d, 80, 40); paste7(d); d.ctrl('a'); d.ctrl('c'); d.esc(); d.settle();
+  d.ctrl('o'); d.arm(); d.press(['d']); d.settle(); for (const c of 'doc.wri') d.chr(c); d.press(['\n']); d.settle(); d.settle(); whole('opened');
+  revert(); whole('reverted, the clipboard full');
+  d.ctrl('n'); d.settle(); d.ctrl('v'); d.settle(); must(chs(d).length > 1, true, 'the clipboard pastes'); picIs(d, d.pairAt(0)[0] - 128, 80, 40, 'its dots'); d.paintOk('pasted');
+};
+
+sections.pic_frame = () => {                          // a picture too small for a second frame inside its frame
+  for (const [pw, ph] of [[40, 2], [40, 4], [4, 40]]) {
+    const what = pw + 'x' + ph, w = writer(), { d } = w;
+    setClip(d, pw, ph); paste7(d); d.str('xxxxxxxx\ryyyyyyyy\rzzzzzzzz zzzzzzzz'); d.settle();       // (the caret ends right of what is compared)
+    d.run(50); d.settle();
+    const g = d.g(), top = 2 * (g.y + TY + Math.floor((ph + 1) / 2) + 1), end = 2 * (g.y + g.h - 40);
+    const below = () => { const a = []; for (let l = top; l < end; l++) for (let x = g.x + TX; x < g.x + TX + 60; x++) a.push(d.pixel(x, l)); return a; };
+    const was = below();
+    d.clickIn(TX + (pw >> 1), TY); d.clickIn(TX + (pw >> 1), TY); d.settle();
+    must([Math.min(d.wd(S.ANCH), d.wd(S.CUR)), Math.max(d.wd(S.ANCH), d.wd(S.CUR))], [0, 1], what + ': chosen');
+    must(below().filter((v, i) => v === 8 && was[i] !== 8).length, 0, what + ': no frame drawn below its row');   // (the caret is colour 0)
+    d.paintOk(what);
+  }
+};
+
 sections.pic_print = () => {
   const w = writer(), { d } = w;
   setClip(d, 120, 64);
@@ -1961,10 +2008,14 @@ sections.pic_paint = () => {                         // Paint's own Copy, Paint 
   const d = open({ programs: ['PAINT'], files: { 'WRITE.LGP': LGP.WRITE } });
   d.run(60); d.settle();
   d.drag(100, 120, 250, 250); d.settle();
+  const held = [];                                 // the banks below 200 taken: the clipboard goes high
+  d.bytes(BMAP, 200).forEach((v, b) => { if (!v) held.push(b); });
+  for (const b of held) d.poke(BMAP + b, 255);
   d.ctrl('a'); d.ctrl('c'); d.run(60); d.settle();
+  for (const b of held) d.poke(BMAP + b, 0);
   const at = (n, k) => d.memory.ram[6 * BANK + (sym.get('pict.' + n) & 0x1FFF) + k];
   const cw = at('PICWW', 0) | (at('PICWW', 1) << 8), ch = at('PICHH', 0) | (at('PICHH', 1) << 8);
-  must([cw, ch], [512, 384], 'Paint copied its canvas');
+  must([cw, ch], [512, 384], 'Paint copied its canvas'); must(at('PICB', 0) >= 200, true, 'into banks from 200 up');
   const clip = d.memory.ram.slice(at('PICB', 0) * BANK + 58, at('PICB', 0) * BANK + 58 + 96 * 1024);
   const px = (x, y) => { const c = clip[y * 256 + (x >> 1)]; return x & 1 ? c & 15 : c >> 4; };
   ok(clip.some((v) => v !== clip[0]), 'something drawn');

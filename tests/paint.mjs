@@ -236,7 +236,7 @@ sections.colour = () => {
 // other windows, the menu, zoom, close: the view, the colours and the banks
 sections.windows = () => {
   const d = machine(20, { 'CALC.LGP': read('build/lgp/CALC.LGP') }, ['CALC']);
-  const poolFree = () => { let n = 0; for (let b = 18; b < 64; b++) if (d.peek(0xE2E0 + b) === 0) n++; return n; };
+  const poolFree = () => { let n = 0; for (let b = POOL; b < NBANK; b++) if (d.peek(BMAP + b) === 0) n++; return n; };
   d.ink(9); d.path([d.at(100, 100), d.at(300, 200)]);
   const picture = d.canvas();
   d.click(74, 7); d.settle(); eq(d.peek(MENU) > 0, true, 'a menu over the canvas'); d.click(2, 366); d.drawn(); d.same('menu closed'); d.paintOk('menu');

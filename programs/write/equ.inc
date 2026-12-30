@@ -256,6 +256,7 @@ PICPGS  equ $D114               ; byte: pages taken
 PICOPEN equ $D115               ; byte: the file box up is for a picture
 NPICF   equ $D116               ; byte: pictures in the file being written or read
 SMAP    equ $D117               ; PICN_: writing: a slot's number in the file, from 1; reading: the file's k-th's slot
+PLATE   equ $D126               ; byte: an Open found room for the file's pictures only with the old ones gone
 CMATCH  equ $D123               ; byte: the clipboard is as Write put it
 SFULL   equ $D124               ; byte: a letter style was wanted and the table is full
 LSFULL  equ $D125               ; byte: SFULL as the file being opened left it

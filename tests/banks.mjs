@@ -14,9 +14,9 @@ const planted = new Set();
 const must = (got, want, what) => eq(got, PLANT && !planted.has(current()) && planted.add(current()) ? [want, 'planted'] : want, what);
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-function machine(files = { MULTI }, seed = 1) {
+function machine(files = { MULTI }, seed = 1, memory) {
   const disk = createMemoryDisk(Object.fromEntries(Object.entries(files).map(([n, b]) => [n.includes('.') ? n : n + '.LGP', b])));
-  const d = boot(disk, { seed });
+  const d = boot(disk, { seed, memory });
   d.press(['x']); d.press(['x']);
   d.ram = d.memory.ram;
   d.bmap = () => d.bytes(BMAP, NBANK);
@@ -61,6 +61,34 @@ function loaded(d, w, file, fill, what) {
   must([...d.get(w, 0xC030, NC)], [7 + fill, 0x17 + fill], what + ': each code page ran from slot 5');
   must([...d.get(w, 0xC060, 3)], [255, 255, 0], what + ': K_BANK refuses pages it has not, takes 255');
 }
+
+// all 224 banks of the board in the pool, and only those fitted on a smaller machine (register $18)
+sections.pool = () => {
+  const d = machine();
+  const clean = d.bmap();
+  must([NBANK, clean.filter((v) => !v).length], [224, 224 - POOL], 'all the board\'s banks are in the pool');
+  for (let b = POOL; b < 200; b++) d.poke(BMAP + b, 255);
+  const held = d.bmap();
+  for (let b = 200; b < NBANK; b++) d.ram.fill(0xA5, b * BANK, (b + 1) * BANK);
+  const w = d.open('MULTI');
+  loaded(d, w, MULTI, 0, 'high banks');
+  ok([...d.base(w), ...d.pages(w).filter(Boolean)].every((b) => b >= 200), 'from 200 up');
+  d.put(w, 0xC100, [224 - 200 - 3 - NP]); d.press(['t']);
+  must([d.get(w, 0xC001)[0], owned(d, w).length, owned(d, w).at(-1)], [0, 24, 223], 'data pages up to the last bank');
+  ok(d.pages(w).slice(NP).filter(Boolean).every((b) => !d.bank(b).some(Boolean)), 'all zeros');
+  d.paintOk('running from high banks');
+  d.press(['x']);
+  must(d.bmap(), held, 'closed: all back');
+};
+
+sections.pool512 = () => {
+  const d = machine({ MULTI }, 1, 'plus-512k');
+  must(d.bmap().slice(64), Array(NBANK - 64).fill(255), 'banks not fitted are never given out');
+  must(d.bmap().filter((v) => !v).length, 64 - POOL, 'the rest are free');
+  const w = d.open('MULTI');
+  loaded(d, w, MULTI, 0, 'on 512K');
+  ok([...d.base(w), ...d.pages(w).filter(Boolean)].every((b) => b < 64), 'banks that are there');
+};
 
 sections.load = () => {
   const d = machine();

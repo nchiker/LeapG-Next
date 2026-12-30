@@ -4,7 +4,7 @@
 // visits a seed, default 60); ALL=1 prints every failure. PLANT=1: a fault is put into what each section looks at; every
 // section must fail.
 // The pointer is put where a check wants it by writing its position (the arrows are tests/pointer.mjs's).
-import { boot, diskOf, assemble, read, ok, eq, sections, runSections, rng, PLANT, ARROW, MENU, MSEL, MN, MX0, MW, THEME, BMAP, PROGS } from './harness.mjs';
+import { boot, diskOf, assemble, read, ok, eq, sections, runSections, rng, PLANT, ARROW, MENU, MSEL, MN, MX0, MW, THEME, BMAP, PROGS, POOL, NBANK } from './harness.mjs';
 
 const STATIC = assemble('STATIC', 'tests/fixtures/static.asm');
 const LONG = assemble('LONG', 'tests/fixtures/static.asm', ['-DLONG']);
@@ -31,7 +31,7 @@ function machine(disk, opts) {
   const pick = (m, row, way) => {
     if (way === 'drag') { openDrag(m); chooseDrag(rowAt(row)); } else { openClick(m); chooseClick(rowAt(row)); }
   };
-  const state = () => ({ windows: d.wins(), theme: d.peek(THEME), banks: d.bytes(BMAP, 64) });
+  const state = () => ({ windows: d.wins(), theme: d.peek(THEME), banks: d.bytes(BMAP, NBANK) });
   const away = () => { if (menu() >= 0) { d.warp(2, 366); d.buttonDown(); d.buttonUp(); } };
   const front = () => d.order()[0];
   const raise = (n) => { if (d.order()[0] !== n) { openClick(VIEW); chooseClick(rowAt(1 + d.order().indexOf(n))); } };
@@ -120,7 +120,7 @@ sections.rows = () => {
       const o = d.order();
       d.pick(FILE, 0, way);
       eq(d.order(), o.slice(1), way + ': File > Close window'); check(way + ': close ' + o[0]);
-      if (o[0] >= 3) eq(d.bytes(BMAP + 18, 46).some(Boolean), false, way + ': a loaded window closed this way gives its banks back');
+      if (o[0] >= 3) eq(d.bytes(BMAP + POOL, NBANK - POOL).some(Boolean), false, way + ': a loaded window closed this way gives its banks back');
       if (o.length === d.order().length) break;
     }
     // with nothing open the row does nothing

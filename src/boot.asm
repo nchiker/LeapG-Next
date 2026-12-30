@@ -37,11 +37,25 @@ start:  di
         ld bc,NWIN*NPAGE-1
         ld (hl),0
         ldir
-        ld hl,BMAP              ; the kernel's and the built-in programs' banks are taken
-        ld b,POOL
-.bm:    ld (hl),$FF
+        ld a,$18                ; how many banks are fitted (224; 64 with 512K)
+        out (SELECT),a
+        in a,(DATA)
+        ld c,a
+        ld hl,BMAP              ; the kernel's and the built-in programs' banks are taken, and those not fitted
+        ld b,0
+.bm:    ld a,b
+        cp POOL
+        jr c,.tk
+        cp c
+        ld a,0
+        jr c,.st
+.tk:    ld a,$FF
+.st:    ld (hl),a
         inc hl
-        djnz .bm
+        inc b
+        ld a,b
+        cp NBANK
+        jr c,.bm
         ld ix,PROGS
         ld de,16
         ld c,KBANKS             ; code banks

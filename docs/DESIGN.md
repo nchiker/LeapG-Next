@@ -42,7 +42,8 @@ clock is known on the machine).
 - The loader checks the parts (message if missing), shows each command bank in slot 1 (register `$32`), copies it to an
   added RAM bank, and then **runs only from added RAM** through slot registers `$10-$17`. That also disarms the ROM hooks
   that command banks switch on.
-- At least 512K of added memory.
+- At least 512K of added memory. The board has 1,792K (224 banks): the kernel asks register `$18` how many are fitted
+  (at most 224) and marks the rest taken.
 - **Loader order:** the loader stays in slot 0 while a bank is shown; write `$FF` to `$32` before using slot 1; change slot 0
   only from a stub in another slot.
 

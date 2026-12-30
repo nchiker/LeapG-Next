@@ -9,7 +9,7 @@ DATA    equ $2F
 NPROG   equ 3                   ; built in; window n belongs to program n, and NPROG up are loaded from the card
 NWIN    equ 14
 FILESW  equ 2                   ; the built-in "Open a program"
-NBANK   equ 64                  ; added banks in 512K
+NBANK   equ 224                 ; added banks in 1,792K (the board); a machine with fewer: register $18 says, at the start
 KBANKS  equ 8                   ; the kernel's: 0-3 as above (2 is the SYS overlay), 4-7 the other overlays
 CLIPBNK equ KBANKS+3*NPROG      ; the clipboard's (after the built-ins': 2 of code each, then 1 of data)
 POOL    equ CLIPBNK+1           ; the first that a loaded program may take
@@ -65,7 +65,6 @@ CUR     equ $F068               ; the record being drawn (the drawing calls use 
 WINS    equ $E100               ; NWIN x 16
 ZLIST   equ $E1E0               ; the open windows' numbers, front first
 PROGS   equ $E200               ; NWIN x 16: code bank, code bank, data bank, the name (8, zero filled)
-BMAP    equ $E2E0               ; a byte an added bank: 0 = free, $FF = the kernel's, else the window + 1 that owns it
 NPAGE   equ 32                  ; a loaded program's extra banks ("pages"), at most
 PAGES   equ $7E00               ; NWIN x NPAGE: its pages' banks, code first, then data; 0 = no more
 TITLES  equ $E320               ; NWIN x 32, to $E4DF: the programs' titles
@@ -80,7 +79,7 @@ RAWK    equ $E724               ; the key scan found, whatever the modifiers: 0 
 RAWWAS  equ $E725               ; RAWK and the code, as they last were
 CODEWAS equ $E726
 CFG     equ $EE00               ; the settings file, to $EEFF
-        ASSERT (WINS&255) == 0 && NWIN*16 <= ZLIST-WINS && NWIN <= PROGS-ZLIST && NWIN*16 <= BMAP-PROGS && NBANK <= TITLES-BMAP && NWIN*32 <= $1E0
+        ASSERT (WINS&255) == 0 && NWIN*16 <= ZLIST-WINS && NWIN <= PROGS-ZLIST && NWIN*16 <= TITLES-PROGS && NWIN*32 <= $1E0
 WIN_X   equ 0
 WIN_Y   equ 2
 WIN_H   equ 3

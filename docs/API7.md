@@ -117,14 +117,15 @@ clipboard; greyed when there is none) puts a picture at the caret. It is one cha
 selected (a double click takes it alone), deleted, cut, copied, pasted, undone and aligned like any other. It is made
 smaller once, as it comes in, by the least whole number that fits 448 x 240 (Paint's whole canvas becomes 256 x 192);
 the file and the print hold that smaller picture. Its dots are kept in pages taken with `K_PGTAKE` (at most 16, 128K:
-two of the largest, five halved canvases) and given back when nothing uses it (text, Undo, clipboard); 12 pictures at
+two of the largest, four halved canvases) and given back when nothing uses it (text, Undo, clipboard); 12 pictures at
 most. Short of pages or banks: "Not enough memory for the picture", and nothing changes. The window shows it in the
 desktop's colours; the file and the print keep the picture's own 16. A window too narrow shows a box saying `Picture`.
 **In the file:** header byte 5 is 3 and the word at 10 is the number of different pictures (an older Write refuses both).
 In the text a picture is the character `$80 + n` with attribute `$FF`, n from 0 in order of first appearance; after all
 else, for each: width (word, even, 2-448), height (word, 1-240), palette (48 bytes), then height rows of width/2 bytes.
 The autosave copy holds them too. Saved as text they are left out ("Saved as text: pictures not kept") and the document
-stays changed. Opening reads to the end of the file and takes the memory before the old text goes.
+stays changed. Opening reads to the end of the file and takes the memory before the old text goes; if there is room only with the old
+text's pictures gone (the clipboard's are kept), they are given up once the file has passed its checks and been reopened.
 **Limits:** a picture copied in Write pastes as a picture only in the same Write window (elsewhere it is a stray
 character). A card that fails while a picture's dots are being read leaves "Read failed: text lost", as for any Write file.
 

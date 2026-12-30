@@ -71,6 +71,11 @@ lab), and the window takes about as long to appear: that is not a fault.
 Owner, 2026-12-29: the build with Notepad and Write "looks good"; a window could not be made to reach the bottom of the
 screen (stage 1). The tests below were not reported one by one.
 
+## All 1,792K check (lab only so far)
+Send the set and every `.LGP`. Open programs until several Paint and Write windows are up at once (more than 512K in
+all), draw, copy a picture and paste it into Write, then use File > Revert to Saved on a document with two large
+pictures. Good: every program opens, pictures are whole, Revert works.
+
 ## Board tests still to report (send the set and the `.LGP` files first, section 1: all of them changed)
 | # | Do | Good if |
 |---|---|---|

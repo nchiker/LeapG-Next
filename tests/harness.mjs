@@ -13,15 +13,15 @@ export const sym = new Map(readFileSync(root + 'build/desk/desk.sym', 'utf8').sp
   .map((l) => l.match(/^(\S+):\s+EQU\s+0x([0-9A-F]+)/i)).filter(Boolean).map((s) => [s[1], parseInt(s[2], 16) & 0xFFFF]));
 const IDLE = sym.get('IDLE'), PAINTALL = sym.get('K_PAINTALL');
 const ROM = { home: read('build/desk/HOME.ROM'), ex: read('vendor/hw-core/roms/ts2068-1.rom'), commands: read('build/desk/BANKS.BIN') };
-const SLOTS = { rom: 'stock-commands', speed: 8, contention: 'measured', memory: 'plus-512k', video: 'scld2', sound: 'ay-8912', extras: 'none' };
+const SLOTS = { rom: 'stock-commands', speed: 8, contention: 'measured', memory: 'plus-1792k', video: 'scld2', sound: 'ay-8912', extras: 'none' };
 export const PLANT = process.env.PLANT === '1';
 // the dialog (src/dialog.asm): its state, box, buttons; ZOOMT the zoomed windows' old places
 export const DLG = 0xE520, DWHO = 0xE521, DANS = 0xE524, DARMED = 0xE525, DBX = 0xE52A, DBY = 0xE52C, DBH = 0xE52D, DBW = 0xE52E;
 export const DBTY = 0xE532, DIY = 0xE531, DFY = 0xE530, DTX = 0xE533, DXS = 0xE541, DWS = 0xE547, DREC = 0xE560, ZOOMT = 0xE580;
 
 export const DONE = 0xE046, ZCNT = 0xF000, DCNT = 0xF009, TSEEN = 0xF062, THEME = 0xF077, ZLIST = 0xE1E0, WINS = 0xE100;
-export const PROGS = 0xE200, BMAP = 0xE2E0, PEND = 0xE700, PX = 0xE730, PY = 0xE732, DRAG = 0xE73D, MENU = 0xE7E0, MSEL = 0xE7E1, MN = 0xE7E4, MX0 = 0xE7E6, MW = 0xE7E8;
-export const NPROG = 3, NWIN = 14, POOL = 18, NBANK = 64, BANK = 8192, PICTURE = 512 * 384 / 2, STACK_LO = 0xF100;
+export const PROGS = 0xE200, BMAP = sym.get('BMAP'), PEND = 0xE700, PX = 0xE730, PY = 0xE732, DRAG = 0xE73D, MENU = 0xE7E0, MSEL = 0xE7E1, MN = 0xE7E4, MX0 = 0xE7E6, MW = 0xE7E8;
+export const NPROG = 3, NWIN = 14, POOL = 18, NBANK = 224, BANK = 8192, PICTURE = 512 * 384 / 2, STACK_LO = 0xF100;
 
 mkdirSync(root + 'build/fixtures', { recursive: true });
 export function assemble(name, src, flags = []) {
@@ -77,8 +77,8 @@ export function runSections() {
 // ---- a machine
 const ROWS = ['^zxcv', 'asdfg', 'qwert', '12345', '09876', 'poiuy', '\nlkjh', ' $mnb'];
 export const ARROW = { left: 1, right: 2, up: 4, down: 8 };
-export function boot(disk = createMemoryDisk(), { seed = 1 } = {}) {
-  const m = machineFor(SLOTS, ROM, { storageHost: disk });
+export function boot(disk = createMemoryDisk(), { seed = 1, memory: fitted = SLOTS.memory } = {}) {
+  const m = machineFor({ ...SLOTS, memory: fitted }, ROM, { storageHost: disk });
   const video = m.added.video, memory = m.added.memory, state = m.cpu.state, R = m.memory.ram, nk = m.keyboard.newKeys;
   const noise = mulberry(seed ^ 0x5EED);
   for (const [ram, from] of [[memory.ram, 0], [video.ram, 0], [R, 0x4000]]) for (let i = from; i < ram.length; i++) ram[i] = noise() >>> 11;
