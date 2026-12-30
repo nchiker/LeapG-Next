@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 17
+API_VER equ 18
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -196,3 +196,28 @@ FACE_SHADOW  equ 8
 ; version 17: what the printing has so far is written to the file, so that a program may add PostScript of its own with
 ; K_WRITE (a picture). Carry as K_PRLINE.
 K_PRFLUSH  equ $01F6
+; version 18 (docs/PROGRAMS.md, "Files and documents"): erase, free space, copy; opening a program with a document.
+; The card calls give carry = failed, and then A = why: CARD_* (the storage part's own code), CARD_REFUSED (a file of
+; yours is open, the same name twice, no storage, the card does not answer, or the file came short) or CARD_STOPPED.
+; All three wait for the card. Names as for K_LOAD.
+K_DELETE   equ $01F9            ; HL = name: erased
+K_FREE     equ $01FC            ; DE:HL = bytes free (DE the high word). On FAT16 it may answer low while still counting
+K_FCOPY    equ $01FF            ; HL = from, DE = to: copied; an existing "to" is replaced without asking. BREAK/Esc held
+                                ; stops it. After a failure "to" is as it was before (or is not there). From = to (in any
+                                ; case): refused
+CARD_REFUSED  equ 0
+CARD_NONE     equ 1             ; no card
+CARD_NOFILE   equ 2
+CARD_BADNAME  equ 3             ; not 8.3: A-Z 0-9 _ -
+CARD_FULL     equ 4
+CARD_READONLY equ 5
+CARD_FAILED   equ 6             ; reading or writing failed
+CARD_STOPPED  equ 128           ; BREAK/Esc (K_FCOPY)
+K_RUNDOC   equ $0202            ; HL = program (as K_RUN), DE = document (a name of up to 12 letters): the program is
+                                ; opened, or raised, when your routine has returned (and no dialog is asked for), and is
+                                ; told the document. The last of K_RUN / K_RUNDOC wins. Refused like K_RUN: a line says
+                                ; why and the document is forgotten. A program whose header says under 18 is only opened.
+K_DOCGET   equ $0205            ; HL = a 13-byte buffer: the document I was opened with, zero ended, once. Carry = none.
+                                ; A program just loaded calls it in init; one already open gets KEY_DOC and calls it then.
+                                ; Take it at once (before any K_RUNDOC of your own) and keep your copy.
+KEY_DOC    equ 6                ; key: a document is waiting (K_DOCGET)

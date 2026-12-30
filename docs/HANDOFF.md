@@ -5,7 +5,8 @@ Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md` and `docs/FILES.md`. Design:
 `PROGRAMS.md` and `src/api.inc` (API 17; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`).
 
 ## Start here
-**Build stage 8, the Files program, from `docs/FILES.md`.** Nothing of it is written. The owner asked for it on 2026-12-30
+**Build stage 8, the Files program, from `docs/FILES.md`.** Its kernel calls (API 18, step 1 and `K_RUNDOC`, `K_DOCGET`,
+`KEY_DOC`; `docs/PROGRAMS.md`, "Files and documents") are built, lab only. The program and the editors' part are not. The owner asked for it on 2026-12-30
 and said to start it in a new session.
 
 Suggested order, each built by Sonnet and reviewed by Opus:

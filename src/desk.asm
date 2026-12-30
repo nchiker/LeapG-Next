@@ -52,6 +52,14 @@ BRKN    equ $F073               ; frames BREAK has been held in it
 PWHO    equ $F074               ; the program mapped
 DIRTY   equ $F075               ; seconds until the settings are saved, 0 = nothing to save
 FOPEN   equ $F076               ; a file is open
+FOPEN2  equ $F07F               ; K_FCOPY's second one (handle 1) may be
+DOCWIN  equ $E5E0               ; a window + 1: DOCBUF is its document, not yet taken (K_DOCGET)
+DOCREQ  equ $E5E1               ; the launch going on carries DOCBUF's document
+CPSIZE  equ $E5E2               ; 4: K_FCOPY, bytes of the file still to come
+CPSTALL equ $E5E6               ; word: FRAMES at its last progress
+DOCBUF  equ $E5E8               ; 13: the document's name, zero ended
+CPBUF   equ $6900               ; 256: K_FCOPY's piece (between the printing's variables and the menus' labels)
+        ASSERT DOCBUF+13 <= $E600
 THEME   equ $F077
 BUFP    equ $F078
 LEFT    equ $F07A
@@ -259,6 +267,11 @@ isr:    push af
         ENTRY api.G_XTEXTW, x_xtextw
         ENTRY api.K_WIDTHS, x_widths
         ENTRY api.K_PRFLUSH, x_prflush
+        ENTRY api.K_DELETE, x_delete
+        ENTRY api.K_FREE, x_free
+        ENTRY api.K_FCOPY, x_fcopy
+        ENTRY api.K_RUNDOC, x_rundoc
+        ENTRY api.K_DOCGET, x_docget
 
 K_VERSION:
         ld a,api.API_VER
@@ -2666,6 +2679,7 @@ K_PAINTING:
         INCLUDE "boot.asm"
         INCLUDE "cfg.asm"
         INCLUDE "menu.asm"
+        INCLUDE "files.asm"
         ENDMODULE
         ASSERT $ <= $6000
         DISPLAY "overlay SYS: ", /D, $6000-$, " bytes free"

@@ -93,6 +93,11 @@ x_prline:       OVER ov_prt, prt.K_PRLINE
 x_prpage:       OVER ov_prt, prt.K_PRPAGE
 x_prend:        OVER ov_prt, prt.K_PREND
 x_prflush:      OVER ov_prt, prt.K_PRFLUSH
+x_delete:       OVER ov_sys, sys.K_DELETE
+x_free:         OVER ov_sys, sys.K_FREE
+x_fcopy:        OVER ov_sys, sys.K_FCOPY
+x_rundoc:       OVER ov_sys, sys.K_RUNDOC
+x_docget:       OVER ov_sys, sys.K_DOCGET
 x_noprint:      xor a                   ; K_PRINT (API 9-14) is gone: it fails
         scf
         ret

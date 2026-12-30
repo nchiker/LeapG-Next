@@ -117,7 +117,7 @@ the last: skip what lies outside (your window's y is `IX+WIN_Y`).
 ## Reading a file in pieces, and bigger programs (API 12)
 `K_ROPEN` (HL = name), `K_READ` (DE = buffer, BC = how many; BC = bytes read, fewer only at the end; carry = failed),
 `K_RCLOSE`. As with writing: one file at a time, all within one call of your program, no other card call between
-(while a file is open `K_ROPEN`, `K_WOPEN`, `K_LOAD`, `K_SAVE` and `K_DIR` give carry).
+(while a file is open `K_ROPEN`, `K_WOPEN`, `K_LOAD`, `K_SAVE`, `K_DIR`, `K_DELETE`, `K_FREE` and `K_FCOPY` give carry).
 
 **Taking pages while running (API 15).** `K_PGTAKE` (A = how many) adds data pages, zeros, after those you have: A = the
 first one's number; carry = more than 32 pages in all or not enough memory, and nothing is taken. `K_PGGIVE` (A = how
@@ -132,6 +132,46 @@ be in a page: keep it below `$A000`, in your data, or in your base code.
 `K_MOVE` with HL = `db from page : dw from : db to page : dw to : dw length` copies by DMA. Each end is a page and an
 offset in it (0-8191), the length running on into the following pages, or `PG_MINE` and an address `$8000-$DFFF` (your
 own code and data, whatever `$A000` shows). Overlapping copies are right. Carry = refused, nothing moved.
+
+## Files and documents (API 18; `src/api.inc`; tested by `tests/filecalls.mjs`, `tests/fixtures/doc.asm`)
+| Call | In | Out |
+|---|---|---|
+| `K_DELETE` `$01F9` | HL = name | carry = failed |
+| `K_FREE` `$01FC` | | DE:HL = bytes free (DE the high word); carry = failed |
+| `K_FCOPY` `$01FF` | HL = from, DE = to | carry = failed |
+| `K_RUNDOC` `$0202` | HL = program, DE = document | |
+| `K_DOCGET` `$0205` | HL = 13-byte buffer | the name, zero ended; carry = none waiting |
+
+**The card calls.** After carry, A says why: `CARD_REFUSED` 0 (the kernel said no: a file of yours is open, from = to, no
+storage, the card stays busy, or the file came short), `CARD_NONE` 1, `CARD_NOFILE` 2, `CARD_BADNAME` 3, `CARD_FULL` 4,
+`CARD_READONLY` 5, `CARD_FAILED` 6, `CARD_STOPPED` 128. They wait for the card and change every register.
+
+- `K_FCOPY` copies through two handles, 256 bytes at a time, and **replaces an existing "to" without asking**: look with
+  `K_DIR` and ask first. After any failure "to" is as it was before, or is not there; "from" is never written. Names are
+  compared without regard to case. It calls `K_BUSY` itself, so a long file is not taken for a stuck program; BREAK/Esc
+  held stops the copy (`CARD_STOPPED`), and you carry on.
+- **Rename** is `K_FCOPY`, then `K_DELETE` of the old name only if the copy gave no carry.
+- `K_FREE` may answer low on FAT16 while the card is still being counted.
+
+**Opening with a document.** `K_RUNDOC` is `K_RUN` plus a name (up to 12 letters; an empty one makes it `K_RUN`). Both
+names are copied at once. It is done when your routine has returned, and not while a box is asked for or up (so you may
+`K_CLOSE` yourself with it). The last of `K_RUN` / `K_RUNDOC` wins. Refused (no file, no memory, no window): the line at
+the bottom says why, and the document is forgotten.
+
+**Taking one.** A program that takes documents (header API 18 or more; others are only opened or raised) does two things:
+
+        ; in init: started with a document?
+                ld hl,docname           ; 13 bytes
+                call K_DOCGET           ; carry = no: start as usual
+        ; in key:
+                cp KEY_DOC              ; a document for me, already open and now in front
+                jr z,newdoc             ; call K_DOCGET first, at once, and keep the name; then ask about unsaved changes
+                                        ; as your Open does, and load
+
+`K_DOCGET` gives it once. There is one buffer for all programs: take it before doing anything else, and never call
+`K_RUNDOC` first. `KEY_DOC` can come again while your own "save?" question is up: the newer name replaces the older.
+Do your loading through the code your Open uses (in `init` the window is not yet on the screen: a box you ask for there
+opens once it is).
 
 ## The file list (`programs/filedlg.inc`)
 Open / Save As inside your window, for any editor: `fd_open`, `fd_draw`, `fd_key`, `fd_find`; the head of the file says how.

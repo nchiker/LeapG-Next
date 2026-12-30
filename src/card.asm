@@ -1,4 +1,4 @@
-; Whole files on the card, through the storage part (Hardware-IDE docs/STORAGE.md), handle 0. Interrupts stay on: the
+; Whole files on the card, through the storage part (Hardware-IDE docs/STORAGE.md), handle 0 (K_FCOPY: and 1, FOPEN2). Interrupts stay on: the
 ; interrupt never touches the part or the register selector. A wait gives up after ten seconds.
 ST_BUSY equ 1
 ST_ERR  equ 2
@@ -49,7 +49,8 @@ fopen:  ld a,(FOPEN)
         ld (PON),a              ; (a printing begun earlier went with its file)
         REG $C4,0
         call cwait
-        ld a,$C7
+; HL = name, E = command, for the chosen handle, which is idle: the name sent, the command given and waited for
+fsend:  ld a,$C7
         out (SELECT),a
 .n:     ld a,(hl)
         out (DATA),a
@@ -63,8 +64,17 @@ fopen:  ld a,(FOPEN)
         call cwait
         ret
 
-; give up an open file: a written one is left as it was before
-fdrop:  REG $C4,0
+; give up an open file: a written one is left as it was before. K_FCOPY's second one first; handle 0 is left chosen
+fdrop:  ld a,(FOPEN2)
+        or a
+        jr z,.one
+        REG $C4,1
+        call cwait
+        REG $C2,11
+        call cwait
+        xor a
+        ld (FOPEN2),a
+.one:   REG $C4,0
         call cwait              ; (BREAK may have cut in on a command still running: it would ignore DISCARD)
         REG $C2,11
         call cwait

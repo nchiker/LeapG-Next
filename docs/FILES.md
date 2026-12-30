@@ -1,6 +1,6 @@
 # Files: the card in a window (runbook stage 8)
 
-A contract to build from. Not built. `DESIGN.md` section 7 asked for a Files program: list, open by type, copy, delete.
+A contract to build from. Only the kernel part is built. `DESIGN.md` section 7 asked for a Files program: list, open by type, copy, delete.
 
 ## What the owner gets (`FILES.LGP`)
 - A window listing **every** file on `c:`, sorted by name: a small icon for the kind, name, size. Free space and the number
@@ -27,8 +27,9 @@ A contract to build from. Not built. `DESIGN.md` section 7 asked for a Files pro
 
 An empty `.ASV` (autosave leaves these) opens nothing and can be deleted like any file.
 
-## Kernel additions (API 18; entries added at the end of `src/api.inc` only)
-Names and addresses are proposals; the builder settles them and writes them into `api.inc` and `PROGRAMS.md`.
+## Kernel additions (API 18): **built, lab only**
+The calls as settled are in `src/api.inc` and `PROGRAMS.md`, "Files and documents" (they say more than the table: codes in
+A, `K_FREE` in DE:HL, `K_FCOPY` replaces without asking). The Files program and the editors' part are not built.
 
 | Call | Does |
 |---|---|

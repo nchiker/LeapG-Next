@@ -21,13 +21,50 @@ K_RUN:  ld de,PNAME
         ld (PEND),a
         ret
 
-pending:ld a,(PEND)
+pending:ld a,(PEND)             ; 1 = K_RUN, 2 = K_RUNDOC
+        or a
+        ret z
+        dec a
+        jr z,.run
+        ld a,(DLG)              ; a document waits until no box is asked for: its program may want one
+        or a
+        ret nz
+        inc a
+        ld (DOCREQ),a
+.run:   xor a
+        ld (PEND),a
+        call msgclear
+        call launch
+        ld hl,DOCREQ            ; 1 still: it was open already (a new one has taken it, docnew)
+        ld e,(hl)
+        ld (hl),0
+        ret c                   ; refused: the document is forgotten
+        dec e
+        ret nz
+        ld a,(ZLIST)            ; raised: tell it
+        call mapprog
+        ld a,($800E)
+        cp DOCAPI
+        ret c
+        ld a,(ZLIST)
+        inc a
+        ld (DOCWIN),a
+        ld c,api.KEY_DOC
+        jp tokey
+DOCAPI  equ 18                  ; the first API with K_DOCGET
+; the program just loaded into LWIN, before its init: a document that came with it is its own
+docnew: ld a,(DOCREQ)
         or a
         ret z
         xor a
-        ld (PEND),a
-        call msgclear
-        jp launch
+        ld (DOCREQ),a
+        ld a,(LHEAD+14)
+        cp DOCAPI
+        ret c
+        ld a,(LWIN)
+        inc a
+        ld (DOCWIN),a
+        ret
 
 ; PNAME = the name. Its window is raised if it is loaded, else it is loaded. A = the window, carry = could not (and a
 ; line says why). Count first, then take: a refusal changes nothing.
@@ -270,6 +307,7 @@ launch: ld a,(PNAME)
         push af
         call winrec
         call fitwin
+        call docnew
         pop af
         push af
         call startprog
@@ -333,7 +371,11 @@ unload: push af
         cp (hl)
         jr nz,.pal
         ld (hl),0
-.pal:   call x_floatoff           ; and its float picture (slot 1), while the banks still say whose
+.pal:   ld hl,DOCWIN            ; and a document it never took
+        cp (hl)
+        jr nz,.doc
+        ld (hl),0
+.doc:   call x_floatoff           ; and its float picture (slot 1), while the banks still say whose
         ld hl,BMAP+POOL
         ld b,NBANK-POOL
 .f:     ld a,(hl)
