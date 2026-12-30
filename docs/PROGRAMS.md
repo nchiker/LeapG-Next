@@ -82,6 +82,21 @@ window's corner, A bit 0 = the button is still held since it went down inside yo
 right are `KEY_HOME`, `KEY_END`). Each is +128 with CAPS SHIFT; the arrows, pages and Delete repeat when held. While your
 window is in front and no menu is open the arrows then do not move the pointer. Without a mouse they move it as always.
 
+## Closing, streaming files, printing (API 9)
+**Ask before closing.** `K_ASKCLOSE` with IX = your record and A = 1: the close box and "Close window" then do not close
+the window but give `key` A = 4 (`KEY_CLOSE`). Ask what you like, then `K_CLOSE` (IX = your record) closes it. Call
+`K_ASKCLOSE` with A = 0 when there is nothing to lose. `programs/notepad.asm` is the example.
+
+**A file written in pieces.** `K_WOPEN` (HL = name), `K_WRITE` (HL, BC; as often as you like), `K_WCLOSE`; carry = failed.
+One at a time, all within one call of your program: a file left open is dropped.
+
+**Printing.** `K_PRINT` with HL = `dw name, text, attributes, length : db paper` (0 Letter, 1 A4) writes the text to that
+file as PostScript; carry = failed. Returns (13) end paragraphs. Attributes: a byte a character and one more, as Write's
+(`API7.md`), or 0 for plain 12 point.
+
+**Painting less.** In `draw`, `K_PAINTING` gives B = the first `GA y` unit of the screen being painted, C = the one after
+the last: skip what lies outside (your window's y is `IX+WIN_Y`).
+
 ## The file list (`programs/filedlg.inc`)
 Open / Save As inside your window, for any editor: `fd_open`, `fd_draw`, `fd_key`, `fd_find`; the head of the file says how.
 It needs 2K of your data (`FD_RAM`). `programs/notepad.asm` is the example.

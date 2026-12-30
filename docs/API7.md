@@ -50,12 +50,21 @@ drag). Status line: line, column, words, characters, and what happened last.
 Open and Save As show the card's files in the window (`programs/filedlg.inc`, shared): sorted, by kind or all, a name box,
 "Replace it?" before writing over another file; only a file that is there can be opened. A failure says why.
 Asks before New or Open throws away changes. 7,600 characters; lines end LF, CR or CR LF, kept as found (a new file: LF).
-**Not covered:** the window's close box and "Close window" are the kernel's and do not ask.
+The close box and "Close window" ask too when there are changes (**API 9**, `K_ASKCLOSE`).
 It needed two additions (**API 8**, `PROGRAMS.md`): `K_POINTER` and `K_GRAB` 2.
 
-## Write (new program, `programs/write.asm`)
-Word wrap; per character: size (four), bold, italic, underline; per paragraph: left, centred, right. Selection, cut, copy,
-paste (plain text to the clipboard; styles kept within Write). Menus File (New, Open..., Save, Save As..., Print), Edit,
-Style, Size. Title: the file name. Its own file type `.WRI`. A page is as wide as the window allows.
-**Print:** the machine has no printer port. Print writes `NAME.PS`, PostScript, to the card: the page laid out on A4 or
-Letter (Letter by default) with Helvetica in the chosen sizes and styles; a computer prints it directly.
+## Write (`programs/write.asm`, `WRITE.LGP`; built 2026-12-29, lab only; API 9)
+Word wrap; per character: four sizes, bold, italic, underline; per paragraph: left, centred, right. Menus File (New,
+Open..., Save, Save As..., Print, Letter, A4), Edit (Undo, Cut, Copy, Paste, Select All), Style, Size (with Bigger and
+Smaller), ticked to match the caret or selection. A toolbar with the same. Status line: line, column, words, messages.
+Right Ctrl + N O S P Z X C V A B I U L E R G K. Selection, arrows, pages and scroll bar as in Notepad. Title: the file
+name, ` *` when changed; New, Open and closing ask. The clipboard gets plain text; styles are kept within one Write.
+**Files:** `NAME.WRI` = `WRI1`, paper (0 Letter, 1 A4), 0, length (word), the text (returns are 13), length + 1 attribute
+bytes (the `G_FTEXT` font: size, bold, underline, italic; on a return and on the last byte, alignment in bits 5-6).
+`.TXT` opens too, and is saved as text while it has no styles.
+**Print:** the machine has no printer port. Print writes `NAME.PS` to the card (`K_PRINT`): PostScript, Helvetica, 9, 12,
+18 and 24 point, 72 point margins, on Letter or A4, as many pages as needed. A computer or PostScript printer prints it.
+The printer wraps the lines with its own font, so line breaks differ from the window's.
+
+**Limits:** 4,000 characters; 512 lines; one level of Undo, for at most 512 characters, lost when the Open / Save As list
+is opened; a paste keeps styles for up to 96 changes of style; with no mouse there are no arrow keys (as in Notepad).
