@@ -58,6 +58,9 @@ Open `PROBE12` (CAPS SHIFT + O). Wait a few seconds for the window. Close it and
 pages come back zeroed). Report the whole window. Good: `ALL PASS`. Lab times in ms, lines 1-7: 29, 117, 3.3, 3.3, 0.7,
 220, 5.0 (a time over 4 s wraps). If no window appears after 30 s, hold CAPS SHIFT + SPACE and say so.
 
+Report both windows (first and second opening). Line 6, reading from the card, takes about 2 s on the board (220 ms in the
+lab), and the window takes about as long to appear: that is not a fault.
+
 ## Board results
 Owner, 2026-12-29: the build with Notepad and Write "looks good"; a window could not be made to reach the bottom of the
 screen (stage 1). The tests below were not reported one by one.
