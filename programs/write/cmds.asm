@@ -34,6 +34,8 @@ chrome: call toolbar
         ld a,(MODE)
         cp 8
         jr c,.counts
+        cp 10
+        jr nc,.counts
         FARC 2, hfline          ; a header or footer being typed
         ret
 .counts:call words_line
@@ -293,6 +295,7 @@ t_all:  dw f_new, f_open, f_save, f_as, f_print, f_letter, f_a4, f_undo, f_cut, 
         dw f_bold, f_ital, f_uline, f_left, f_centre, f_right, f_s0, f_s1, f_s2, f_s3
         dw f_just, f_single, f_half, f_double, f_marks, f_tab, f_rkeys, f_revert, f_auto, f_about
         dw f_break, f_header, f_footer, f_pnum, f_pview
+        dw f_find, f_next, f_prev, f_chg
 NFLAG   equ ($-t_all)/2
 
 ; ---- the toolbar ----------------------------------------------------------------------------------------------------
@@ -1777,6 +1780,8 @@ undo:   ld a,(UKIND)
         jp z,.attr
         cp 5
         jp z,.turned
+        cp 6
+        jp z,.changed
         ld hl,(UPOS)            ; what was put in goes, what was put aside comes back
         ld (E_POS),hl
         ld hl,(UINS)
@@ -1845,6 +1850,9 @@ undo:   ld a,(UKIND)
         ld (UKIND),a
         call relay
         jp cursty
+.changed:
+        FARC 2, chundo
+        ret
 .turned:xor a
         ld (UKIND),a
         ld (SELON),a

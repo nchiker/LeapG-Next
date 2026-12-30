@@ -105,6 +105,18 @@ for (const [name, host] of [['quick', createMemoryDisk()], ['slow', createSlowDi
   ok(g.call('K_LOAD', { h: 0xF2, l: 0, d: 0xD0, e: 0, b: 1, c: 0 }).f & 1, name + ': an absent file loaded');
 }
 
+// K_PRLINE, K_PRPAGE, K_PREND with no K_PRSTART, or after another file was opened: carry, nothing written
+{
+  const host = createMemoryDisk(), g = boot(host);
+  const poke = (a, v) => { g.m.bus.map.write[a >>> 13][a & 0x1FFF] = v; };
+  for (let i = 0; i < 4; i++) poke(0xC000 + i, 0);
+  for (const name of ['x_prline', 'x_prpage', 'x_prend']) {
+    const r = g.call(name, { h: 0xC0, l: 0, a: 7 });
+    ok((r.f & 1) && r.a === 0, name + ' with nothing begun did not fail');
+  }
+  ok(g.R[0xF076] === 0, 'a file was left open');
+}
+
 // a program's own file
 const pd = createMemoryDisk();
 let p = boot(pd);

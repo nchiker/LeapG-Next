@@ -1410,7 +1410,7 @@ const startsFrom = (d) => {
 const pagesOk = (d, what) => { must(pageStarts(d), startsFrom(d), what + ': where the pages start'); must(d.wd(S.NPG), startsFrom(d).length + 1, what + ': how many'); };
 const statusOf = (d) => d.mem(S.STBUF, 90).map((c) => String.fromCharCode(c)).join('').split('\0')[0];
 const choose = (d, row) => { d.pick(2, row); d.settle(); };
-const ED = { break: 10, header: 11, footer: 12, numbers: 13, view: 14 };
+const ED = { find: 8, next: 9, prev: 10, change: 11, break: 13, header: 14, footer: 15, numbers: 16, view: 17 };
 const ps = (d, name) => Buffer.from(d.disk.get(name) ?? []).toString('latin1');
 const printIt = (d) => { d.ctrl('p'); d.arm(); d.press(['\n']); d.settle(); if (d.b(S.MODE) === 3) { d.press(['\n']); d.settle(); } for (let i = 0; i < 100 && !msg(d).startsWith('Printed'); i++) d.run(10); d.settle(); };
 
@@ -1527,6 +1527,158 @@ sections.pg_tabs = () => {                          // many tabs: each stop foun
   console.log(`     write: a letter before 1000 tabs: ${frames} frames until it is in`);
   d.str('r'); d.settle(); d.paintOk('tabs');
   ok(frames < 120, `quick enough: ${frames} frames`);
+};
+
+// ---- Find and Change ----------------------------------------------------------------------------------------------
+const word1 = (c) => /[A-Za-z0-9]/.test(c ?? '');
+const hits = (s, p, { cs = false, word = false } = {}) => {
+  const out = [], t = cs ? s : s.toUpperCase(), q = cs ? p : p.toUpperCase();
+  for (let i = t.indexOf(q); i >= 0; i = t.indexOf(q, i + 1)) if (!word || (!word1(s[i - 1]) && !word1(s[i + p.length]))) out.push(i);
+  return out;
+};
+const apart = (at, len) => { let end = 0; return at.filter((i) => i >= end && !!(end = i + len)); };
+// the model's text with each place (in order) changed, in the first old letter's style
+const changed = (s, a, at, len, to) => {
+  for (const i of [...at].reverse()) { const st = a[i]; s = s.slice(0, i) + to + s.slice(i + len); a = [...a.slice(0, i), ...Array(to.length).fill(st), ...a.slice(i + len)]; }
+  return [s, a];
+};
+const fieldSet = (d, was, now) => { for (let i = 0; i < was.length; i++) d.nkPress(NK.del); for (const c of now) d.chr(c); };
+const item = (d, i) => d.click(d.peek16(DBX) + d.peek(DTX) + 6, 2 * (d.peek(DBY) + d.peek(DIY) + 4 + 10 * i));
+const button = (d, i) => { d.dlgClick(i); d.settle(); };
+const finder = (w) => {
+  const { d, m } = w;
+  let pat = '', rep = '';
+  const sel = (at, len) => { m.anch = at; m.cur = at + len; m.selon = true; m.goal = null; m.setCursty(); w.visible(); };
+  return {
+    open(p, { cs, word } = {}) {                    // the Find box, up, the pattern in it
+      d.ctrl('w'); d.settle(); must(d.b(S.MODE), 10, 'the Find box');
+      d.arm(); if (cs) item(d, 0); if (word) item(d, 1);
+      fieldSet(d, pat, p); pat = p;
+    },
+    enter() { d.press(['\n']); d.settle(); },
+    chg(to) { d.ctrl('h'); d.settle(); must(d.b(S.MODE), 11, 'the Change box'); if (to !== undefined) { fieldSet(d, rep, to); rep = to; } },
+    next() { d.ctrl('q'); d.settle(); },
+    sel, get pat() { return pat; }, get rep() { return rep; },
+  };
+};
+
+sections.find_basic = () => {
+  const s = 'The cat sat. Concatenate the CAT,\rcat-like; scat.\rA category of cats; the cat';
+  const attrs = Array.from({ length: s.length + 1 }, (_, i) => [1, 1 | B, 2, 1 | I, 1][Math.floor(i / 7) % 5]);
+  const w = opened('F.WRI', s, attrs), { d, m } = w, f = finder(w);
+  const all = hits(s, 'cat');
+  f.open('cat'); d.paintOk('the Find box'); f.enter();
+  f.sel(all[0], 3); w.check('found the first'); must(msg(d), '', 'nothing to say');
+  for (const at of all.slice(1)) { f.next(); f.sel(at, 3); w.check('next ' + at); }
+  f.next(); f.sel(all[0], 3); w.check('round to the top'); must(msg(d), 'Found, from the top', 'said');
+  choose(d, ED.prev); f.sel(all.at(-1), 3); w.check('previous, round to the end'); must(msg(d), 'Found, from the end', 'said');
+  choose(d, ED.prev); f.sel(all.at(-2), 3); w.check('previous');
+  // match case, whole word (the marks stay)
+  w.escape(); w.moveTo(0);
+  f.open('cat', { cs: true, word: true }); f.enter();
+  const cw = hits(s, 'cat', { cs: true, word: true });
+  ok(cw.length >= 2 && cw.length < all.length, 'some are left out');
+  f.sel(cw[0], 3); w.check('case and word');
+  for (const at of cw.slice(1)) { f.next(); f.sel(at, 3); w.check('case and word, next'); }
+  // not there
+  w.escape(); f.open('dog'); f.enter(); must([msg(d), d.b(S.SELON)], ['Not found', 0], 'not found');
+  w.check('unmoved', { paint: false });
+  d.ctrl('w'); d.settle(); d.esc(); d.settle(); must(d.b(S.MODE), 0, 'Esc closes');
+  const g = d.g(); ok(g, 'alive'); must([d.text(), m.dirty], [s, false], 'finding changes nothing');
+};
+
+sections.find_change = () => {
+  const s = 'one two one, ONE two onetwo one\rand one more one';
+  const attrs = Array.from({ length: s.length + 1 }, (_, i) => [1, 1 | B, 2, 1 | U][Math.floor(i / 5) % 4]);
+  const w = opened('F.WRI', s, attrs), { d, m } = w, f = finder(w);
+  f.open('one'); f.enter(); f.sel(0, 3); w.check('found');
+  // Change: the selected one, and on to the next
+  f.chg('three'); d.paintOk('the Change box'); f.enter();
+  [m.s, m.a] = changed(s, m.a, [0], 3, 'three'); m.dirty = true; w.visible();
+  let at = hits(m.s, 'one').find((i) => i >= 5); f.sel(at, 3); w.check('changed one, the next found'); must(msg(d), 'Changed', 'said');
+  d.ctrl('z'); d.settle(); m.s = s; m.a = plain(s, attrs); m.selon = false; m.cur = 3; m.setCursty(); w.visible();
+  w.check('undone exactly'); must(d.b(S.UKIND), 0, 'one level');
+  // Change with no match selected only finds
+  f.chg(); f.enter(); at = hits(m.s, 'one').find((i) => i >= 3); f.sel(at, 3); w.check('found, not changed');
+  // Change All: longer, shorter, nothing
+  for (const to of ['eleven!', 'I', '', 'one']) {
+    const before = [m.s, [...m.a]], places = apart(hits(m.s, f.pat), 3);
+    f.chg(to); button(d, 1);
+    [m.s, m.a] = changed(m.s, m.a, places, 3, to); m.dirty = true; m.selon = false; m.cur = places.at(-1) + to.length + (places.length - 1) * (to.length - 3); m.goal = null; m.setCursty(); w.visible();
+    w.check(`all to "${to}"`); must(msg(d), `Changed ${places.length}`, 'how many');
+    d.ctrl('z'); d.settle(); [m.s, m.a] = before; m.selon = false; m.cur = places.at(-1) + 3; m.setCursty(); w.visible();
+    w.check(`"${to}" undone`);
+  }
+  // then typing, and Undo of that, are as ever
+  w.escape(); w.moveTo(0); w.str('xy'); w.check('typed after'); w.undo(); w.check('and undone');
+  // from the Find box's button
+  f.open('two'); button(d, 1); must(d.b(S.MODE), 11, 'Change... goes to the Change box'); d.esc(); d.settle(); must([d.b(S.MODE), d.text()], [0, m.s], 'Cancel changes nothing');
+};
+
+sections.find_long = () => {
+  const s = longText(20000), attrs = longAttrs(20000);
+  const w = opened('L.WRI', s, attrs), { d, m } = w, f = finder(w);
+  const same = (t, a, what) => { must(d.text() === t, true, what + ': the text'); must(d.attrs().join() === a.join(), true, what + ': the styles'); must(d.lines().map((l) => l.s), w.lines().map((l) => l.s), what + ': the lines'); };
+  const timed = (go, done) => { let n = 0; go(); while (!done() && n < 3000) { d.run(1); n++; } for (let i = 0; i < 4; i++) d.turn(); d.settle(); return n; };
+  f.open('processor', { word: true });
+  let t = timed(() => d.press(['\n'], 1), () => d.b(S.SELON));
+  const places = apart(hits(s, 'processor', { word: true }), 9);
+  console.log(`     write: Change All of ${places.length} in ${s.length}`);
+  const before = [m.s, [...m.a]];
+  for (const to of ['unit', 'microprocessor']) {
+    f.chg(to); d.arm();
+    d.dlgClick(1); d.settle(); d.run(100); d.settle();
+    [m.s, m.a] = changed(before[0], before[1], places, 9, to);
+    m.selon = false; m.cur = places.at(-1) + to.length + (places.length - 1) * (to.length - 9);
+    same(m.s, m.a, `all to ${to}`); must(msg(d), `Changed ${places.length}`, 'how many'); d.paintOk('after ' + to);
+    t = timed(() => { d.ctrl('z'); }, () => d.wd(S.LEN) === s.length);
+    d.run(50); d.settle(); [m.s, m.a] = before; m.cur = places.at(-1) + 9;
+    same(m.s, m.a, `${to} undone`); d.paintOk('undone');
+  }
+  d.ctrl('s'); d.settle(); d.settle(); const g = unwri(d.disk.get('L.WRI')); must(g?.s === before[0], true, 'saved');
+};
+
+// one that will not fit, and one whose Undo will not: refused, nothing touched, and the earlier Undo stands
+sections.find_full = () => {
+  const s = longText(30000), attrs = longAttrs(30000);
+  const w = opened('L.WRI', s, attrs), { d } = w, f = finder(w);
+  d.str('q'); d.settle(); const typed = d.text(), ta = d.attrs();
+  for (const [p, to, said] of [['a', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'Not changed: over 32000 characters'], ['e', 'a', 'Not changed: too many to Undo']]) {
+    f.open(p); d.press(['\n']); d.settle(); w.escape();
+    const kind = d.b(S.UKIND);
+    f.chg(to); button(d, 1);
+    must([msg(d), d.b(S.MODE), d.b(S.UKIND)], [said, 5, kind], 'refused in a box'); d.paintOk('refused');
+    d.press(['\n']); d.settle(); same2(d, typed, ta);
+  }
+  d.ctrl('z'); d.settle(); must(d.text() === s, true, 'the typing before is still undone');
+};
+const same2 = (d, t, a) => { must(d.text() === t, true, 'untouched'); must(d.attrs().join() === a.join(), true, 'styles untouched'); };
+
+// Notepad's Find: in either case unless asked, on from the caret and round to the top
+sections.find_notepad = () => {
+  const d = open({ programs: ['NOTEPAD'] });
+  const at = () => [d.wd(0xC004), d.wd(0xC002), d.b(0xC006)];
+  d.str('one Two one TWO'); d.settle();
+  d.ctrl('w'); d.settle(); must(d.b(0xC014), 4, 'the box'); d.arm(); for (const c of 'two') d.chr(c); d.paintOk('the box'); d.press(['\n']); d.settle();
+  must(at(), [4, 7, 1], 'round to the top'); d.paintOk('chosen');
+  d.ctrl('q'); d.settle(); must(at(), [12, 15, 1], 'the next');
+  d.ctrl('q'); d.settle(); must(at(), [4, 7, 1], 'round again');
+  d.ctrl('w'); d.settle(); d.arm(); d.click(d.peek16(DBX) + d.peek(DTX) + 6, 2 * (d.peek(DBY) + d.peek(DIY) + 4)); d.press(['\n']); d.settle();
+  must(at(), [4, 7, 1], 'case matched: "two" is nowhere'); must(d.b(0xC014), 0, 'closed');
+  d.ctrl('w'); d.settle(); for (let i = 0; i < 3; i++) d.nkPress(NK.del); for (const c of 'Two') d.chr(c); d.press(['\n']); d.settle();
+  must(at(), [4, 7, 1], 'found with its case'); d.paintOk('done');
+  d.ctrl('w'); d.settle(); d.esc(); d.settle(); must([d.b(0xC014), d.wd(0xC000)], [0, 15], 'Cancel');
+};
+
+sections.find_low = () => {                          // a very low window in page view: the typing line stays above the status
+  const w = writer(), { d } = w;
+  d.ctrl('f'); d.settle(); d.str('low'); d.settle(); must(d.b(S.RGAP), 10, 'the gap above, in a tall window');
+  let h = d.g(); d.drag(h.x + h.w - 5, 2 * (h.y + h.h) - 4, h.x + h.w - 5, 2 * (h.y + 57)); d.settle();
+  for (const c of ' line') d.chr(c); d.settle();
+  console.log(`     write: low window h ${d.g().h}, room ${d.b(S.AREAH)}`);
+  must(d.b(S.RGAP), 0, 'no gap above'); ok(d.b(S.AREAH) >= 8 && d.b(S.AREAH) < 18, 'low: ' + d.b(S.AREAH)); d.paintOk('low window');
+  d.str('\rnext'); d.settle(); d.paintOk('a second line');
+  d.pick(2, ED.view); d.settle(); d.paintOk('draft');
 };
 
 runSections();

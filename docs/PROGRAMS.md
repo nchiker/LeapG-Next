@@ -96,7 +96,9 @@ HL = `dw baseline : db runs`, each run `dw x, dw width : db font, count : charac
 Lengths are points: x from the left margin (72), the baseline from the top of the paper. The font is `G_FTEXT`'s byte (12,
 16, 24, 32 point Helvetica; bold, italic, underline). Each run is stretched or squeezed to its width, so what you measured
 with your screen's letters is where it prints. BREAK/Esc held: the call gives carry with A = 1, the new file is dropped and
-an older one stays; stop there. `K_PRINT` (API 9-14) is gone: it gives carry.
+an older one stays; stop there. With nothing begun (no
+`K_PRSTART`, or its file gone), `K_PRLINE`, `K_PRPAGE` and `K_PREND` give carry with A = 0. `K_PRINT` (API 9-14) is gone:
+it gives carry.
 
 **Long work (API 14).** A routine that runs for a second while BREAK/Esc is held is taken to be stuck. `K_BUSY` says it is
 not: call it only at the end of a piece (256 characters, 128 lines) of a loop that is certain to end, never inside
@@ -112,7 +114,8 @@ the last: skip what lies outside (your window's y is `IX+WIN_Y`).
 
 **Taking pages while running (API 15).** `K_PGTAKE` (A = how many) adds data pages, zeros, after those you have: A = the
 first one's number; carry = more than 32 pages in all or not enough memory, and nothing is taken. `K_PGGIVE` (A = how
-many) gives back the last ones, down to those you were loaded with. Call both from below `$A000`. Closing frees all.
+many) gives back the last ones, down to those you were loaded with, and shows your own code at `$A000` again (`K_PGTAKE`
+leaves slot 5 as it was). Call both from below `$A000`. Closing frees all.
 
 **Pages** (`docs/LOADING.md`: the `LX` header and file). `K_BANK` with A = a page shows it at `$A000-$BFFF` until your
 routine returns; A = 255 shows your own code there again. Call it from code below `$A000`. Every call of your routines

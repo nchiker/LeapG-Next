@@ -43,7 +43,9 @@ A program with `K_GRAB` gets CAPS SHIFT letters as +128 (as today). Shortcuts ar
 
 ## Notepad (rebuilt on this; built 2026-12-29, lab only)
 No buttons or name box. Title: the file name ("Untitled" at first), ` *` after it when changed.
-File: New, Open..., Save, Save As... Edit: Undo, Cut, Copy, Paste, Select All. Right Ctrl + N O S Z X C V A.
+File: New, Open..., Save, Save As... Edit: Undo, Cut, Copy, Paste, Select All, Find..., Find next. Right Ctrl + N O S Z
+X C V A W Q. Find (Ctrl W; Ctrl Q again) searches on from the caret and round to the top, in either case unless
+"Match case" is marked.
 Selection by dragging, CAPS SHIFT + click, a second click (the word), or CAPS SHIFT + an arrow. Arrows (when a mouse is
 there), Page Up / Down, right Ctrl + left / right (the line's ends); they and Delete repeat when held. Scroll bar (click or
 drag). Status line: line, column, words, characters, and what happened last.
@@ -58,9 +60,9 @@ It needed two additions (**API 8**, `PROGRAMS.md`): `K_POINTER` and `K_GRAB` 2.
 Word wrap; per character: four sizes, bold, italic, underline; per paragraph: left, centred, right, justified, line
 spacing 1, 1 1/2 or 2, margins, first-line indent and up to 10 tabs. Menus File (New, Open..., Save, Save As..., Print,
 Letter, A4, Revert to Saved, Autosave copy, About Write), Edit (Undo, Cut, Copy, Paste, Select All, Insert tab, Ruler
-keys), Style (with Show marks), Size (with Bigger and
+keys, Find, Find next, Find previous, Change), Style (with Show marks), Size (with Bigger and
 Smaller), ticked to match the caret or selection. A toolbar with the same. Status line: line, column, words, messages.
-Right Ctrl + N O S P Z X C V A B I U L E R J G K M T Y D F, shown in the menus. Selection, arrows, pages and scroll bar as
+Right Ctrl + N O S P Z X C V A B I U L E R J G K M T Y D F W Q H, shown in the menus. Selection, arrows, pages and scroll bar as
 in Notepad; a third click takes the paragraph; a selection dragged with the button held moves where it is dropped (one
 Undo; a press on it without moving is a click).
 
@@ -71,6 +73,18 @@ left/right move 8 pixels (with CAPS 2), `t` new tab, Delete removes it, Enter, E
 applies to the selected paragraphs; one Undo takes back a whole visit by keys. A tab goes to the paragraph's next tab,
 past the last to the next multiple of 40 pixels. Justified lines are widened at their blanks, after the last tab only;
 a paragraph's last line is not.
+
+**Find and Change** (Edit menu). **Find...** (Ctrl W): a box with the word (31 letters), "Match case" and "Whole word"
+(both off at first; a word ends at anything that is not a letter or a digit), and Cancel, Change..., Find next. It
+searches on from the caret and goes round to the top ("Found, from the top"). **Find next** (Ctrl Q), **Find previous**
+(menu only). **Change...** (Ctrl H): a box "Change "word" to:" with Cancel, Change All, Change. Change replaces the
+selected match and selects the next (with no match selected it only finds one); Change All does the whole text,
+whatever is selected, without overlapping matches. What is put in takes the style of the first letter it replaces; it
+may be empty. Headers and footers are not searched.
+One Undo takes back a Change or a Change All exactly. Undo keeps each match and its place in the room the text leaves
+free: (matches) x (word's length + 1) characters must fit in 32,767 less the longer of the old and new text. If not, or
+if the text would pass 32,000, nothing is changed and a box says so. (At 30,000 characters that is about 2,700: some 270
+matches of a 9-letter word, or 900 of a 2-letter one.)
 
 **Revert to Saved** asks, then reads the file again. **Autosave copy** (ticked at the start, not remembered; after a good Save the copy this document wrote is made empty, and an empty copy counts as none): after about
 15 seconds without a key, with Write in front and no menu or box up, a changed text is written beside the file as
@@ -121,6 +135,8 @@ The clipboard holds 4,096 characters: a bigger copy or cut says "Too big to copy
 does not fit goes in as far as there is room and says "The text is full (32000)"; over a large selection in a nearly full
 text it may say "Paste: delete the selection first". A paste keeps styles for up to 96 changes of style, and each paragraph's ruler with it (up to 32 different ones), into another document too. With no mouse
 there are no arrow keys (as in Notepad).
+
+**A window too low for a page view line with its gaps** leaves the gaps out of the top row.
 
 **Memory:** `LX`, 16 pages (3 of code: commands; layout and view; pages and printing; 8 of text as character and attribute pairs, 3 of line table, 1 of styles and rulers,
 1 of scratch), 19 banks in all. Too few free: "Not enough memory", nothing taken.

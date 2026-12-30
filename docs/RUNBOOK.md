@@ -15,7 +15,7 @@ Owner, 2026-12-29: no go-ahead is needed between stages. Run them in order (stag
 | 1 | Windows to the bottom line, zoom box, dialog boxes (`docs/API11.md`) | built, lab only; Opus review next |
 | 2 | Write: a draggable ruler (margins, first-line indent, tabs), justified text, line spacing 1, 1 1/2, 2. Also Revert to Saved, autosave copy, show paragraph marks and tabs, triple click for a paragraph, drag selected text, shortcuts in menus, About box, a sample document on the card. First: the chip audit (below) | built, lab only; Opus review done, fixes in |
 | 3 | Long documents, pages and page breaks, headers, footers, page numbers, page view that matches the print (`API7.md`, "Pages"; API 15) | built, lab only; Opus review next |
-| 4 | Find and Change | approved |
+| 4 | Find and Change (Write; Find in Notepad) | built, lab only; Opus review next |
 | 5 | Font menu: serif, sans, typewriter; outline and shadow | approved |
 | 6 | Paint, its own program, along the lines of MacPaint, in 16 colours: tools, patterns, FatBits, bucket, lines, rectangles, circles, Undo (a second picture copy), mirror drawing, palette editing, its own picture file, copy to the clipboard, print. Its contract first. Built beside stages 2-5, after stage 1 | built (`docs/PAINT.md`), lab only |
 | 7 | Pictures from Paint in Write documents | approved |
@@ -134,6 +134,15 @@ screen (stage 1). The tests below were not reported one by one.
 | 42 | Ctrl+P; open the `.PS` on a computer beside a photo of the screen | same line breaks, page breaks, header, numbers, tabs, justified lines |
 | 43 | Print a long `.WRI`: time it; hold CAPS SHIFT + SPACE during a second print | the time; the second cancels and the old file stays |
 | 44 | Autosave, then Save; look at the card's list | the `.ASV` is there, empty, and the next copy uses its name |
+
+### Stage 4 (Find and Change; send the set and every `.LGP` together)
+| # | Do | Good if |
+|---|---|---|
+| 45 | In WRITE: Ctrl+W, a word, Enter; Ctrl+Q several times; Edit > Find previous; try "Match case" and "Whole word" | the word is selected and in view; round the ends it says so |
+| 46 | Ctrl+H, a new word, Enter, again Ctrl+H and Enter; Ctrl+Z | one is changed and the next selected; Undo puts the last back |
+| 47 | In a long text (about 20K), Ctrl+H > Change All on a common word, then Ctrl+Z; note both times | all changed, all back; the times |
+| 48 | Ctrl+D, page view, make the window as low as it goes and type | the typing line is above the status line (not in the very lowest windows) |
+| 49 | In NOTEPAD: Ctrl+W, Ctrl+Q | finds and goes round |
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 

@@ -175,9 +175,11 @@ K_PRSTART  equ $01DB            ; HL = name, A = 0 Letter, 1 A4: the PostScript 
                                 ; your routine holds all four (the file is as K_WOPEN's). One screen pixel = one point.
 K_PRLINE   equ $01DE            ; HL = dw baseline y (points from the paper's top) : db runs : each dw x (from the margin,
                                 ; 72), dw width, db G_FTEXT's font, db count, the characters. Carry: A = 1 cancelled
+                                ; (K_PRLINE, K_PRPAGE, K_PREND with nothing begun: carry, A = 0)
 K_PRPAGE   equ $01E1            ; the page is done. Carry as K_PRLINE
 K_PREND    equ $01E4            ; the last page and the file finished. Carry = failed (A = 1 cancelled)
 K_PGTAKE   equ $01E7            ; A = how many data pages more (zeros): A = the first one's number; carry = refused
                                 ; (NPAGE_MAX in all, or not enough memory), nothing taken
 K_PGGIVE   equ $01EA            ; A = how many of the last data pages back (only ones taken by K_PGTAKE); carry = refused.
-                                ; Both as K_BANK: call from below $A000; your own code is shown there after.
+                                ; Call both from below $A000. K_PGGIVE shows your own code in slot 5 again (as K_BANK
+                                ; 255); K_PGTAKE leaves slot 5 as it was.
