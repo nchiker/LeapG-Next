@@ -19,7 +19,7 @@ const planted = new Set();
 const plant = () => PLANT && !planted.has(current()) && !!planted.add(current());
 const must = (got, want, what) => eq(got, plant() ? [want, 'planted'] : want, what);
 
-const TX = 12, TY = 25, UNITS = [6, 8, 12, 16], MAX = 4000, UMAX = 512, B = 4, U = 8, I = 16;
+const TX = 12, TY = 25, UNITS = [6, 8, 12, 16], MAX = 4000, UMAX = 320, B = 4, U = 8, I = 16;
 const adv = (c, a) => (c === '\r' ? 0 : WIDTHS[((a & 3) * 2 + ((a >> 2) & 1)) * 96 + c.charCodeAt(0) - 32]);
 
 // ---- the model ----------------------------------------------------------------------------------------------------
@@ -447,6 +447,10 @@ sections.files = () => {
   w.check('saved'); must(d.title(d.w), 'DOC.WRI', 'the title after saving'); must(msg(d), 'Saved', 'said');
   must(Array.from(disk.get('DOC.WRI') ?? []), Array.from(wri(m.s, m.a)), 'DOC.WRI, byte for byte');
   d.ctrl('n'); m.reset(); w.check('New');
+  // the name offered to a new text is not its own: an existing DOC.WRI is asked about
+  d.chr('q'); d.ctrl('s'); d.press(['\n']); d.settle(); must(d.b(S.MODE), 1, 'still asking');
+  must(Array.from(disk.get('DOC.WRI').slice(8, 12)), Array.from(Buffer.from('Head')), 'DOC.WRI untouched');
+  d.esc(); d.esc(); d.settle(); d.ctrl('n'); d.press(['d']); d.settle(); m.reset(); w.check('New again');
   load(w, 'doc.wri'); m.set('Head\rbody text', [2, 2, 2, 2, 2, ...Array(9).fill(1 | I)].map((v, i) => (i === 14 ? v | 0x40 : v)));
   m.a = Array.from(disk.get('DOC.WRI').slice(8 + 14)); m.setCursty(); w.check('opened again');
   // a .TXT: plain, its line ends kept
@@ -475,8 +479,8 @@ sections.files = () => {
   d.ctrl('n'); m.reset(); w.check('New after that');
   // no card, a locked card
   w.str('k'); disk.setMedia(false); d.ctrl('s'); must(d.b(S.MODE), 1, 'Save As with no card'); d.press(['\n']); must(d.b(S.MODE), 1, 'the list stays, saying why'); d.paintOk('no card'); d.esc(); d.settle();
-  disk.setMedia(true); disk.setReadOnly(true); d.ctrl('s'); d.press(['\n']); d.settle(); must(msg(d), 'Not saved: card full or locked', 'locked'); d.ctrl('p'); d.settle(); must(msg(d), 'Not printed: card full or locked', 'print, locked'); d.paintOk('after the failures');
-  disk.setReadOnly(false); d.ctrl('s'); d.press(['\n']); d.settle(); must(String.fromCharCode(...disk.get('DOC.WRI').slice(8, 9)), 'k', 'and then it saves');
+  disk.setMedia(true); disk.setReadOnly(true); d.ctrl('s'); d.press(['\n']); d.settle(); d.clickIn(100, d.g().h - 7); d.settle(); must(msg(d), 'Not saved: card full or locked', 'locked'); d.ctrl('p'); d.settle(); must(msg(d), 'Not printed: card full or locked', 'print, locked'); d.paintOk('after the failures');
+  disk.setReadOnly(false); d.ctrl('s'); d.press(['\n']); d.settle(); d.clickIn(100, d.g().h - 7); d.settle(); must(String.fromCharCode(...disk.get('DOC.WRI').slice(8, 9)), 'k', 'and then it saves');
 };
 
 // the PostScript read back: paragraphs of runs
@@ -578,7 +582,7 @@ sections.close_notepad = () => {
   must(String.fromCharCode(...(d.disk.get('NOTE.TXT') ?? [])), 'kept', 'NOTE.TXT'); d.paintOk('after');
   // saved text closes at once
   d.load(['NOTEPAD'], { keepList: true }); d.settle();
-  d.str('a'); d.ctrl('s'); d.press(['\n']); d.settle(); d.closeBox(); ok(!d.isOpen(), 'saved: closes at once');
+  d.str('a'); d.ctrl('s'); d.press(['\n']); d.settle(); d.clickIn(100, d.g().h - 7); d.settle(); d.closeBox(); ok(!d.isOpen(), 'saved: closes at once');
 };
 
 runSections();

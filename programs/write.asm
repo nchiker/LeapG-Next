@@ -2632,7 +2632,12 @@ do_saveas:
 .open:  ld ix,(WINP)
         ld hl,s_wri
         ld a,1
-        jp fd_open
+        call fd_open
+        ld hl,NAME              ; only the file that was opened is "the same file": a suggested name asks before replacing
+        ld de,FD_OLD
+        ld bc,13
+        ldir
+        ret
 
 ; A = the answer: 0 Save, 1 Don't, 2 Cancel
 answer: cp 1
@@ -4344,7 +4349,7 @@ m_noprint:  db "Not printed: card full or locked",0
 m_lost:     db "Saved as text: styles not kept",0
 
 codeend:
-UMAX    equ 512                 ; the most an Undo can put back (characters, or styles)
+UMAX    equ 320                 ; the most an Undo can put back (characters, or styles)
 UNDOT   equ codeend             ; their text, after the code
 UNDOA   equ FD_RAM+MAXL*2       ; and styles: the rest of the file list's room (opening the list forgets them)
         ASSERT UNDOT+UMAX <= HDR && UNDOA+UMAX <= FD_RAM+1536
