@@ -328,6 +328,7 @@ booted: xor a
 IDLE:   halt
         call keys
         call pointer
+        call dbreak
         ld a,(MENU)             ; a menu is modal
         or a
         jr nz,IDLE
@@ -417,8 +418,13 @@ recover:ld sp,$FF00
         ld (DCNT),a
         ld (DRAG),a
         ld (CLICK),a
-        ld (DLG),a              ; (a box it had asked for)
-        call G_NOCLIP
+        ld a,(PWHO)             ; a box it had asked for goes; another program's stays
+        ld hl,DWHO
+        cp (hl)
+        jr nz,.theirs
+        ld hl,DLG
+        ld (hl),0
+.theirs:call G_NOCLIP
         REG $48,0               ; (a picture may have been half copied)
         call sprites_off
         ei
@@ -1825,7 +1831,22 @@ zoom:   ld a,(ZCNT)
         inc hl
         or (hl)
         jr nz,.back
-        push ix                 ; where it is, kept; then all of the area
+        ld a,(ix+WIN_H)         ; full, with no old place (saved so): the program's own place and size
+        cp 184
+        jr nz,.keep
+        ld a,(ix+WIN_W+1)
+        cp 2
+        jr nz,.keep
+        ld a,(ZLIST)
+        call mapprog
+        push ix
+        pop de
+        ld hl,$800F             ; the header's x, y, h, w: a record's first six bytes
+        ld bc,6
+        ldir
+        call fitwin
+        jr .paint
+.keep:  push ix                 ; where it is, kept; then all of the area
         pop hl
         ld bc,6
         ldir

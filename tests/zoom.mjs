@@ -56,6 +56,19 @@ sections.forget = () => {
   eq(front(d), small, 'and goes back to the size it had');
 };
 
+sections.reused = () => {
+  const d = start({ A: STATIC, B: STATIC });
+  d.load(['A']);
+  later(d); d.click(...zoombox(d));
+  d.press(['x']);
+  d.load(['B']);
+  const home = front(d);
+  later(d); d.click(...zoombox(d));
+  eq(front(d), FULL, "the next program in the window is not zoomed: the box fills");
+  later(d); d.click(...zoombox(d));
+  eq(front(d), home, 'and puts it back');
+};
+
 sections.edges = () => {
   const d = start();
   d.load(['A']);
@@ -91,6 +104,10 @@ sections.saved = () => {
   d.run(600); d.settle();
   const e = boot(disk, { seed: 2 });
   eq(front(e), FULL, 'a full screen window comes back after a restart'); e.paintOk('restored');
+  const home = { x: 40, y: 40, h: 80, w: 200 };                      // its header's
+  later(e); e.click(...zoombox(e)); eq(front(e), home, "no old place: the header's size"); e.paintOk('unzoomed');
+  later(e); e.click(...zoombox(e)); eq(front(e), FULL, 'and fills again');
+  later(e); e.click(...zoombox(e)); eq(front(e), home, 'and back');
 };
 
 runSections();

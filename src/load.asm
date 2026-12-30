@@ -204,6 +204,9 @@ unload: push af
         inc hl
         djnz .z
         pop af
+        push af
+        call unzoomw            ; the next one in this window has not been zoomed
+        pop af
         call winrec
         push ix
         pop hl

@@ -2,9 +2,10 @@
 //   node tools/build-desk.mjs && node tests/dialog.mjs
 import { writeFileSync } from 'node:fs';
 import { deflateSync, crc32 } from 'node:zlib';
-import { boot, diskOf, assemble, ok, eq, sections, runSections, PLANT, PROGS, BANK, DLG, DBX, DBY, DBTY, DIY, DTX, DXS, DWS, DFY, PICTURE, current } from './harness.mjs';
+import { boot, diskOf, assemble, ok, eq, sections, runSections, PLANT, PROGS, BANK, DLG, DBX, DBY, DBTY, DIY, DTX, DXS, DWS, DFY, PICTURE, current, read, DREC } from './harness.mjs';
 
 const ASK = assemble('ASK', 'tests/fixtures/dialog.asm');
+const HANG = assemble('HANGT', 'tests/fixtures/hangtick.asm'), NAG = assemble('NAG', 'tests/fixtures/tickdlg.asm');
 const planted = new Set();
 const plant = () => PLANT && !planted.has(current()) && !!planted.add(current());
 const must = (got, want, what) => eq(got, plant() ? [want, 'planted'] : want, what);
@@ -49,8 +50,9 @@ sections.question = () => {
   d.press(['\n']); must(d.ans(), [2, 1], 'Enter: the default'); must(d.state_(), 0, 'gone');
   ok(d.picture().every((v, i) => v === before[i]), 'the picture is as before'); d.paintOk('after');
   d.press(['a']); d.press(['^', ' ']); must(d.ans(), [1, 2], 'Esc: Cancel');
-  d.press(['a']); d.press(['d']); must(d.ans(), [0, 3], 'a first letter');
-  d.press(['a']); d.press(['z']); d.press(['x']); d.press(['3']); must([d.state_(), d.ans()[1]], [3, 3], 'other keys do nothing: modal');
+  d.press(['a']); d.press(['d']); must([d.state_(), d.ans()[1]], [3, 2], 'a letter typed as the box appears answers nothing');
+  d.arm(); d.press(['d']); must(d.ans(), [0, 3], 'a first letter');
+  d.press(['a']); d.arm(); d.press(['z']); d.press(['x']); d.press(['3']); must([d.state_(), d.ans()[1]], [3, 3], 'other keys do nothing: modal');
   d.press(['^', 'o']); must(d.state_(), 3, 'no list opens under it'); d.paintOk('still only the box');
   d.press(['c']); must(d.ans(), [1, 4], 'c: Cancel');
 };
@@ -85,7 +87,7 @@ sections.items = () => {
   row(1); must(values(), [0, 1, 0, 1], 'clicked again: the same');
   row(2); row(3); must(values(), [0, 1, 1, 0], 'check boxes turn over'); d.paintOk('boxes');
   row(2); must(values(), [0, 1, 0, 0], 'and back');
-  d.press(['l']); must(values(), [1, 0, 0, 0], 'a first letter marks'); d.press(['f']); must(values(), [1, 0, 1, 0], 'and turns over'); d.paintOk('by keys');
+  d.arm(); d.press(['l']); must(values(), [1, 0, 0, 0], 'a first letter marks'); d.press(['f']); must(values(), [1, 0, 1, 0], 'and turns over'); d.paintOk('by keys');
   d.press(['\n']); must(d.ans(), [1, 1], 'Print is the default');
   must(values(), [1, 0, 1, 0], 'the values stay in the block');
 };
@@ -108,6 +110,51 @@ sections.twice = () => {
   const d = machine();
   d.press(['d']); must([d.state_(), d.b(0xC002)], [3, 255], 'the second call is refused'); d.paintOk('the first one');
   d.press(['^', ' ']); must(d.ans(), [1, 1], 'one answer'); must(d.state_(), 0, 'and no second box');
+};
+
+sections.slide = () => {
+  const d = machine({ files: { 'NOTE.TXT': Buffer.from('x') } });
+  const on = () => d.b(0xDF00);
+  const x = (dx) => d.peek16(DREC) + dx, y = () => 2 * (d.peek(DREC + 2) + d.boxH() - 7) + 1;
+  d.press(['s']); d.press(['\n']); must([d.state_(), on()], [4, 2], 'asked'); d.arm();
+  const count = d.ans()[1];
+  d.warp(x(100), y()); d.buttonDown(); d.warp(x(100), 383); d.turn(); d.turn(); d.buttonUp();
+  must([d.state_(), on(), d.ans()[1]], [4, 2, count], 'pressed Replace, let go below the box');
+  d.warp(x(30), y()); d.buttonDown(); d.warp(x(100), y()); d.turn(); d.buttonUp();
+  must([d.state_(), on(), d.ans()[1]], [4, 2, count], 'pressed Cancel, let go on Replace');
+  d.warp(x(100), y()); d.buttonDown(); d.warp(x(100), 40); d.turn(); d.buttonUp();
+  must([d.state_(), on(), d.ans()[1]], [4, 2, count], 'pressed Replace, let go on the list');
+  d.press(['^', ' ']); d.arm();                                     // back to the list: Cancel held as the question comes
+  d.warp(x(100), y()); d.buttonDown(); d.press(['\n']); d.buttonUp();
+  must([d.state_(), on(), d.ans()[1]], [4, 2, count], 'held from before the question: nothing');
+};
+
+sections.refused = () => {
+  const d = machine({ files: { 'NOTE.TXT': Buffer.from('x') } });
+  d.press(['e']); must(d.state_(), 4, 'up');
+  d.press(['\n']); must([d.state_(), d.b(0xDF00)], [4, 2], 'still Save As: the refused Open changed nothing');
+};
+
+sections.stuck = () => {
+  const d = boot(diskOf({ NOTEPAD: read('build/lgp/NOTEPAD.LGP'), HT: HANG }));
+  d.press(['x']); d.press(['x']);
+  const o = d.load(['HT', 'NOTEPAD'], { keepList: true }), w = o.NOTEPAD;
+  for (const c of 'abc') d.press([c]);
+  const g = d.geom(w);
+  d.warp(g.x + 20, 2 * (g.y + 5)); d.nk[1] |= 0x80; d.run(3); d.nk[1] = 0; d.run(4);    // its close box: it asks, HT hangs
+  must(d.peek(DLG), 1, 'asked, not yet up');
+  d.down(['^', ' ']); d.run(90); d.up(['^', ' ']); d.run(5); d.settle();
+  must([d.order().includes(o.HT), d.order().includes(w), d.peek(DLG)], [false, true, 3], "BREAK on the other's tick: the box asked for still comes");
+};
+
+sections.nag = () => {
+  const d = boot(diskOf({ TD: NAG }));
+  d.press(['x']); d.press(['x']);
+  const w = d.load(['TD'], { keepList: true }).TD;
+  const hold = (n) => { d.down(['^', ' ']); d.run(n); d.up(['^', ' ']); d.run(10); };
+  hold(120); hold(120); must(d.order().includes(w), true, 'two short holds: still there');
+  hold(240); d.settle();
+  must([d.order().includes(w), d.peek(DLG)], [false, 0], 'BREAK held 3 s: the program that keeps asking is stopped');
 };
 
 sections.filebox = () => {

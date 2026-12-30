@@ -539,7 +539,7 @@ function notepad({ mouse = true, ...opts } = {}) {
   const typeName = (n) => { for (const c of n.toLowerCase()) d.press(typed(c)); };
   const openFile = (name, raw) => {
     if (raw !== undefined) d.disk.put(name, Buffer.from(raw, 'latin1'));
-    openDialog(); if (m.dirty) d.press(['d']); typeName(name); d.press(['\n']);
+    openDialog(); if (m.dirty) { d.arm(); d.press(['d']); } typeName(name); d.press(['\n']);
     loaded(name, Buffer.from(d.disk.get(name)).toString('latin1').replace(/\r\n|\n/g, '\r'));
   };
   const file = (n) => (d.disk.names().includes(n) ? Buffer.from(d.disk.get(n)).toString('latin1') : null);
@@ -757,7 +757,7 @@ sections.note_failures = () => {
   n.ctrlKey('n'); n.loaded('', ''); n.check('new');
   // the card gone
   n.type('abc'); d.disk.setMedia(false);
-  n.openDialog(); must(d.b(N.MODE), 2, 'changed: asked first'); d.press(['d']); must(n.fmsg(), 'No card in the machine', 'the list says why'); d.paintOk('no card');
+  n.openDialog(); must(d.b(N.MODE), 2, 'changed: asked first'); d.arm(); d.press(['d']); must(n.fmsg(), 'No card in the machine', 'the list says why'); d.paintOk('no card');
   d.press([' ', '^']); n.check('cancelled');
   n.ctrlKey('s'); must(d.b(N.MODE), 1, 'Save As with no card'); d.press(['\n']); must(n.fmsg(), 'No card in the machine', 'says so'); d.press([' ', '^']); n.check('text kept');
   d.disk.setMedia(true); n.ctrlKey('s'); d.press(['\n']); must(n.fmsg(), 'That file is there. Replace it?', 'the name offered is another file: asked');
@@ -776,7 +776,7 @@ sections.note_confirm = () => {
   n.ctrlKey('n'); d.dlgClick(0); n.loaded('', ''); n.check('Don\'t save');
   n.type('one'); n.ctrlKey('n'); d.press(['\n']); must(d.b(N.MODE), 1, 'Save of an unnamed text: Save As'); d.press(['\n']); n.loaded('', ''); n.check('saved, then new'); must(n.file('NOTE.TXT'), 'one', 'what was saved');
   n.type('two'); n.menu(0, 0); d.press(['\n']); d.press([' ', '^']); n.check('Save As cancelled: nothing thrown away');
-  n.menu(0, 1); d.press(['s']); n.typeName('b'); d.press(['\n']); must(d.b(N.MODE), 1, 'saved, then the Open list'); must(n.file('B.TXT'), 'two', 'B.TXT'); n.typeName('note'); d.press(['\n']); n.loaded('NOTE.TXT', 'one'); n.check('opened');
+  n.menu(0, 1); d.arm(); d.press(['s']); n.typeName('b'); d.press(['\n']); must(d.b(N.MODE), 1, 'saved, then the Open list'); must(n.file('B.TXT'), 'two', 'B.TXT'); n.typeName('note'); d.press(['\n']); n.loaded('NOTE.TXT', 'one'); n.check('opened');
   n.type('1'); n.openDialog(); d.dlgClick(2); n.typeName('b'); d.press(['\n']); n.loaded('B.TXT', 'two'); n.check('Save button, then open'); must(n.file('NOTE.TXT'), '1one', 'saved on the way');
 };
 
@@ -929,13 +929,13 @@ sections.note_crlf = () => {
 sections.note_open = () => {
   const n = notepad(), d = n.d;
   d.disk.put('OVER.TXT', Buffer.alloc(7650, 'y')); n.type('unsaved work');
-  n.openDialog(); d.press(['d']); n.typeName('over'); d.press(['\n']); alertBox(n, 'too big'); n.m.ukind = 0; n.check('too big after Don\'t save: kept'); must(n.msg(), 'Too big to open (7600)', 'why');
+  n.openDialog(); d.arm(); d.press(['d']); n.typeName('over'); d.press(['\n']); alertBox(n, 'too big'); n.m.ukind = 0; n.check('too big after Don\'t save: kept'); must(n.msg(), 'Too big to open (7600)', 'why');
   for (const [name, raw, out] of [['A.TXT', 'a\nb\rc\nd\n', 'a\nb\nc\nd\n'], ['B.TXT', 'a\nb\r\nc\r\nd\r\n', 'a\r\nb\r\nc\r\nd\r\n'], ['C.TXT', 'a\rb\rc\nd', 'a\rb\rc\rd']]) {
     n.openFile(name, raw); n.ctrlKey('s'); must(n.file(name), out, name + ': the commonest line end');
   }
   d.disk.put('LINES.TXT', Buffer.from('a\n'.repeat(1400))); n.openDialog(); n.typeName('lines'); d.press(['\n']); must(n.msg(), 'Only 1024 lines shown', 'says so'); must(d.wd(N.LEN), 2800, 'all of it is there');
   n.ctrlKey('a'); n.ctrlKey('c'); d.press(['z']); must(n.msg(), '', 'a short deletion: nothing to say'); 
-  d.disk.put('P.TXT', Buffer.from('q'.repeat(3100))); n.openDialog(); d.press(['d']); n.typeName('p'); d.press(['\n']); n.ctrlKey('a'); n.ctrlKey('v'); must(n.msg(), 'Too long to Undo', 'a paste over a long selection');
+  d.disk.put('P.TXT', Buffer.from('q'.repeat(3100))); n.openDialog(); d.arm(); d.press(['d']); n.typeName('p'); d.press(['\n']); n.ctrlKey('a'); n.ctrlKey('v'); must(n.msg(), 'Too long to Undo', 'a paste over a long selection');
 };
 
 // more files than the list; a name that is the start of another; "ABC."

@@ -52,6 +52,8 @@ key:    ld (WINP),ix
         jr z,.open
         cp "d"
         jr z,.twice
+        cp "e"
+        jr z,.both
         cp "o"
         jr z,.fopen
         cp "s"
@@ -67,6 +69,9 @@ key:    ld (WINP),ix
         call K_DIALOG
         ld hl,BLOCKS+paper-store
         jr .open
+.both:  ld a,1                  ; Save As, then an Open that is refused
+        ld bc,0
+        call .file
 .fopen: xor a
         ld bc,0
         jr .file

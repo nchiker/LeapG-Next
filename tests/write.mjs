@@ -454,7 +454,7 @@ sections.files = () => {
   // the name offered to a new text is not its own: an existing DOC.WRI is asked about
   d.chr('q'); d.ctrl('s'); d.press(['\n']); d.settle(); must(d.b(S.MODE), 1, 'still asking');
   must(Array.from(disk.get('DOC.WRI').slice(8, 12)), Array.from(Buffer.from('Head')), 'DOC.WRI untouched');
-  d.esc(); d.esc(); d.settle(); d.ctrl('n'); d.press(['d']); d.settle(); m.reset(); w.check('New again');
+  d.esc(); d.esc(); d.settle(); d.ctrl('n'); d.arm(); d.press(['d']); d.settle(); m.reset(); w.check('New again');
   load(w, 'doc.wri'); m.set('Head\rbody text', [2, 2, 2, 2, 2, ...Array(9).fill(1 | I)].map((v, i) => (i === 14 ? v | 0x40 : v)));
   m.a = Array.from(disk.get('DOC.WRI').slice(8 + 14)); m.setCursty(); w.check('opened again');
   // a .TXT: plain, its line ends kept
@@ -471,14 +471,14 @@ sections.files = () => {
   d.pick(1, 3); must(d.b(S.MODE), 1, 'Save As'); for (const c of 'p.txt') d.chr(c); d.press(['\n']); d.settle();
   must(msg(d), 'Saved as text: styles not kept', 'said'); alert(w, 'styles not kept'); m.undo = null; m.dirty = true;
   w.check('still changed'); must(String.fromCharCode(...disk.get('P.TXT')), m.s.replace(/\r/g, '\r\n'), 'P.TXT');
-  d.ctrl('n'); must(d.b(S.MODE), 2, 'asked before New'); d.press(['d']); d.settle(); m.reset(); w.check('not saved, new');
+  d.ctrl('n'); must(d.b(S.MODE), 2, 'asked before New'); d.arm(); d.press(['d']); d.settle(); m.reset(); w.check('not saved, new');
   load(w, 'bad.wri'); must(msg(d), 'Not a Write file', 'a bad file'); alert(w, 'a bad file');
   load(w, 'big.txt'); must(msg(d), 'Too big to open', 'a big one'); alert(w, 'a big one');
   load(w, 'full.txt'); m.set(textOf(4000)); w.check('4000 characters open', { paint: false }); d.paintOk('a full document');
   d.chr('y'); w.check('full: a letter is refused', { paint: false }); must(msg(d), 'The text is full (4000)', 'said');
   d.ctrl('a'); d.ctrl('c'); d.press(['^', ' ']); d.ctrl('v'); must(d.wd(S.LEN), 4000, 'a paste into a full text adds nothing'); d.paintOk('after it');
   d.ctrl('a'); d.ctrl('b'); must(msg(d), 'Too long to Undo', 'bold over everything'); d.paintOk('all bold');
-  d.ctrl('n'); d.press(['d']); d.settle(); m.reset();
+  d.ctrl('n'); d.arm(); d.press(['d']); d.settle(); m.reset();
   load(w, 'lines.txt'); must(d.wd(S.NL), 512, 'more lines than it holds'); d.paintOk('the first of them');
   d.ctrl('n'); m.reset(); w.check('New after that');
   // no card, a locked card
@@ -538,7 +538,7 @@ sections.print = () => {
   let g = pages(ps);
   if (g) { must([g.status, g.out, g.n], [0, '', 1], 'ghostscript: one page, no errors'); } else console.log('     (no ghostscript: pages not checked)');
   w.check('printing changes nothing');
-  d.ctrl('n'); d.press(['d']); d.settle(); m.reset();
+  d.ctrl('n'); d.arm(); d.press(['d']); d.settle(); m.reset();
   load(w, 'long.wri'); m.set(long, attrs);
   d.ctrl('p'); d.press(['\n']); d.settle(); d.settle();
   ps = Buffer.from(d.disk.get('LONG.PS') ?? []).toString('latin1');
@@ -555,7 +555,7 @@ sections.print = () => {
   must(d.b(S.MODE), 3, 'its .PS is there: asked before replacing');
   d.press(['\n']); d.settle();
   ok(Buffer.from(d.disk.get('LONG.PS')).toString('latin1').includes('/PW 595 def'), 'and printed on it');
-  d.ctrl('p'); d.press(['c']); d.settle(); must([d.b(S.MODE), d.b(S.PAGE)], [0, 1], 'Cancel');
+  d.ctrl('p'); d.arm(); d.press(['c']); d.settle(); must([d.b(S.MODE), d.b(S.PAGE)], [0, 1], 'Cancel');
 };
 
 sections.close = () => {
@@ -572,13 +572,13 @@ sections.close = () => {
   d.closeBox(); d.press(['\n']); d.press(['\n']); d.settle(); ok(!d.isOpen(), 'saved, then closed');
   must(Array.from(d.disk.get('DOC.WRI') ?? []), Array.from(wri(m.s, m.a)), 'what was saved');
   d.load(['WRITE'], { keepList: true }); d.settle(); m.reset();
-  w.str('gone'); d.closeBox(); d.press(['d']); d.settle(); ok(!d.isOpen(), "Don't save: closed"); d.paintOk('after it');
+  w.str('gone'); d.closeBox(); d.arm(); d.press(['d']); d.settle(); ok(!d.isOpen(), "Don't save: closed"); d.paintOk('after it');
   // with the file list up
   d.load(['WRITE'], { keepList: true }); d.settle(); m.reset();
   d.ctrl('o'); d.closeBox(); d.settle(); ok(d.isOpen() && d.b(S.MODE) === 1, 'the file box up: nothing else takes a click');
   d.press([' ', '^']); d.settle(); d.closeBox(); d.settle(); ok(!d.isOpen(), 'and after it, nothing to lose: closed');
   d.load(['WRITE'], { keepList: true }); d.settle(); m.reset();
-  w.str('ab'); d.ctrl('o'); d.press(['d']); d.settle(); d.press([' ', '^']); d.settle(); d.closeBox(); d.settle(); must(d.b(S.MODE), 2, 'Open given up, still changed: asked'); d.paintOk('asked');
+  w.str('ab'); d.ctrl('o'); d.arm(); d.press(['d']); d.settle(); d.press([' ', '^']); d.settle(); d.closeBox(); d.settle(); must(d.b(S.MODE), 2, 'Open given up, still changed: asked'); d.paintOk('asked');
   d.press([' ', '^']); d.settle(); m.undo = null; w.check('kept');
 };
 
@@ -588,7 +588,7 @@ sections.close_notepad = () => {
   d.load(['NOTEPAD'], { keepList: true }); d.settle();
   d.str('note'); d.closeBox(); ok(d.isOpen(), 'changed: it stays'); must(d.b(MODE), 2, 'and asks'); d.paintOk('the question');
   d.esc(); d.settle(); must(d.b(MODE), 0, 'Esc'); ok(d.isOpen(), 'still there');
-  d.pick(1, 5); must(d.b(MODE), 2, 'Close window asks'); d.press(['d']); d.settle(); ok(!d.isOpen(), "Don't save: closed");
+  d.pick(1, 5); must(d.b(MODE), 2, 'Close window asks'); d.arm(); d.press(['d']); d.settle(); ok(!d.isOpen(), "Don't save: closed");
   d.load(['NOTEPAD'], { keepList: true }); d.settle();
   d.str('kept'); d.closeBox(); d.press(['\n']); must(d.b(MODE), 1, 'Save As'); d.press(['\n']); d.settle(); ok(!d.isOpen(), 'saved, then closed');
   must(String.fromCharCode(...(d.disk.get('NOTE.TXT') ?? [])), 'kept', 'NOTE.TXT'); d.paintOk('after');
@@ -734,7 +734,7 @@ sections.fix_undo = () => {                        // an Undo given up is said; 
   const w = writer({ files: { 'S.TXT': Buffer.from(textOf(1500)), 'M.TXT': Buffer.from(textOf(1000)) } }), { d } = w;
   load(w, 'm.txt'); d.ctrl('a'); d.chr('x'); d.ctrl('z'); d.settle();
   must(textNow(d), textOf(1000), '1000 characters come back');
-  const fresh = () => { d.ctrl('n'); d.press(['d']); d.settle(); load(w, 's.txt'); };
+  const fresh = () => { d.ctrl('n'); d.arm(); d.press(['d']); d.settle(); load(w, 's.txt'); };
   fresh(); d.ctrl('a'); d.chr('x'); d.settle(); must(msg(d), 'Too long to Undo', 'typed over');
   fresh(); d.ctrl('a'); d.nkPress(NK.del); must(msg(d), 'Too long to Undo', 'deleted');
   fresh(); d.ctrl('a'); d.ctrl('c'); d.ctrl('v'); must(msg(d), 'Too long to Undo', 'pasted over');

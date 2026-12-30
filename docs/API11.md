@@ -18,7 +18,8 @@ with a default (Enter; drawn with a heavy border) and Cancel (Esc). Contents: te
 text field (caret, DELETE), optionally a list (scroll bar, click, arrows, double click), optionally check boxes and radio
 buttons. A program calls it with a block in its own memory and gets the answer later as a key event (as menus do, `key`
 with A = a new code), so no call blocks. Clicks do nothing until the button has been up since the box appeared (a double
-click must never answer a question). It does not depend on the window's size.
+click must never answer a question); letter keys wait the same way (Enter and Esc do not). BREAK held for 3 s while
+boxes are up closes the program that asked (one that asks again on every answer would lock the desktop). It does not depend on the window's size.
 
 Use it for: the question before closing unsaved work, "Replace?", failures (not saved, not found, too big, no card),
 Open and Save As (a centred file box, replacing the list drawn inside the window), and in Write: Print (paper size) and
@@ -29,7 +30,7 @@ page setup later. Notepad, Write and the kernel's "Open a program" all use the s
 - Up to 4 lines, 3 buttons, 4 items, one field; a warning mark. A list is in the file box only (no general list yet).
 - The file box is 440 pixels wide with the list, its scroll bar now clickable (page up / down). "Replace?" stays inside it.
 - Radio buttons are the chip's `CIRCLE` (command 14); the rest is its box fill and letters. No processor drawing.
-- Buttons light while held and act when let go; the file box's own buttons act when let go (no light).
+- Buttons light while held and act when let go; the file box's own buttons act when let go on the one pressed (no light).
 - **Not done: the kernel's "Open a program"** is still its window (`programs/files.asm`), not a box.
 - The kernel's line at the bottom is drawn over windows and goes at the next key or click, as before.
 

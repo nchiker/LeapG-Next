@@ -121,7 +121,8 @@ ignore other keys until the answer is in (a click can still arrive before the bo
 
 Items and the field are changed in your memory. Without a field, a letter presses the button, or marks the item, whose
 label starts with it. A button acts when the pointer is let go on it. A click counts only after the button has been up
-for half a second since the box appeared, so a double click never answers.
+for half a second since the box appeared, so a double click never answers; a button's first letter waits the same
+way. BREAK held for 3 s while boxes are up closes the program that asked.
 
 **The file box.** `K_FILEBOX` with A = 0 Open / 1 Save As, HL = extension, DE = the name offered, BC = the file's own
 name (Save writes over that one without asking; 0 = none). It uses `FD_RAM` of your data while it is up. The answer is 1

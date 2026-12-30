@@ -40,8 +40,9 @@ FBMODE  equ $E54D               ; the file box asked for: mode, extension, name,
 FBEXT   equ $E54E               ; word
 FBNAME  equ $E550               ; word
 FBOWN   equ $E552               ; word
+DBRK    equ $E554               ; word: FRAMES when BREAK was first seen held, 0 not held
 DREC    equ $E560               ; the file box's window record (16)
-        ASSERT LUT+4 <= DLG && FBOWN+2 <= DREC && DREC+16 <= ZOOMT
+        ASSERT LUT+4 <= DLG && FBOWN+2 <= DBRK && DBRK+2 <= DREC && DREC+16 <= ZOOMT
 
 DARM    equ 30                  ; frames the button must be up before the box takes a click
 KEY_DLG equ api.KEY_DIALOG
@@ -67,11 +68,14 @@ K_DIALOG:
 ; A = 0 Open, 1 Save As; HL = the extension; DE = the name offered; BC = the text's own name, which Save writes over
 ; without asking (0 = none)
 K_FILEBOX:
-        ld (FBMODE),a
-        ld a,(DLG)
-        or a
+        push hl
+        ld hl,DLG
+        inc (hl)                ; a refused call changes nothing of the box asked for
+        dec (hl)
+        pop hl
         scf
         ret nz
+        ld (FBMODE),a
         ld (FBEXT),hl
         ld (FBNAME),de
         ld (FBOWN),bc
@@ -163,6 +167,7 @@ dlgopen:
 
 disarm: xor a
         ld (DARMED),a
+        ld (DHOT),a             ; and a button held does not count
         ld hl,(FRAMES)
         ld de,DARM
         add hl,de
@@ -970,6 +975,9 @@ dlgbox: ld a,c
         ld a,(hl)
         or a
         jr nz,.field
+        ld a,(DARMED)           ; letters wait as clicks do: a key typed as the box appears answers nothing
+        or a
+        ret z
         ld a,c                  ; a button's or an item's first letter
         cp "a"
         ret c
@@ -1238,14 +1246,14 @@ dlgstep:ld a,(DARMED)
         ld de,(CY)
         call boxrel
         ret c
-        cp FBOXH-19               ; the buttons' line acts where the button is let go
+        cp FBOXH-19               ; a button of the bottom line acts when let go on it
         jr c,.list
-        ld a,255
+        call fbtn
         ld (DHOT),a
         ret
 .list:  ld hl,(CX)
         ld de,(CY)
-        jr fileclick
+        jp fileclick
 .held:  call heldat
         ld a,(DLG)
         cp 4
@@ -1284,9 +1292,47 @@ dlgstep:ld a,(DARMED)
 .fheld: ld a,(DBTN)
         or a
         ret nz
-        ld (DHOT),a
         ld hl,(ATX)
         ld de,(ATY)
+        call boxrel
+        jr c,.fout
+        cp FBOXH-19
+        jr c,.fout
+        call fbtn
+        ld hl,DHOT
+        cp (hl)
+        ld (hl),0
+        ret nz
+        ld hl,(ATX)
+        ld de,(ATY)
+        jp fileclick
+.fout:  xor a
+        ld (DHOT),a
+        ret
+; HL = x in the box, on its bottom line: A = the button there, 0 none (the places are fd_click's, 6 in from the box)
+fbtn:   ld a,h
+        or a
+        jr nz,.none
+        ld a,l
+        sub 14
+        jr c,.none
+        ld b,1
+        cp 60
+        jr c,.got
+        sub 70
+        jr c,.none
+        inc b
+        cp 62
+        jr c,.got
+        sub 66
+        jr c,.none
+        inc b
+        cp 72
+        jr nc,.none
+.got:   ld a,b
+        ret
+.none:  xor a
+        ret
 ; HL = x, DE = screen line: a click in the file list's window
 fileclick:
         ld bc,FBOXX+6
@@ -1303,6 +1349,37 @@ fileclick:
         ld (MOUSEY),a
         ld a,2
         jp filekey
+
+; BREAK held for 3 s with a box up, however often it is asked again: its program is stuck (the interrupt's way out
+; does not see it: nothing of the program's is running)
+dbreak: ld a,$FE
+        in a,($FE)
+        rra
+        jr c,.up
+        ld a,$7F
+        in a,($FE)
+        rra
+        jr c,.up
+        ld hl,(FRAMES)
+        ld de,(DBRK)
+        ld a,d
+        or e
+        jr nz,.held
+        ld (DBRK),hl
+        ret
+.held:  sbc hl,de               ; (carry is clear)
+        ld de,180
+        sbc hl,de
+        ret c
+        ld a,(DLG)
+        or a
+        ret z
+        ld a,(DWHO)
+        ld (PWHO),a
+        jp recover
+.up:    ld hl,0
+        ld (DBRK),hl
+        ret
 
 ; HL = x, DE = screen line: HL = x in the box, A = y in it (units); carry = outside
 boxrel: srl d
