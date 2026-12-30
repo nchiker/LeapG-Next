@@ -108,7 +108,7 @@ sections.rows = () => {
 // ---- choosing -----------------------------------------------------------------------------------------------------
 sections.choose = () => {
   const d = machine(), a = d.at.A;
-  eq(d.get(a, 0xC002)[0], 7, 'K_VERSION');
+  eq(d.get(a, 0xC002)[0], Number(readFileSync(new URL('../src/api.inc', import.meta.url), 'utf8').match(/^API_VER\s+equ\s+(\d+)/m)[1]), 'K_VERSION');
   let count = 0, last = 0;
   for (const way of ['drag', 'click']) for (let m = 0; m < 3; m++) for (let r = 0; r < ITEMS[m].length; r++) {
     const [label, code, flags] = ITEMS[m][r];

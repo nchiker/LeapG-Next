@@ -41,11 +41,17 @@ after it when `View` would no longer fit on the screen after it (four wide 15-le
 ## Keys
 A program with `K_GRAB` gets CAPS SHIFT letters as +128 (as today). Shortcuts are the program's own affair.
 
-## Notepad (rebuilt on this)
-No buttons or name box. Title: the file name ("Untitled" at first), `*` after it when changed.
-File: New, Open..., Save, Save As... Edit: Cut, Copy, Paste, Select All. Selection by dragging the pointer or by clicking
-with CAPS SHIFT. Keys as well as menus. Open and Save As show a file list in the window (`programs/filedlg.inc`, shared).
-A failure says why ("Not found", "No card", "Too big"). Asks before New or Open throws away changes.
+## Notepad (rebuilt on this; built 2026-12-29, lab only)
+No buttons or name box. Title: the file name ("Untitled" at first), ` *` after it when changed.
+File: New, Open..., Save, Save As... Edit: Undo, Cut, Copy, Paste, Select All. Right Ctrl + N O S Z X C V A.
+Selection by dragging, CAPS SHIFT + click, a second click (the word), or CAPS SHIFT + an arrow. Arrows (when a mouse is
+there), Page Up / Down, right Ctrl + left / right (the line's ends); they and Delete repeat when held. Scroll bar (click or
+drag). Status line: line, column, words, characters, and what happened last.
+Open and Save As show the card's files in the window (`programs/filedlg.inc`, shared): sorted, by kind or all, a name box,
+"Replace it?" before writing over another file; only a file that is there can be opened. A failure says why.
+Asks before New or Open throws away changes. 7,600 characters; lines end LF, CR or CR LF, kept as found (a new file: LF).
+**Not covered:** the window's close box and "Close window" are the kernel's and do not ask.
+It needed two additions (**API 8**, `PROGRAMS.md`): `K_POINTER` and `K_GRAB` 2.
 
 ## Write (new program, `programs/write.asm`)
 Word wrap; per character: size (four), bold, italic, underline; per paragraph: left, centred, right. Selection, cut, copy,

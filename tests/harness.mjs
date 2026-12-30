@@ -1,6 +1,6 @@
 // Shared by tests/pointer.mjs and tests/menus.mjs: a machine, its keys and pointer, K_PAINTALL comparison, checks.
 // Build first: node tools/build-desk.mjs
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, renameSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const { machineFor } = await import('../vendor/hw-core/core/config.js');
@@ -23,7 +23,8 @@ export const NPROG = 3, NWIN = 14, POOL = 13, NBANK = 64, BANK = 8192, PICTURE =
 mkdirSync(root + 'build/fixtures', { recursive: true });
 export function assemble(name, src, flags = []) {
   const out = `build/fixtures/${name}.LGP`;
-  execFileSync('sjasmplus', ['--nologo', '--msg=war', '-Isrc', ...flags, `-DOUT="${out}"`, src], { cwd: root, stdio: 'inherit' });
+  execFileSync('sjasmplus', ['--nologo', '--msg=war', '-Isrc', ...flags, `-DOUT="${out}.${process.pid}"`, src], { cwd: root, stdio: 'inherit' });
+  renameSync(root + `${out}.${process.pid}`, root + out);         // whole at once: suites run side by side
   return read(out);
 }
 export const diskOf = (files) => createMemoryDisk(Object.fromEntries(Object.entries(files).map(([n, b]) => [n + '.LGP', b])));

@@ -31,7 +31,8 @@ new keys still starts, with no pointer.
 2. Drag and resize a window: smooth, or tearing? Close with the box.
 3. Each menu. CAPS SHIFT + O, open CALC, PUZZLE, NOTEPAD.
 4. Calculator: type a sum, and click one. Puzzle: a few moves.
-5. Notepad: capitals, punctuation, Delete; is typing fast enough, does the line flash? Save, close, open, Open.
+5. Notepad: capitals, punctuation, Delete; is typing fast enough, does the line flash? Drag to select; arrows, Page Up /
+   Down; right Ctrl + S, C, V, Z (does the board's right Ctrl arrive?). Save, New, Open: is the file listed, does it load?
 6. Restart: do the windows come back?
 7. Counter: CAPS SHIFT + `H`, then hold CAPS SHIFT + SPACE (again).
 
@@ -52,7 +53,7 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 - A closed loaded program forgets its place. Loaded ones that were open come back after a restart.
 - Arrow keys no longer move windows by themselves (CAPS SHIFT + 5-8 still do).
 - Menus are modal: programs pause while one is open. The Edit menu has nothing yet.
-- Notepad has Save / Open buttons and a name box (programs have no menus of their own yet).
+- Notepad: with a mouse the arrows move its caret, not the pointer (any other program: as before). Close does not ask.
 - The border takes the desk's colour (2026-12-29).
 
 ## Traps
@@ -68,4 +69,4 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 ## Next
 1. The owner's board check above.
 2. Key Caps, Paint (16 colours, needs its own contract and file format), Files (list, copy, delete), then phase 6.
-3. Toolkit and program menus (would give Notepad a File menu, selection, clipboard, Find).
+3. Write (`API7.md`), on `programs/filedlg.inc`. Then Find in Notepad; asking before a window closes.

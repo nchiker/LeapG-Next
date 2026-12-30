@@ -5,7 +5,7 @@
 // part; default 1-3); OPS (random operations a seed, default 150); SHRINK=0 (no shortening of the first failing run);
 // TRACE=1.
 // PLANT=1: a fault is put into what each section looks at; every section must fail.
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, renameSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const { machineFor } = await import('../vendor/hw-core/core/config.js');
@@ -30,7 +30,8 @@ const PICTURE = 512 * 384 / 2, STRIP = 368 * 256, STACK_LO = 0xF100;
 mkdirSync(root + 'build/fixtures', { recursive: true });
 function assemble(name, src, flags = []) {
   const out = `build/fixtures/${name}.LGP`;
-  execFileSync('sjasmplus', ['--nologo', '--msg=war', '-Isrc', ...flags, `-DOUT="${out}"`, src], { cwd: root, stdio: 'inherit' });
+  execFileSync('sjasmplus', ['--nologo', '--msg=war', '-Isrc', ...flags, `-DOUT="${out}.${process.pid}"`, src], { cwd: root, stdio: 'inherit' });
+  renameSync(root + `${out}.${process.pid}`, root + out);         // whole at once: suites run side by side
   return read(out);
 }
 const COUNTER = read('build/lgp/COUNTER.LGP'), COUNTER2 = read('build/lgp/COUNTER2.LGP');

@@ -72,3 +72,17 @@ letter). `G_FTEXTW` with the same A and `GA` string and count gives the width. F
 - Speed (lab, 8x): about 25-30 ms for a full line at sizes 0-2. Repaint only the lines that changed (`K_INVWIN`): a
   line wholly outside what is being painted costs almost nothing. Not yet measured on the board.
 - The glyphs are in command banks 10-13 of the set (`tools/ffonts.mjs`), so the set is needed whole.
+
+## Dragging, editor keys (API 8)
+**Dragging.** A click still arrives as key 2. From `tick`, `K_POINTER` gives HL = x, DE = y (units, signed) from your
+window's corner, A bit 0 = the button is still held since it went down inside your window, bit 1 = CAPS SHIFT.
+
+**Editor keys.** `K_GRAB` with A = 2 is A = 1 plus: Page Up / Down (`KEY_PGUP`, `KEY_PGDN`), right Ctrl + a letter
+(`KEY_CTRL` + 1 to 26), and, **only when a mouse is there**, the arrows (`KEY_LEFT`.. `KEY_DOWN`; with right Ctrl left and
+right are `KEY_HOME`, `KEY_END`). Each is +128 with CAPS SHIFT; the arrows, pages and Delete repeat when held. While your
+window is in front and no menu is open the arrows then do not move the pointer. Without a mouse they move it as always.
+
+## The file list (`programs/filedlg.inc`)
+Open / Save As inside your window, for any editor: `fd_open`, `fd_draw`, `fd_key`, `fd_find`; the head of the file says how.
+It needs 2K of your data (`FD_RAM`). `programs/notepad.asm` is the example.
+

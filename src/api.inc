@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 7
+API_VER equ 8
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md)
 
@@ -71,3 +71,17 @@ F_ULINE   equ 8
 F_ITALIC  equ 16
 F_INVERSE equ 32                ; white on the selection blue
 F_BARE    equ 64                ; the ink only, no paper
+; version 8: dragging, and keys for editors.
+K_POINTER equ $015A             ; HL = x, DE = y (units; both signed) of the pointer from the window's corner; A bit 0 = the
+                                ; button is still held since it went down inside my window, bit 1 = CAPS SHIFT is held
+; K_GRAB with A = 2: as 1, and the keys of an editor, each +128 with CAPS SHIFT; held, they and Delete repeat. The arrows
+; only when a mouse is there (they then stop moving the pointer while my window is in front); without one they move it.
+KEY_LEFT  equ 16
+KEY_RIGHT equ 17
+KEY_UP    equ 18
+KEY_DOWN  equ 19
+KEY_PGUP  equ 20
+KEY_PGDN  equ 21
+KEY_HOME  equ 22                ; right Ctrl + left
+KEY_END   equ 23                ; right Ctrl + right
+KEY_CTRL  equ $C0               ; right Ctrl + a letter: KEY_CTRL + 1 (a) to KEY_CTRL + 26 (z)

@@ -192,6 +192,7 @@ isr:    push af
         ENTRY api.K_CLIPGET, K_CLIPGET
         ENTRY api.G_FTEXT, G_FTEXT
         ENTRY api.G_FTEXTW, G_FTEXTW
+        ENTRY api.K_POINTER, K_POINTER
 
 K_VERSION:
         ld a,api.API_VER
@@ -1867,7 +1868,9 @@ sizeto: ld a,(ZCNT)
         jp damage
 
 ; ---- keys (2a: the stock ports) ----------------------------------------------------------------------------------
-keys:   call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
+keys:   call edmode
+        call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
+        call edkey
         ld hl,LASTKEY
         ld b,(hl)
         ld (hl),a
@@ -2076,6 +2079,175 @@ symtab: db "1!2@3#4$5%6&7'8(9)0_", "r<t>o;p", 34, "h^j-k+l=z:c?v/b*n,m.", 0
 ; by bit of $22 (from 16), then $23: each unshifted, shifted
 newtab: db 0,0, 0,0, "-_", "=+", "[{", "]}", 92,"|", ";:"
         db 39,34, ",<", ".>", "/?"
+
+; ---- the keys of an editor (K_GRAB 2) -----------------------------------------------------------------------------
+; A = 2: the front window's program is an editor and no menu is open. EDARROWS: the arrows are its, not the pointer's.
+edmode: call .is
+        ld b,0
+        cp 2
+        jr nz,.set
+        ld a,(MHAVE)
+        or a
+        jr z,.set
+        inc b
+.set:   ld a,b
+        ld (EDARROWS),a
+        ret
+.is:    ld a,(MENU)
+        or a
+        ld a,0
+        ret nz
+        ld a,(HASKEYS)
+        or a
+        ret z
+        jp grabbed
+
+; A = scan's code: the editor's codes put in, and LASTKEY forgotten when a held one is due again
+edkey:  ld c,a
+        push bc
+        call edmode.is
+        pop bc
+        cp 2
+        ld a,c
+        jp nz,.none
+        ld a,$22
+        call creg
+        and 2                   ; right Ctrl
+        ld b,a
+        ld a,c
+        or a
+        jr z,.new
+        ld a,b                  ; Ctrl + a letter
+        or a
+        ld a,c
+        jr z,.rep
+        and $7F
+        cp "a"
+        ld a,c
+        jr c,.rep
+        and $7F
+        cp "z"+1
+        ld a,c
+        jr nc,.rep
+        and $7F
+        sub "a"-1
+        add a,$C0
+        jr .rep
+.new:   ld a,(EDARROWS)
+        or a
+        jr z,.page
+        ld a,$20
+        call creg
+        ld c,16                 ; left, right, up, down
+        rra
+        jr c,.lr
+        inc c
+        rra
+        jr c,.lr
+        inc c
+        rra
+        jr c,.caps
+        inc c
+        rra
+        jr c,.caps
+.page:  ld a,$21
+        call creg
+        ld c,20
+        bit 4,a
+        jr nz,.caps
+        inc c
+        bit 5,a
+        jr nz,.caps
+        xor a
+        jr .none
+.lr:    ld a,b                  ; with Ctrl: the line's ends
+        or a
+        jr z,.caps
+        ld a,c
+        add a,6
+        ld c,a
+.caps:  ld a,$FE
+        in a,($FE)
+        rra
+        ld a,c
+        jr c,.rep
+        or $80
+; A = a code: if it is one that repeats and has been held, it acts again (half a second, then 15 a second)
+.rep:   ld c,a
+        cp 12
+        jr z,.can
+        cp 176
+        jr z,.can
+        and $7F
+        cp 16
+        ld a,c
+        jr c,.none
+        and $7F
+        cp 24
+        ld a,c
+        jr nc,.none
+.can:   ld hl,REPCODE
+        cp (hl)
+        jr z,.held
+        ld (hl),a
+        ld hl,(FRAMES)
+        ld de,30
+        add hl,de
+        ld (REPAT),hl
+        ret
+.held:  ld hl,(FRAMES)
+        ld de,(REPAT)
+        or a
+        sbc hl,de
+        ret m
+        ld hl,(FRAMES)
+        ld de,4
+        add hl,de
+        ld (REPAT),hl
+        ld a,c
+        ld hl,LASTKEY
+        ld (hl),0
+        ret
+.none:  ld hl,REPCODE
+        ld (hl),0
+        ret
+
+; a program's call: where the pointer is from its window's corner, and what is held (api.inc)
+K_POINTER:
+        ld a,(PWHO)
+        call winrec
+        ld hl,(PY)
+        srl h
+        rr l
+        ld e,(ix+WIN_Y)
+        ld d,0
+        or a
+        sbc hl,de
+        push hl
+        ld hl,(PX)
+        ld e,(ix+WIN_X)
+        ld d,(ix+WIN_X+1)
+        or a
+        sbc hl,de
+        pop de
+        ld c,0
+        ld a,(BTN)
+        or a
+        jr z,.caps
+        ld a,(PWHO)
+        inc a
+        ld b,a
+        ld a,(PDRAG)
+        cp b
+        jr nz,.caps
+        inc c
+.caps:  ld a,$FE
+        in a,($FE)
+        rra
+        ld a,c
+        ret c
+        or 2
+        ret
 
 ; ---- the programs' turn ---------------------------------------------------------------------------------------------
 ticks:  ld a,(FRAMES)

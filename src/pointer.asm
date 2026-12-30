@@ -19,9 +19,13 @@ MHAVE   equ $E746               ; a mouse was there at the last interrupt
 MLASTX  equ $E747               ; its counters then
 MLASTY  equ $E748
 MBTN    equ $E749               ; not 0: its left button is down
+EDARROWS equ $E74A              ; not 0: the arrows are the front program's (K_GRAB 2), the pointer stays
+PDRAG   equ $E74B               ; the window + 1 the button went down inside, while held (K_POINTER)
+REPCODE equ $E74C               ; an editor's key held, and the frame it acts again
+REPAT   equ $E74D               ; word
 MOUSEB  equ $FADF               ; the mouse ports: buttons (0 = held, bit 1 left), x, y (grows upwards); all $FF: no mouse
-UX      equ $E74A               ; word: PX where the button was last let go
-UY      equ $E74C               ; word: PY there
+UX      equ $E720               ; word: PX where the button was last let go
+UY      equ $E722               ; word: PY there
 DBTN    equ $E7EB               ; the button as heldat last saw it
 ATX      equ $E7EC               ; word: where the pointer is for the main loop (heldat)
 ATY      equ $E7EE               ; word
@@ -122,7 +126,11 @@ ptrisr: push bc
         ld (UX),hl
         ld hl,(PY)
         ld (UY),hl
-.move:  ld a,c
+.move:  ld a,(EDARROWS)
+        or a
+        jr z,.arrows
+        ld c,0
+.arrows:ld a,c
         and 15
         ld hl,HELD
         jr nz,.held
@@ -288,7 +296,11 @@ pointer:ld a,(MENU)
         call msgclear
         call press
 dragstep:
-        ld a,(DRAG)
+        ld a,(BTN)
+        or a
+        jr nz,.held
+        ld (PDRAG),a
+.held:  ld a,(DRAG)
         or a
         ret z
         ld a,(ZCNT)
@@ -541,6 +553,9 @@ press:  ld hl,(CY)
         ld a,($800E)
         cp 5                    ; a program from before clicks does not get them
         ret c
+        ld a,(ZLIST)
+        inc a
+        ld (PDRAG),a
         ld c,2
         jp tokey
 arrow:  INCBIN "build/pointer.bin"
