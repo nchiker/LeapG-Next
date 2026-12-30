@@ -1,4 +1,4 @@
-# Hand-off (2026-12-30): stage 8, Files, is built; the board is next
+# Hand-off (2026-12-30): stage 8, Files, is built, pushed and on the board's card
 
 Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md`. Design: `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window
 kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.md`; for program writers `PROGRAMS.md` and
@@ -12,8 +12,9 @@ kernel calls, editors, launcher and Files, and the findings are fixed. Opus also
 reviewed the last two fix commits (`a8c0b07`, `ee5381e`): nothing blocks a push. **Open**, both in "Programs" only, lab:
 a program file that answers with an error after more than 4.3 s stops the icons of those after it (`programs/files.asm`,
 `tick`); a failed card read can lose the chosen program, so an older choice comes back (`.fail`, call `keep` first);
-not pushed; the owner's
-board checks (`RUNBOOK.md`, stage 8: spare card first).
+pushed. Sent to the
+board's card on 2026-12-30; the owner looked and said "everything looks good". Which checks of `RUNBOOK.md` (launcher,
+F1-F8) were done was not said, so none is marked passed.
 
 ## Rules for this work (owner)
 - Orchestrate with subagents: Haiku runs tests, Sonnet builds, **Opus reviews all code**. A problem not solved after two
