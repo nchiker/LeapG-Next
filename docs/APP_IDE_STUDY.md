@@ -121,7 +121,9 @@ The card needs `ROMS/STORAGE.BIN` and the LeapG set. 8.3 names. It needs Node an
   without those files (sound and tape are not needed by an app preview; the adapted screen code would need checking).
 - **Stock TS2068 ROMs:** `roms/README.md` records Amstrad's 1999 permission for Sinclair/Amstrad code in emulators, with
   a required notice, and says **no written permission from a holder of rights in Timex's parts has been seen**. **[read]**
-  The preview loads the stock EXROM. Options: the user supplies it, or find whether the desktop needs it at all (not tested).
+  LeapG-Next itself uses no Timex code: `HOME.ROM` is its own loader. The lab tests hand the simulator the stock EXROM
+  from `vendor/` (not committed), but it is not needed: with 8K of zeros in its place the escape, desk, card and zoom
+  suites passed (2026-12-29). A preview can do the same.
 - The lab's `roms/` also holds Leap and LeapNext ROMs (MIT, with their notices). The IDE needs neither: do not ship them.
 - **Fonts:** Terminus (SIL OFL 1.1) is built into the set, made proportional **[read]**. Ship the OFL text with it and check
   its conditions on modified versions. `src/font.inc` is Leap V2's font (MIT); `calc_core.inc` is from LeapG (MIT).
@@ -154,4 +156,4 @@ Stage 1 is worth doing early and alone: it helps hand-written programs too, and 
 4. Controls in the kernel or in the library?
 5. A browser page with a small local server (recommended), or a desktop application?
 6. Must it work without the board (preview only) for public users?
-7. Will you ask Josef Jelínek about a public tool, and what do you want done about the stock EXROM?
+7. Will you ask Josef Jelínek about a public tool?
