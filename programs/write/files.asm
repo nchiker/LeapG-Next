@@ -166,6 +166,7 @@ fresh:  ld hl,0
         ld (DIRTY),a
         ld (UKIND),a
         ld (GOALON),a
+        ld (MFAIL),a
         inc a
         ld (WDIRTY),a
         call cursty
@@ -240,7 +241,7 @@ load:   ld hl,FD_NAME
         jp c,.no
         ld de,HEAD
         ld bc,12
-        call K_READ
+        call kread
         ld hl,m_read
         jp c,.no
         ld (GOT_),bc
@@ -271,7 +272,7 @@ load:   ld hl,FD_NAME
         call txbytes
 .tl:    ld de,RUNBUF
         ld bc,256
-        call K_READ
+        call kread
         ld hl,m_read
         jp c,.no
         ld a,b
@@ -295,7 +296,7 @@ load:   ld hl,FD_NAME
         jr .second
 .drain: ld de,RUNBUF            ; the rest of a Write file read through: the card can give it all
         ld bc,256
-        call K_READ
+        call kread
         ld hl,m_read
         jp c,.no
         ld a,b
@@ -425,9 +426,20 @@ checkwri:
 .bad:   ld hl,m_notwri
         ret
 
+; K_READ and K_WRITE for Write's loops (each certain to end): bytes moved = busy, not stuck
+kread:  call K_READ
+        ret c
+        ld a,b
+        or c                    ; (carry clear)
+        call nz,K_BUSY
+        ret
+kwrite: call K_WRITE
+        ret c
+        jp K_BUSY
+
 ; BC bytes to DE from the file, all of them: carry if it ends first or fails
 rd:     push bc
-        call K_READ
+        call kread
         pop hl
         ret c
         or a
@@ -796,7 +808,7 @@ loadtxt:ld a,3
         call txstart
 .l:     ld de,RUNBUF
         ld bc,256
-        call K_READ
+        call kread
         ret c
         ld a,b
         or c
@@ -877,7 +889,7 @@ oflush: ld bc,(OPTR)
         or a
         ret nz
         ld de,PSB
-        call K_WRITE
+        call kwrite
         ret nc
         ld a,1
         ld (OERR),a
@@ -932,7 +944,7 @@ save:   ld hl,NAME
         jp c,.fail
         ld de,HEAD
         ld bc,12
-        call K_WRITE
+        call kwrite
         jp c,.fail
         ld a,(NSTY)
         ld l,a
@@ -1047,7 +1059,7 @@ wtable: ld a,h
         pop bc
         push bc
         ld de,NEWBUF
-        call K_WRITE
+        call kwrite
         pop bc
         pop de
         pop hl
@@ -1091,7 +1103,7 @@ wpairs: ld (TMP+4),a
         pop bc
         push bc
         ld de,RUNBUF
-        call K_WRITE
+        call kwrite
         pop bc
         ret c
         ld hl,(CRI)

@@ -28,17 +28,6 @@ busy:   ld a,e
         or a
         ret nz
         jp K_BUSY
-; the same for a search with only the end's return to stop it: not past the text
-pbusy:  ld a,e
-        or a
-        ret nz
-        push hl
-        ld hl,(LEN)
-        or a
-        sbc hl,de
-        pop hl
-        ret c
-        jp K_BUSY
 
 ; HL = a position: A = its page, DE = its offset there. Keeps BC, HL.
 docaddr:ld a,h
@@ -523,6 +512,8 @@ rulfor: push bc
         jr nc,.have
         ld a,1                  ; no room for another: the paragraph keeps the one it has
         ld (RFULL),a
+        xor a
+        ld (RCOK),a             ; (RC holds the new question and the old answer)
         ld a,(RC)
         jr .done
 .have:  ld (RC+2),a

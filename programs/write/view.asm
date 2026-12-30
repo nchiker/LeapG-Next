@@ -426,11 +426,20 @@ status: ld hl,(MSG)             ; what must be said whatever else was
         xor a
         ld (RFULL),a
         ld hl,m_rulers
-.n2:    ld a,(MFAIL)
+.n2:    ld a,h                  ; (a later message, "Not saved" say, goes first)
+        or l
+        jr nz,.n3
+        ld a,(MFAIL)
         or a
         jr z,.n3
         ld hl,m_move
 .n3:    ld (MSG),hl
+        ld hl,(CL)              ; where the line starts: the column
+        call start
+        ld hl,(STLINE)
+        or a
+        sbc hl,de
+        jr nz,.new
         ld hl,STSIG
         ld de,(CL)
         call .w
@@ -445,6 +454,8 @@ status: ld hl,(MSG)             ; what must be said whatever else was
         call .w
         ret z
 .new:   ld hl,(CL)
+        call start
+        ld (STLINE),de
         ld (STSIG),hl
         ld hl,(CUR)
         ld (STSIG+2),hl

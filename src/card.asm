@@ -151,7 +151,6 @@ wloop:  ld hl,(LEFT)
         ld a,d
         or e
         jr z,wloop
-        call K_BUSY             ; (bytes are moving)
         call piece
         ld a,$C7
         out (SELECT),a

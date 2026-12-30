@@ -1008,4 +1008,77 @@ sections.badmove = () => {                         // a refused K_MOVE is said
   must(msg(d), 'Memory error: save as a new file', 'said');
 };
 
+// ---- the second review ---------------------------------------------------------------------------------------------
+const oneEach = () => Array.from({ length: 192 }, (_, i) => [1, 0, i]);
+
+sections.refused = () => {                         // every ruler in use: a refusal is not remembered as an answer
+  const ids = [7, 7, ...Array.from({ length: 192 }, (_, i) => i)];
+  const s = ids.slice(1).map(() => 'p\r').join('') + 'p', a = ids.flatMap((r) => [1, r]);
+  const w = writer({ files: { 'R.WRI': wri2(s, a, [0, 1], oneEach()) } }), { d } = w;
+  load(w, 'r.wri'); d.settle(); w.m.set(s, d.attrs());
+  const { jump, sel } = placer(w);
+  jump(2 * 102); d.ctrl('l'); d.settle();          // found, remembered
+  sel(0, 3); d.ctrl('e'); d.settle();
+  must([d.pairAt(1)[1], d.pairAt(3)[1]], [7, 7], 'refused: both paragraphs keep ruler 7');
+};
+
+sections.pasterulers = () => {                     // a paste that needs a ruler must not take one the text's end uses
+  const ids = Array.from({ length: 192 }, (_, i) => i);
+  const s = ids.slice(1).map(() => 'p\r').join('') + 'p', a = ids.flatMap((r) => [1, r]);
+  const w = writer({ files: { 'R.WRI': wri2(s, a, [0, 1], oneEach()), 'C.WRI': wri2('ab\rcd', [1, 1, 1, 1, 1, 0], [0, 1], [[1, 0, 0], [1, 1, 0]]) } }), { d } = w;
+  load(w, 'c.wri'); d.settle(); d.ctrl('a'); d.ctrl('c'); d.settle();
+  load(w, 'r.wri'); d.settle(); d.ctrl('v'); d.settle(); d.ctrl('s'); d.settle(); d.settle();
+  const f = rawRulers(d.disk.get('R.WRI')), n = d.wd(S.LEN);
+  must([n - 4, n - 2, n].map((i) => [f.of(i).left, f.of(i).al]), [[189, 0], [190, 0], [191, 0]], 'the last paragraphs keep their margins and alignment');
+};
+
+sections.movesaid = () => {                        // the memory message does not cover a later one, and a new text is clean
+  const w = writer(), { d } = w;
+  d.str('abc'); d.ctrl('s'); d.press(['\n']); d.settle();
+  const at = PAGES + 16 * d.w + S.DOCP, was = d.peek(at);
+  d.poke(at, 0); d.chr('d'); d.poke(at, was); d.settle();
+  must(msg(d), 'Memory error: save as a new file', 'said');
+  d.disk.setReadOnly(true); d.ctrl('s'); d.settle(); d.settle();
+  must([msg(d), d.b(S.MODE)], ['Not saved: card full or locked', 5], 'a save that failed is said');
+  d.press(['\n']); d.settle(); d.disk.setReadOnly(false); d.ctrl('s'); d.settle(); must(msg(d), 'Saved', 'and one that worked');
+  d.ctrl('n'); d.settle(); if (d.b(S.MODE)) { d.arm(); d.press(['d']); d.settle(); }
+  d.str('x'); must(msg(d), '', 'a new text starts clean');
+};
+
+sections.column = () => {                          // the status line when only the line's start moves
+  const line = 'iiii iiii iiii iiii iiii iiii iiii iiii iiii iiii ', w = writer(), { d, m } = w;
+  w.str(line.repeat(4));
+  const { sel } = placer(w);
+  let hit = false;
+  for (let a = 0; a < 150 && !hit; a += 3) for (const n of [6, 12, 20]) {
+    sel(a, a + n);
+    const cl = w.lineOf(w.lines(), m.cur), s0 = w.lines()[cl].s;
+    w.bold(); d.settle();
+    const now = w.lines(), c2 = w.lineOf(now, m.cur);
+    if (cl === c2 && now[c2].s !== s0) { hit = true; d.paintOk('the column after bold moved the line'); break; }
+    w.undo();
+  }
+  ok(hit, 'a case found');
+};
+
+sections.stuckfile = () => {                       // a program stuck opening, reading and closing a file is still stopped
+  const w = writer({ files: { 'F.WRI': wri('abc', [1, 1, 1, 1]) } }), { d } = w;
+  const at = d.peek(PAGES + 16 * d.w) * BANK + S.move - 0xA000, name = S.move + 20;
+  const code = [0x21, name & 255, name >> 8, 0xCD, 0xAB, 0x01, 0x11, S.IOBUF & 255, S.IOBUF >> 8, 0x01, 10, 0, 0xCD, 0xAE, 0x01, 0xCD, 0xB1, 0x01, 0x18, 0xEC, ...Buffer.from('F.WRI\0')];
+  d.memory.ram.set(code, at);
+  d.nk[NK.left >> 3] |= 1 << (NK.left & 7); d.run(8); d.nk[NK.left >> 3] &= ~(1 << (NK.left & 7)); d.run(30);
+  ok(d.isOpen(), 'in the loop');
+  d.down(['^', ' ']); d.run(150); d.up(['^', ' ']); d.run(20); d.settle();
+  must([d.isOpen(), d.peek(0xF076)], [false, 0], 'stopped, no file left open');
+};
+
+sections.noend = () => {                           // the search for a paragraph's end stops at the text's end
+  const w = writer(), { d } = w;
+  d.str('abc');
+  d.memory.ram[d.peek(PAGES + 16 * d.w + S.DOCP) * BANK + 6] = 'x'.charCodeAt(0);   // (the end's return gone)
+  d.memory.ram[d.peek(PROGS + 16 * d.w + 2) * BANK + S.CHI - 0xC000] = 0xFF;
+  d.ctrl('e'); d.settle();
+  must([d.pairAt(3)[0], d.attrs()[3] & 0x60], [13, 0x20], 'centred, the end where it belongs');
+};
+
 runSections();

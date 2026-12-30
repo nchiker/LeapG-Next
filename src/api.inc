@@ -141,7 +141,7 @@ NPAGE_MAX  equ 16               ; pages a program may ask for, code and data tog
 ; The file is the base image and then each code page whole (8192 bytes each). Pages are numbered code first, from 0.
 ; version 13 (docs/PROGRAMS.md): what is on the screen already, moved by the chip instead of painted again.
 K_BUSY     equ $01BD            ; (API 14) "still working": the BREAK hold counts from here again. Only at the end of a
-                                ; piece of a loop that is certain to end. K_READ and K_WRITE do it as bytes move.
+                                ; piece of a loop that is certain to end.
 K_SCROLL   equ $01BA            ; IX = my window; HL = x0, DE = x1, B = y0, C = y1 inside it (as K_INVWIN), A = the y that
                                 ; y0 goes to. Carry = not done, paint it as usual (not in front, a menu or box up, outside
                                 ; the window, or something there not yet painted). From key or tick, never draw.

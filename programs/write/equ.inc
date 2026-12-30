@@ -198,6 +198,7 @@ RREAD   equ $D5C0               ; word: runs of attributes read back
 RFULL   equ $D5C2               ; a ruler was wanted and the table is full
 MFAIL   equ $D5C3               ; a K_MOVE was refused
 PCLIP   equ $D5C4               ; word: the clipboard's whole length
+STLINE  equ $D5C6               ; word: where the status's line starts
 ENDV    equ $D600
         ASSERT ENDV <= $D800
         ASSERT SIGS+MAXR*SIGLEN <= PBLOCK && PBLOCK+9 <= STBUF && CRLE+CRMAX*2 <= PSB && PSB+PSBN <= RBUF

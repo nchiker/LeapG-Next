@@ -777,11 +777,12 @@ paste:  ld bc,CLIPCAP           ; anything there?
         add hl,bc
         pop bc
         call docmove
-        call pstyles
-.filled:ld hl,(LEN)
+        ld hl,(LEN)             ; (first: a ruler looked for in there must see the whole text)
         ld de,(PASTEI)
         add hl,de
         ld (LEN),hl
+        call pstyles
+.filled:ld de,(PASTEI)
         ld (UINS),de
         ld hl,0
         ld (E_DEL),hl

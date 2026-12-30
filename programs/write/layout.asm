@@ -236,7 +236,13 @@ lineof: ld (LNPOS),hl
 ; ---- paragraphs -----------------------------------------------------------------------------------------------------
 ; HL = a position: DE = the next return from it, or LEN
 paraend:ex de,hl
-.l:     call pbusy
+.l:     push hl                 ; never past the end, whatever is there
+        ld hl,(LEN)
+        or a
+        sbc hl,de
+        pop hl
+        jr c,.past
+        call busy
         push bc
         call getc
         pop bc
@@ -244,6 +250,8 @@ paraend:ex de,hl
         ret z
         inc de
         jr .l
+.past:  ld de,(LEN)
+        ret
 ; HL = a position: HL = where its paragraph starts
 parastart:
 .l:     ld a,h

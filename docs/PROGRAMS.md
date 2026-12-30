@@ -101,7 +101,7 @@ BREAK/Esc held while it prints cancels: the new file is dropped (an older one st
 
 **Long work (API 14).** A routine that runs for a second while BREAK/Esc is held is taken to be stuck. `K_BUSY` says it is
 not: call it only at the end of a piece (256 characters, 128 lines) of a loop that is certain to end, never inside
-`K_MOVE`. `K_READ` and `K_WRITE` do it themselves as bytes move.
+`K_MOVE`. For a file read or written in pieces, call it after each piece in your own loop.
 
 **Painting less.** In `draw`, `K_PAINTING` gives B = the first `GA y` unit of the screen being painted, C = the one after
 the last: skip what lies outside (your window's y is `IX+WIN_Y`).
