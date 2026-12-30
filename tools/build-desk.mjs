@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-const FBANK0 = 10;               // as in tools/ffonts.mjs
+const FBANK0 = 14;               // as in tools/ffonts.mjs
 const root = fileURLToPath(new URL('..', import.meta.url));
 const at = (p) => root + p;
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit' });
@@ -22,7 +22,7 @@ asm(['-Isrc', '-DSECOND', '-DOUT="build/desk/prog1.bin"', 'programs/counter.asm'
 // the loader saves to build/HOME.ROM, which the drawing tests own: keep theirs
 let other = null;
 try { other = readFileSync(at('build/HOME.ROM')); } catch {}
-asm(['-DNBANKS=10', 'src/loader.asm']);
+asm(['-DNBANKS=14', 'src/loader.asm']);
 const home = readFileSync(at('build/HOME.ROM'));
 run('node', ['tools/gen-showpiece.mjs']);
 asm(['-Isrc', '-DOUT="build/desk/show.bin"', 'programs/showpiece.asm']);
@@ -38,7 +38,7 @@ for (const [name, file, flags] of [['COUNTER', 'counter', []], ['COUNTER2', 'cou
   while (end > 22 && !image[end - 1]) end--;
   writeFileSync(at(`build/lgp/${name}.LGP`), image.subarray(0, end));
 }
-// after them, from command bank 10 (tools/ffonts.mjs, FBANK0), the fonts of G_FTEXT: the loader does not copy those
+// after them, from command bank 14 (tools/ffonts.mjs, FBANK0), the fonts of G_FTEXT: the loader does not copy those
 const fonts = readFileSync(at('build/ffont.bin'));
 const banks = Buffer.concat([...['kernel', 'prog0', 'prog1', 'files'].map((n) => readFileSync(at('build/desk/' + n + '.bin'))), fonts]);
 if (banks.length !== FBANK0 * 8192 + fonts.length) throw new Error('banks: ' + banks.length);

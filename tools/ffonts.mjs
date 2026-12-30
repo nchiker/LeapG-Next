@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
-export const FBANK0 = 10;
+export const FBANK0 = 14;
 const DIR = '/usr/share/consolefonts/', BANK = 8192;
 
 function psf(name) {

@@ -17,7 +17,7 @@ const ROWS = ['^zxcv', 'asdfg', 'qwert', '12345', '09876', 'poiuy', '\nlkjh', ' 
 const key = (ch, down) => { const r = ROWS.findIndex((s) => s.includes(ch)), b = ROWS[r].indexOf(ch); if (down) m.keyboard.matrix[r] &= ~(1 << b) & 0xFF; else m.keyboard.matrix[r] |= 1 << b; };
 const press = (keys, n = 6) => { for (const k of keys) key(k, true); run(n); for (const k of keys) key(k, false); run(20); };
 const open = (w) => R[WINS + 16 * w + 9];
-const keysOf = (w) => { const at = (10 + w) * 8192; return m.added.memory.ram[at] | (m.added.memory.ram[at + 1] << 8); };
+const keysOf = (w) => { const at = (14 + w) * 8192; return m.added.memory.ram[at] | (m.added.memory.ram[at + 1] << 8); };
 const state = () => m.cpu.state;
 const inIdle = () => { let n = 0; for (let i = 0; i < 20; i++) { m.runFrame(); const s = state(); if (s.pc >= sym.get('IDLE') && s.pc <= sym.get('IDLE') + 16) n++; } return n > 10; };
 

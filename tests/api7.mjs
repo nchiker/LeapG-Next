@@ -13,7 +13,7 @@ const UI = read('build/font.bin');                                  // the bar's
 const uiw = (s) => [...s].reduce((a, c) => a + UI[c.charCodeAt(0) - 32], 0);
 const IDLE = sym.get('IDLE'), NTITLE = 0x6D01, BARX = 0x6D03, CLIPLEN = 0x6D22, CURCOL = 0xE05E;
 const bank = (d) => d.m.added.commands.read(0x32);                  // the command bank over slot 1, $FF = none
-const CX = 0xE010, GA = 0xE000, TEXT = 0x6100;
+const CX = 0xE010, GA = 0xE000, TEXT = 0x6900;                 // free kernel RAM, between the printing buffer and the menus' labels
 const barX = (titles) => { const out = []; let x = 16; for (const t of titles) { out.push(x); x += uiw(t) + 20; } out.push(x + 4); return out; };
 const DEFAULT = ['Leap', 'File', 'Edit', 'View'], SEVENBAR = ['Leap', 'File', 'Edit', 'Style', 'View'], OTHERBAR = ['Leap', 'Toys', 'View'];
 const ITEMS = [

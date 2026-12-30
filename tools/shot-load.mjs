@@ -25,7 +25,7 @@ function shot(name) {
 }
 const state = () => 'open ' + [...R.slice(0xE1E0, 0xE1E0 + R[0xF000])] + ' pc=' + m.cpu.state.pc.toString(16);
 press(['^', 'o']); console.log(state()); shot('load-1');
-const P = m.added.memory.ram, B = 12 * 8192;
+const P = m.added.memory.ram, B = 16 * 8192;       // the third built-in's data bank
 console.log('count', P[B], Buffer.from(P.slice(B + 0x100, B + 0x120)).toString('latin1').replace(/\0/g, '.'), '|', Buffer.from(P.slice(B + 0x800, B + 0x830)).toString('latin1').replace(/[\0-\x1f]/g, '.'));
 press(['\n']); console.log(state()); press(['b']); shot('load-2');
 press(['3']); press(['j']); press(['\n']); console.log(state()); press(['^', '6'], 40); press(['^','5'],40); shot('load-3');

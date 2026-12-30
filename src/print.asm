@@ -18,6 +18,7 @@ PSTY    equ PRV+16              ; the run's style
 PCOL    equ PRV+17
         ASSERT PCOL < MBUF
 
+        MODULE prt
 K_PRINT:ld e,(hl)
         inc hl
         ld d,(hl)
@@ -297,4 +298,4 @@ ps_2:
         db "/R{/CU exch def /CS exch def FN exch get /CF exch def /str exch def",10
         db "0 1 str length 1 sub{str exch 1 getinterval Add}for}def",10
         db "/E{N 0 eq{/mx CS def Down}{N Emit}ifelse}def",10,0
-
+        ENDMODULE

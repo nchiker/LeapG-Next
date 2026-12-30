@@ -1,5 +1,6 @@
 ; The desktop kernel, phase 2a (docs/CONTEXTS.md): resident programs, overlapping windows repainted by visible
-; rectangles. Slots 0-3: this and the drawing layer. 4-5: the program being called. 6: its data. 7: records and stack.
+; rectangles. Slots 0-1 and $6000-$67FF: this and the drawing layer;
+; 2: an overlay of it (src/overlay.asm). 4-5: the program being called. 6: its data. 7: records and stack.
 ; Coordinates are logical (x 0-511, y 0-191, a y unit two lines). Rectangles are half open: x0, x1 (words), y0, y1.
         DEVICE NOSLOT64K
 SELECT  equ $27
@@ -9,7 +10,8 @@ NPROG   equ 3                   ; built in; window n belongs to program n, and N
 NWIN    equ 14
 FILESW  equ 2                   ; the built-in "Open a program"
 NBANK   equ 64                  ; added banks in 512K
-POOL    equ 4+3*NPROG           ; the first that a loaded program may take
+KBANKS  equ 8                   ; the kernel's: 0-3 as above (2 is the SYS overlay), 4-7 the other overlays
+POOL    equ KBANKS+3*NPROG      ; the first that a loaded program may take (the built-ins: 2 of code each, then 1 of data)
 MAXD    equ 8
 
 DONE    equ $E046
@@ -111,11 +113,11 @@ LTY     equ $E5DD
         org $0000
         di
         ld sp,$FF00
-        jp start
+        jp sys.start
         ds $38-$,0
         jp isr
         ds $40-$,0
-        jp start
+        jp sys.start
 isr:    push af
         push hl
         in a,(SELECT)           ; G_FTEXT may have a command bank over slot 1, where the kernel is needed: register $32 is
@@ -209,7 +211,7 @@ isr:    push af
         ENTRY api.K_WOPEN, K_WOPEN
         ENTRY api.K_WRITE, K_WRITE
         ENTRY api.K_WCLOSE, K_WCLOSE
-        ENTRY api.K_PRINT, K_PRINT
+        ENTRY api.K_PRINT, x_print
         ENTRY api.K_PAINTING, K_PAINTING
         ENTRY api.K_UIAT, ui_at
         ENTRY api.K_UIFILL, ui_fill
@@ -221,10 +223,10 @@ isr:    push af
         ENTRY api.K_UIBAR, ui_bar
         ENTRY api.K_UIDEC, ui_dec
         ENTRY api.K_UICAT, ui_cat
-        ENTRY api.K_FDOPEN, fd_open
-        ENTRY api.K_FDDRAW, fd_draw
-        ENTRY api.K_FDKEY, fd_key
-        ENTRY api.K_FDFIND, fd_find
+        ENTRY api.K_FDOPEN, x_fd_open
+        ENTRY api.K_FDDRAW, x_fd_draw
+        ENTRY api.K_FDKEY, x_fd_key
+        ENTRY api.K_FDFIND, x_fd_find
         ENTRY api.K_ENDINGS, K_ENDINGS
         ENTRY api.K_ROOM, K_ROOM
         ENTRY api.K_DIALOG, K_DIALOG
@@ -237,94 +239,6 @@ K_VERSION:
 
         INCLUDE "ftext.asm"     ; its reader must be below $2000
 
-start:  di
-        ld sp,$FF00
-        im 1
-        xor a
-        ld (DONE),a
-        inc a                   ; the border: palette entry 1, the desk blue (mode 5 draws it through the palette)
-        out ($FE),a
-        dec a
-        ld hl,ZCNT              ; kernel variables
-        ld de,ZCNT+1
-        ld bc,$FF
-        ld (hl),a
-        ldir
-        ld hl,WINS              ; and those in the other pages of slot 7
-        ld de,WINS+1
-        ld bc,$3FF
-        ld (hl),a
-        ldir
-        ld hl,PEND
-        ld de,PEND+1
-        ld bc,$FF
-        ld (hl),a
-        ldir
-        ld hl,DLG               ; the dialog's, the zoom's
-        ld de,DLG+1
-        ld bc,$E600-DLG-1
-        ld (hl),a
-        ldir
-        ld hl,KV                ; API 7's variables
-        ld de,KV+1
-        ld bc,$1FF
-        ld (hl),0
-        ldir
-        ld hl,BMAP              ; the kernel's and the built-in programs' banks are taken
-        ld b,POOL
-.bm:    ld (hl),1
-        inc hl
-        djnz .bm
-        ld ix,PROGS
-        ld de,16
-        ld c,4                  ; code banks
-        ld b,NPROG
-.pt:    ld (ix+0),c
-        inc c
-        ld (ix+1),c
-        inc c
-        ld a,4+2*NPROG+NPROG
-        sub b
-        ld (ix+2),a
-        add ix,de
-        djnz .pt
-        call G_INIT
-        call settheme           ; the first colour's own blue, with or without a settings file
-        REG $62,1               ; sprites' see-through colour
-        call ptrinit
-        call sprites_off
-        xor a                   ; each program: its data bank cleared, then init
-.p:     push af
-        call mapprog
-        pop af
-        push af
-        call header
-        pop af
-        push af
-        call startprog
-        pop af
-        inc a
-        cp NPROG
-        jr c,.p
-        ld a,1                  ; both windows open, the first in front
-        call k_open
-        xor a
-        call k_open
-        ei
-        ld a,1
-        ld (BOOTING),a
-        call loadcfg            ; as it was left
-booted: xor a
-        ld (DCNT),a
-        ld (DIRTY),a
-        ld a,(BOOTING)
-        cp 2
-        call z,dirty            ; a program was stopped on the way: leave it out from now on
-        xor a
-        ld (BOOTING),a
-        call K_PAINTALL
-        ld a,$A5
-        ld (DONE),a
 IDLE:   halt
         call keys
         call pointer
@@ -335,13 +249,13 @@ IDLE:   halt
         ld a,(DLG)              ; and so is a dialog that is up
         cp 3
         jr c,.run
-        call dlgflush
+        call x_dlgflush
         jr IDLE
 .run:   call closeme
         call pending
         call ticks
         call flush
-        call dlgopen
+        call x_dlgopen
         jr IDLE
 
 setreg: ld a,b
@@ -412,6 +326,8 @@ startprog:
 
 ; BREAK held: close the stuck program's window, start the program afresh and paint everything
 recover:ld sp,$FF00
+        ld a,OVB_SYS            ; an overlay call may have been dropped with the stack
+        call ovmap
         xor a
         ld (INPROG),a
         ld (BRKN),a
@@ -469,10 +385,10 @@ recover:ld sp,$FF00
         jp z,IDLE
         ld a,2                  ; stopped while starting: the rest is still to be put back
         ld (BOOTING),a
-        ld hl,booted
+        ld hl,sys.booted
         push hl
         ld a,(RIDX)
-        jp loadcfg.e
+        jp sys.loadcfg.e
 
 ; A = window: IX = its record
 winrec: add a,a
@@ -1507,7 +1423,7 @@ deskdraw:
         call G_SETPAIR
         xor a
 .title: push af
-        call drawtitle
+        call x_drawtitle
         pop af
         inc a
         ld hl,NTITLE
@@ -1586,7 +1502,7 @@ K_PAINTALL:
         ld de,512
         ld bc,184*256+192
         call msgstrip
-.d:     jp dlgredraw
+.d:     jp x_dlgredraw
 .w:     or a
         ret z
         dec a
@@ -2187,7 +2103,7 @@ keys:   call edmode
         ld a,c
         cp b
         ret z
-        jp dlgkeys
+        jp x_dlgkeys
 .nodlg: ld a,c
         cp b
         call nz,msgclear
@@ -2200,7 +2116,7 @@ keys:   call edmode
         ret z
         ld a,1                  ; and it does nothing more while it stays down
         ld (SWALLOW),a
-        jp menuclose
+        jp x_menuclose
 .nomenu:ld a,c
         cp 'a'+128              ; a character or a capital, and the front program wants them all: it is the program's
         jr nc,.cap
@@ -2648,11 +2564,8 @@ ticks:  ld a,(FRAMES)
         INCLUDE "settings.asm"
         INCLUDE "load.asm"
         INCLUDE "pointer.asm"
-        INCLUDE "menu.asm"
         INCLUDE "sprites.asm"
-        INCLUDE "api7.asm"
-        INCLUDE "print.asm"
-        INCLUDE "filedlg.asm"
+        INCLUDE "ui.asm"
         INCLUDE "dialog.asm"
 
 ; HL = a number: five digits at DE
@@ -2685,7 +2598,39 @@ K_PAINTING:
         rr l
         ld c,l
         ret
-        ASSERT $ <= PRBUF
-        ds $8000-$,0
-        SAVEBIN "build/desk/kernel.bin",0,$8000
+        ASSERT $ <= $4000       ; resident, part 1: slots 0 and 1. Slot 2 is the overlays' window
+        DISPLAY "resident 1: ", /D, $4000-$, " bytes free"
 
+        org $6000               ; resident, part 2: up to the printing buffer
+        INCLUDE "overlay.asm"
+        INCLUDE "api7.asm"
+        ASSERT $ <= PRBUF
+        DISPLAY "resident 2: ", /D, PRBUF-$, " bytes free"
+
+; ---- the overlays: SYS is at its own address (bank 2); the others are assembled for $4000 and laid after the kernel
+        org $4000
+        MODULE sys
+        INCLUDE "boot.asm"
+        INCLUDE "cfg.asm"
+        INCLUDE "menu.asm"
+        ENDMODULE
+        ASSERT $ <= $6000
+        DISPLAY "overlay SYS: ", /D, $6000-$, " bytes free"
+
+        org $8000
+        DISP $4000
+        MODULE box
+        INCLUDE "filedlg.asm"
+        INCLUDE "boxui.asm"
+        ENDMODULE
+        ASSERT $ <= $6000
+        DISPLAY "overlay BOX: ", /D, $6000-$, " bytes free"
+        ENT
+
+        org $A000
+        DISP $4000
+        INCLUDE "print.asm"
+        ASSERT $ <= $6000
+        DISPLAY "overlay PRINT: ", /D, $6000-$, " bytes free"
+        ENT
+        SAVEBIN "build/desk/kernel.bin",0,$10000        ; banks 0-7 (the spare overlays 6 and 7 are zeros)

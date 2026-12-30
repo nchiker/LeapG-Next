@@ -10,14 +10,20 @@ removes stack switching altogether. Cost: a dialog that waits for an answer must
 ## Memory
 | Slot | Address | Holds |
 |---|---|---|
-| 0-1 | `$0000` | kernel: interrupt, loop, windows (write protected) |
-| 2-3 | `$4000` | drawing layer, font, icons |
+| 0-1 | `$0000` | kernel, resident: interrupt, loop, windows, drawing (write protected) |
+| 2 | `$4000` | a kernel overlay (`src/overlay.asm`); SYS at rest |
+| 3 | `$6000` | `$6000-$67FF` kernel, resident; above it the kernel's buffers |
 | 4-5 | `$8000` | the program being called: code |
 | 6 | `$C000` | its data |
 | 7 | `$E000` | window records, damage list, drawing variables, the one stack |
 
-- `BANKS.BIN` holds the kernel (command banks 0-3), then two code banks for each program. The loader copies them all to added
-  RAM and gives each program a zeroed data bank.
+- `BANKS.BIN` holds the kernel (command banks 0-3), its other overlays (4-7), two code banks for each built-in program
+  (8-13), then the fonts (14 up). The loader copies 0-13 to the same added banks; added banks 14-16 are the built-ins' data.
+- **Overlays** (8K, in slot 2): SYS (bank 2: start, settings, menus), BOX (4: dialogs, the file list), PRINT (5), 6-7
+  spare. Each is an assembler module, so a name in one cannot be used from outside by accident. Resident code and other
+  overlays call in by the `x_` entries (`ov_xxx` maps, calls, maps back; calls nest); an overlay calls resident code
+  directly. A pointer kept after a call is to resident text. The interrupt never touches slot 2, and BREAK's way out,
+  which drops the stack, shows SYS again.
 - A program table in slot 7: for each program its three banks. **Calling a program** = write slots 4-6, then call; they are left mapped, and every call maps its own first. The
   interrupt handler touches only slots 0 and 7 and restores register `$27`'s selection.
 

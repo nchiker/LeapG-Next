@@ -23,7 +23,7 @@ const PLANT = process.env.PLANT === '1';
 // ---- memory facts
 const DONE = 0xE046, FRAMES = 0xE044, ZCNT = 0xF000, DCNT = 0xF009, TICKS = 0xF061, TSEEN = 0xF062, ZLIST = 0xE1E0;
 const WINS = 0xE100, PROGS = 0xE200, BMAP = 0xE2E0, PEND = 0xE700;
-const NPROG = 3, NWIN = 14, POOL = 13, NBANK = 64, BANK = 8192;
+const NPROG = 3, NWIN = 14, POOL = 17, NBANK = 64, BANK = 8192;
 const PICTURE = 512 * 384 / 2, STRIP = 368 * 256, STACK_LO = 0xF100;
 
 // ---- programs
@@ -134,7 +134,7 @@ function boot(disk, { wait = true, seed = 1 } = {}) {
   const bmap = () => bytes(BMAP, NBANK);
   const banksOf = (w) => bytes(PROGS + 16 * w, 3);
   const data = (w) => { const at = peek(PROGS + 16 * w + 2) * BANK, r = memory.ram; return { keys: r[at] | (r[at + 1] << 8), secs: r[at + 2] | (r[at + 3] << 8) }; };
-  // the bank map must say exactly: 0-12 taken, and three banks for each loaded window, and nothing else
+  // the bank map must say exactly: 0-16 taken, and three banks for each loaded window, and nothing else
   const banksRight = (what) => {
     const want = Array.from({ length: NBANK }, (_, i) => (i < POOL ? 1 : 0)), used = new Set();
     for (let w = 0; w < NWIN; w++) {

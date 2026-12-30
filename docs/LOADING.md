@@ -17,7 +17,7 @@ than the kernel's. On the board `c:` files are sent with `node tools/fpga-send.m
 
 ## Kernel
 - 14 windows. Window n is program n. 0-2 are built in (Counter, the showpiece or a second Counter, Open a program).
-- Added banks: 0-3 kernel, 4-9 built-in code, 10-12 their data, **13-63 the pool** (3 banks a loaded program: 17 would fit,
+- Added banks: 0-7 kernel (with its overlays), 8-13 built-in code, 14-16 their data, **17-63 the pool** (3 banks a loaded program: 15 would fit,
   the window table allows 11).
 - Count first, then take: a refusal changes nothing.
 - Slot 7: window records `$E100`, front order `$E1E0`, program table `$E200`, bank map `$E2E0`, titles `$E320-$E4DF`,

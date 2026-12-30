@@ -1,15 +1,17 @@
 # Making room for stages 2-7 (Opus advice on 8937b21, 2026-12-29; sizes are estimates until built)
 
-Kernel about 909 bytes free below `$6800`, Write about 623. Added memory is plentiful; only addresses are short.
+Before step 2 the kernel had about 700 bytes free below `$6800`, Write about 623. Added memory is plentiful; only addresses are short.
 
 ## Order
 1. Stage 1 review fixes, push.
-2. **Kernel overlays in slot 2** (`$4000-$5FFF`), no change in behaviour. Resident: slots 0-1 and `$6000-$67FF`.
-   Overlays of 8K: BOOT (= bank 2, already mapped by the loader), BOX (dialogs, file list), PRINT, one spare. The
-   interrupt never runs from slot 2. One resident `ovcall` saves, maps, calls, restores. Overlays call resident code
-   directly and each other only through `ovcall`; pointers kept after a call must be to resident text; `G_TEXT`'s 96
-   advances stay resident. Built with `DISP $4000` in one assembly. Banks: kernel 0-3, overlays 4-7, built-in code 8-13,
-   data 14-16, `POOL`=17, loader `NBANKS`=14 and `FBANK0`=14; change build-desk, ffonts, start and test constants together.
+2. **Kernel overlays in slot 2** (done; `src/overlay.asm`, `docs/CONTEXTS.md`). Free: resident 540 (below `$4000`) and
+   1001 (`$6000-$67FF`), SYS 6246, BOX 3353, PRINT 5737, banks 6-7 whole. Differences from the advice:
+   - SYS (bank 2) holds the start, the settings and the **menus** as well: with BOX and PRINT alone resident had less room
+     than before. It is shown at rest.
+   - Three `ov_` entries and a target word stand for `ovcall` with a bank number. Calls nest.
+   - The editors' drawing helpers (`ui_`, `K_ENDINGS`, `K_ROOM`) stay resident (`src/ui.asm`): programs call them while
+     drawing. So do the dialog calls and `dbreak`.
+   - `DISP $4000` is for BOX and PRINT only; SYS is at its own address.
 3. **Bigger programs:** clipboard into a kernel bank; streamed card read (`K_ROPEN`, `K_READ`, `K_RCLOSE`); LGP format 2
    (`LX`: extra code and data banks, checked before any is taken); `BMAP` records the owning window; per-program page
    table at `$6F00`; `K_BANK` (show my page in slot 5) and `K_MOVE` (DMA between my pages). Base slot 5 is mapped at each

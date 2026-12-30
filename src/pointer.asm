@@ -296,10 +296,10 @@ K_MOUSE:ld hl,(MOUSEX)
 ; ---- the main loop's part ------------------------------------------------------------------------------------------
 pointer:ld a,(MENU)
         or a
-        jp nz,menustep
+        jp nz,x_menustep
         ld a,(DLG)
         cp 3
-        jp nc,dlgstep
+        jp nc,x_dlgstep
         ld a,(CLICK)
         or a
         jr z,dragstep
@@ -456,13 +456,13 @@ press:  ld hl,(CY)
         cp 8                    ; the menu bar
         jr nc,.win
         ld hl,(CX)
-        call titleat
+        call x_titleat
         ret c
         ld hl,MFIRST
         ld (hl),1
         ld hl,MHELD
         ld (hl),1
-        jp menuopen
+        jp x_menuopen
 .win:   ld b,0                  ; the place in the list
 .w:     ld a,(ZCNT)
         cp b

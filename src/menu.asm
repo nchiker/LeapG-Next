@@ -1,33 +1,7 @@
 ; Pull-down menus (docs/MENUS.md). A menu is modal: while one is open no program runs and nothing is repainted; closing
 ; it damages what it covered. A press on a title opens it; letting go over a row chooses it, as does a later click.
-MENU    equ $E7E0               ; 0 none, else 1-4
-MSEL    equ $E7E1               ; the row under the pointer, 255 none
-MFIRST  equ $E7E2               ; the button that opened it is still its first
-MHELD   equ $E7E3               ; the button as last seen
-MN      equ $E7E4               ; rows
-SWALLOW equ $E7EA               ; the key that put a menu away is still down
-MX0     equ $E7E6               ; word
-MW      equ $E7E8               ; word
-MITEMS  equ $F080               ; NROWS x 4: the label's address, its length, what it does
-NROWS   equ 20
-        ASSERT MITEMS+NROWS*4 <= $F0E0 && 1+NWIN <= NROWS
-NMENU   equ 4                   ; the kernel's own titles; a program with menus has up to 4 between Leap and View
-A_PROG  equ 4                   ; a program's item: its code is in RCODE
-A_OPEN  equ 1
-A_CLOSE equ 2
-A_THEME equ 3
-A_WIN   equ $10                 ; + window: raise or open it
+; (its equates are resident, src/api7.asm; the SYS overlay holds the rest)
 
-titlex: dw 16, 68, 114, 163, 216        ; where each title starts, and the end of the last
-titles: dw t_leap, t_file, t_edit, t_view
-t_leap: db 4,"Leap"
-t_file: db 4,"File"
-t_edit: db 4,"Edit"
-t_view: db 4,"View"
-i_open: db 15,"Open a program."
-i_close:db 12,"Close window"
-i_none: db 11,"Nothing yet"
-i_theme:db 11,"Desk colour"
 
 ; A = a title in the bar (barbuild): at its place, in the pair set
 drawtitle:

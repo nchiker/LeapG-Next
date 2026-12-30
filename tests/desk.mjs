@@ -20,7 +20,7 @@ for (const line of readFileSync(resolve(root, 'build/desk/desk.sym'), 'utf8').sp
 const sym = (n) => { if (!symbols.has(n)) throw new Error('desk.sym has no symbol ' + n); return symbols.get(n); };
 const IDLE = sym('IDLE'), DONE = sym('DONE'), PAINTALL = sym('K_PAINTALL');
 const FRAMES = 0xE044, ZCNT = 0xF000, ZLIST = 0xE1E0, TICKS = 0xF061, TSEEN = 0xF062, WINS = 0xE100;
-const PICTURE = 512 * 384 / 2, BANK = 8192, DATA0 = 10;                   // added RAM banks 10, 11: the programs' data
+const PICTURE = 512 * 384 / 2, BANK = 8192, DATA0 = 14;                   // added RAM banks 14, 15: the programs' data
 const STACK_LO = 0xF100;                                                 // nothing but the stack from here to $FF00
 const ROM = { home: read('build/desk/HOME.ROM'), ex: read('vendor/hw-core/roms/ts2068-1.rom'), commands: read('build/desk/BANKS.BIN') };
 const SLOTS = { rom: 'stock-commands', speed: 8, contention: 'measured', memory: 'plus-512k', video: 'scld2', sound: 'ay-8912', extras: 'none' };

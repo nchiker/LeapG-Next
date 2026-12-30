@@ -8,6 +8,25 @@ NPMENU  equ 4                   ; a program's menus
 NITEMS  equ 18                  ; items in one
 TMAX    equ 15                  ; letters of a menu's title
 
+; the menus' (src/menu.asm)
+MENU    equ $E7E0               ; 0 none, else 1-4
+MSEL    equ $E7E1               ; the row under the pointer, 255 none
+MFIRST  equ $E7E2               ; the button that opened it is still its first
+MHELD   equ $E7E3               ; the button as last seen
+MN      equ $E7E4               ; rows
+SWALLOW equ $E7EA               ; the key that put a menu away is still down
+MX0     equ $E7E6               ; word
+MW      equ $E7E8               ; word
+MITEMS  equ $F080               ; NROWS x 4: the label's address, its length, what it does
+NROWS   equ 20
+        ASSERT MITEMS+NROWS*4 <= $F0E0 && 1+NWIN <= NROWS
+NMENU   equ 4                   ; the kernel's own titles; a program with menus has up to 4 between Leap and View
+A_PROG  equ 4                   ; a program's item: its code is in RCODE
+A_OPEN  equ 1
+A_CLOSE equ 2
+A_THEME equ 3
+A_WIN   equ $10                 ; + window: raise or open it
+
 NTITLE  equ KV+1                ; titles in the bar
 BARPROG equ KV+2                ; 1 = they are a program's
 BARX    equ KV+3                ; 7 words: where each starts, and the end of the last
@@ -141,6 +160,20 @@ umin_bc:push hl
         ret
 
 ; ---- the bar ----
+; the words of the bar and the menus: resident, as pointers to them are kept (BARS, MITEMS)
+titlex: dw 16, 68, 114, 163, 216        ; where each title starts, and the end of the last
+titles: dw t_leap, t_file, t_edit, t_view
+t_leap: db 4,"Leap"
+t_file: db 4,"File"
+t_edit: db 4,"Edit"
+t_view: db 4,"View"
+i_open: db 15,"Open a program."
+i_close:db 12,"Close window"
+i_none: db 11,"Nothing yet"
+i_theme:db 11,"Desk colour"
+
+i_blank:db 0
+
 ; HL = the front window's menu block, A = the window; carry = it has none. Keeps IX.
 frontmenu:
         ld a,(ZCNT)
@@ -490,7 +523,7 @@ progrows:
         push de
         push hl
         ex de,hl
-        call item               ; HL = the label, C = what it does
+        call x_item               ; HL = the label, C = what it does
         pop hl
         pop de
         ex de,hl
@@ -513,17 +546,16 @@ progrows:
         ld (hl),4
         ld hl,i_blank
         ld c,0
-        call item
+        call x_item
 .close: ld hl,i_close
         ld c,A_CLOSE
-        jp item
+        jp x_item
 .any:   ld a,(MN)
         or a
         ret nz
         ld hl,i_none
         ld c,0
-        jp item
-i_blank:db 0
+        jp x_item
 
 ; a program's item has been chosen (row MSEL): its key, with A = 3
 progpick:

@@ -1,5 +1,5 @@
-; HOME.ROM of the desktop set (docs/DRAWING.md): checks the parts, copies the four command banks (BANKS.BIN) into added
-; RAM banks 0-3, maps them in slots 0-3 and jumps to $0040. From then on nothing runs from a ROM, so no ROM hook is armed.
+; HOME.ROM of the desktop set (docs/DRAWING.md): checks the parts, copies the command banks of BANKS.BIN into added
+; RAM from bank 0, maps banks 0-3 (the kernel; 2 is the SYS overlay) in slots 0-3 and jumps to $0040. From then on nothing runs from a ROM, so no ROM hook is armed.
         DEVICE NOSLOT64K
 SELECT  equ $27
 DATA    equ $2F

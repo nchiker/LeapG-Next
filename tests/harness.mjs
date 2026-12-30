@@ -21,7 +21,7 @@ export const DBTY = 0xE532, DIY = 0xE531, DFY = 0xE530, DTX = 0xE533, DXS = 0xE5
 
 export const DONE = 0xE046, ZCNT = 0xF000, DCNT = 0xF009, TSEEN = 0xF062, THEME = 0xF077, ZLIST = 0xE1E0, WINS = 0xE100;
 export const PROGS = 0xE200, BMAP = 0xE2E0, PEND = 0xE700, PX = 0xE730, PY = 0xE732, DRAG = 0xE73D, MENU = 0xE7E0, MSEL = 0xE7E1, MN = 0xE7E4, MX0 = 0xE7E6, MW = 0xE7E8;
-export const NPROG = 3, NWIN = 14, POOL = 13, NBANK = 64, BANK = 8192, PICTURE = 512 * 384 / 2, STACK_LO = 0xF100;
+export const NPROG = 3, NWIN = 14, POOL = 17, NBANK = 64, BANK = 8192, PICTURE = 512 * 384 / 2, STACK_LO = 0xF100;
 
 mkdirSync(root + 'build/fixtures', { recursive: true });
 export function assemble(name, src, flags = []) {
