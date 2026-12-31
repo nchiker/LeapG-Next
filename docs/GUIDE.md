@@ -1,0 +1,97 @@
+# Using the LeapG desktop
+
+A short guide to the desktop on the FPGA machine (Tang Nano 20K).
+
+**It is largely untested on the board.** Most of what follows was built and tested in the lab (the simulator) or read from
+the code. On the board the desktop has been seen to start and the owner has used it with a mouse; most programs and most
+of this page have not been checked there one by one (`docs/RUNBOOK.md`).
+
+## Starting it
+1. The card needs the set in `ROMS/LEAPG`, the programs (`*.LGP`) in `FILES` (the machine's `c:` drive), and
+   `ROMS/STORAGE.BIN`. Sending them: `docs/RUNBOOK.md`, "Send a build to the card".
+2. In the board's menu, press the number of **LeapG desktop**.
+
+The desktop comes back as you left it: desk colour, window places, and the programs that were open. It saves this to
+`LEAPG.CFG` on the card a few seconds after a change. A program you close forgets its place.
+
+## Returning to the board's menu
+Hold the board's button **S1 for 2 seconds**. (A short press resets the machine.) The desktop does not ask first: **save
+your work before you do this**. Anything not saved to the card is lost.
+
+## Pointer and keys
+- **Mouse:** move and click with the left button. The right button does nothing.
+- **Without a mouse:** the arrow keys move the pointer; **Alt** or **F1** is the button.
+- A PC keyboard's **Shift** is the 2068's CAPS SHIFT, the **left Ctrl** is SYMBOL SHIFT, **Esc** is BREAK.
+- Shortcuts that a menu shows as "Ctrl N" and so on use the **right Ctrl** key.
+
+| Keys | Does |
+|---|---|
+| Shift + O, or `3` | open "Programs" |
+| `1`, `2` | bring Counter or Harbour (the two built-ins) to the front, reopening it if closed |
+| `x` | close the front window |
+| `o` / `p` | narrower / wider |
+| `q` / `a` | shorter / taller |
+| Shift + C | next desk colour (the border follows) |
+| Esc (or Shift + Space), held about a second | stop a program that has stopped responding |
+
+A program that takes every key for itself (Calculator, Notepad, Write, Paint, Files, Key Caps) receives `1 2 3 x o p q a` while
+it is in front: use the pointer then.
+
+The code also moves the front window with CAPS SHIFT + `5 6 7 8`. A USB keyboard appears unable to type those (Shift with
+a digit sends the PC sign, such as `%`), so **move windows with the pointer**.
+
+## Windows
+- Click a window to bring it to the front.
+- Drag the title bar to move it; drag the bottom right corner to size it.
+- The box at the left of the title bar closes it. The box at the right, or a double click on the title, fills the screen
+  under the menu bar; the same again puts it back.
+- Dialog boxes: Enter presses the default button (heavy border), Esc cancels. A click counts only once the box has been up
+  for half a second.
+
+## Menus
+Press on a title in the bar, then release on a row (or release on the bar and click a row). A press elsewhere, or any key,
+puts the menu away. Programs pause while a menu is open.
+
+- **Leap:** Programs..., Counter, Harbour.
+- **View:** desk colour, and the open windows (choose one to bring it to the front).
+- **File:** Close window. **Edit:** nothing yet. A program with menus of its own shows them between Leap and View in
+  place of these two, and "Close window" goes at the end of its first one.
+
+## Programs
+"Programs" shows the card's programs as icons. Click one to choose it; double click or Enter opens it. `J` and `K` choose
+the next and previous; with a mouse the arrows move about the grid. `R` reads the card again. If they do not all fit,
+make the window bigger or use its scroll bar. A message at the bottom of the screen says why if a program cannot open.
+
+| Program | |
+|---|---|
+| **Calculator** | Click its buttons, or type digits, `+ - * /`, `=` or Enter; `c` clear, `e` clear entry, `n` change sign; Delete. 8 digits. |
+| **Puzzle** | The 15 puzzle. Click a tile in line with the gap; or `I J K L`. `N` deals again. |
+| **Notepad** | A plain text editor, up to 7,600 characters. File: New, Open, Save, Save As. Edit: Undo, Cut, Copy, Paste, Select All, Find. |
+| **Write** | A word processor: four sizes, several faces, bold, italic, underline, rulers, pages, Find and Change, pictures from Paint. Files `NAME.WRI`; Print writes a `.PS` file. |
+| **Paint** | 16 colours: tools, patterns, FatBits, fill, selection, mirror drawing. Files `NAME.PNT`; Print writes a `.PS` file. Undo is one step. |
+| **Files** | Every file on the card: open, duplicate, rename, delete, sort, free space. |
+| **Key Caps** | The keyboard, with the keys you hold lit. Hold a shift, or click Plain, Caps Shift or Symbol Shift, to see what the keys give. The PC keys are below, and a line shows what you type. Close it with the pointer. |
+| **Counter**, **Counter 2** | Small test programs: they count keys and seconds. |
+
+**Harbour**, already open at first, is a picture with bouncing balls.
+
+In Notepad and Write, when a mouse is there the arrow keys move the text cursor instead of the pointer. Shift with a move
+selects.
+
+## Files and the card
+- Names are 8.3: up to eight letters, digits, `_` or `-`, a dot, up to three more. There are no folders.
+- Notepad, Write and Paint ask before unsaved changes are lost by New, Open or closing. This does not cover leaving for
+  the board's menu, a reset or power off.
+- Write keeps a spare copy of a changed text as `NAME.ASV` when you pause (File > Autosave copy).
+- In **Files**, double click or Enter opens: `.LGP` runs; `.WRI` in Write; `.TXT` in Notepad (or Write, if it is a Write
+  document inside); `.PNT` in Paint. `.PS` files are for printing from a computer: copy them off the card.
+- **Delete cannot be undone.** Deleting, renaming and copying have not been tried on the board: use a spare card, or
+  copies, first.
+- While the card is being read or written the machine is busy; keys typed then may be lost.
+- Do not take the card out or leave the desktop while something is being saved.
+
+## Printing
+There is no printer connection. "Print" writes a PostScript file (`.PS`) to the card; print it from a computer.
+
+## Fonts
+The licences of the built-in fonts come with the set, in `ROMS/LEAPG/FONTLIC.TXT`.

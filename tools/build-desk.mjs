@@ -37,7 +37,8 @@ mkdirSync(at('build/lgp'), { recursive: true });
 // each with the name and icon "Programs" shows (tools/icons.mjs)
 for (const [name, file, flags, shown, art] of [['COUNTER', 'counter', [], 'Counter', 'counter'], ['COUNTER2', 'counter', ['-DSECOND'], 'Counter 2', 'counter2'],
   ['CALC', 'calc', [], 'Calculator', 'calc'], ['PUZZLE', 'puzzle', [], 'Puzzle', 'puzzle'], ['NOTEPAD', 'notepad', [], 'Notepad', 'notepad'], ['WRITE', 'write', [], 'Write', 'write'],
-  ['PAINT', 'paint', [], 'Paint', 'paint'], ['FILES', 'files-mgr', [], 'Files', 'files']]) {
+  ['PAINT', 'paint', [], 'Paint', 'paint'], ['FILES', 'files-mgr', [], 'Files', 'files'],
+  ['KEYCAPS', 'keycaps', [], 'Key Caps', 'keycaps']]) {
   // a program with pages ("LX", docs/LOADING.md) saves its base image and each code page apart: here put together
   const pages = [1, 2, 3, 4].map((n) => `build/lgp/${name}.p${n}`);
   asm(['-Isrc', '-Iprograms', ...flags, `-DOUT="build/lgp/${name}.LGP"`, ...pages.map((p, i) => `-DOUT${i + 1}="${p}"`), `programs/${file}.asm`]);
@@ -71,5 +72,8 @@ writeFileSync(card + 'BANKS.BIN', set);
 writeFileSync(card + 'NAME.TXT', 'LeapG desktop\n');
 writeFileSync(card + 'NEEDS.TXT', '512K SCLD2 DMA SPEED STORAGE\n');
 writeFileSync(card + 'SPEED.TXT', '8\n');
+// the licences of the fonts built into the set (the glyphs in BANKS.BIN), word for word
+writeFileSync(card + 'FONTLIC.TXT', [['Terminus Font (the system face)', 'fonts/terminus/OFL.TXT'], ['Adobe Times, Helvetica and Courier bitmaps (the serif, sans and typewriter faces)', 'fonts/adobe/COPYING']]
+  .map(([what, file]) => `==== ${what}\n\n${readFileSync(at(file), 'utf8').trimEnd()}\n`).join('\n'));
 run('node', ['tools/sample-doc.mjs']);
 console.log('built', card);
