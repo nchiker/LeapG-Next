@@ -475,6 +475,9 @@ tick:   ld (WINP),ix
         ld a,(DIRTY)
         or a
         ret z
+        ld a,(V_BUTTON)         ; not while the pointer holds something: it would stop dead
+        or a
+        ret nz
         ld hl,MODE
         ld a,(DRAGON)
         or (hl)

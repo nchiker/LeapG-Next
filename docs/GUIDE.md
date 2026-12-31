@@ -36,7 +36,10 @@ nothing: **save your work before you do this**. Either way, anything not saved t
 | `o` / `p` | narrower / wider |
 | `q` / `a` | shorter / taller |
 | Shift + C | next desk colour (the border follows) |
-| Esc (or Shift + Space), held about a second | stop a program that has stopped responding |
+| Esc (or Shift + Space), held about a second | stop a program that has stopped responding: its unsaved work is lost |
+
+If the card stops answering while a program behind is saving on its own (Write's autosave copy), the same keys give up
+that save and keep the program; let go once the machine responds (held 4 s, the program is closed).
 
 A program that takes every key for itself (Calculator, Notepad, Write, Paint, Files, Key Caps) receives `1 2 3 x o p q a` while
 it is in front: use the pointer then. It also receives Shift with a letter, so with Files, Notepad or Write in front Shift + O

@@ -23,6 +23,11 @@ cwait:  push de
         call creg
         bit 0,a
         jr z,.done
+        ld hl,BCARD             ; BREAK held in a program behind (bghold): its card calls are given up
+        ld a,(hl)
+        cp 2
+        jr z,.give
+        ld (hl),1
         ld hl,(FRAMES)
         or a
         sbc hl,de
@@ -30,7 +35,7 @@ cwait:  push de
         ld hl,CWLIM
         cp (hl)                 ; CWLIM * 256 frames
         jr c,.l
-        ld a,1
+.give:  ld a,1
         ld (DEAD),a
         pop hl
         pop de
@@ -67,6 +72,8 @@ fopen:  ld a,(FOPEN)
         REG $C4,0
         call fsend
         ret nc
+        ld a,CWCARD             ; (refused at once: the long limit does not stay)
+        ld (CWLIM),a
         ld a,(DEAD)             ; no answer: the open may still happen, so it is given up
         or a
         scf
@@ -77,7 +84,7 @@ fopen:  ld a,(FOPEN)
 ; HL = name, E = command, for the chosen handle, which is idle: the name sent, the command given and waited for
 fsend:  ld a,e
         cp 2                    ; to be written: saving takes what it takes (a full card, a slow one)
-        ld a,CWSAVE
+        ld a,(CWW)              ; CWSAVE; the settings: CWCARD (savecfg)
         jr z,.lim
         ld a,CWCARD
 .lim:   ld (CWLIM),a
@@ -211,18 +218,21 @@ kpoll:  push hl
         ret
 .look:  call scan
         ld c,a
+        ld a,(RAWK)
         or a
         jr nz,.down
         ld (LASTKEY),a          ; all up: the same key again is a new press
         ld (RAWWAS),a
         ld (SWALLOW),a
+        ld (KREJ),a
         ret
-.down:  ld hl,LASTKEY
+.down:  ld a,c                  ; (SYMBOL SHIFT and a key with no sign: 0, but not "all up")
+        or a
+        jr z,.rej
+        ld hl,LASTKEY
         cp (hl)
         ret z
         ld a,(RAWK)             ; the same key with another code (keys): not a new press
-        or a
-        jr z,.new
         ld hl,RAWWAS
         cp (hl)
         jr nz,.new
@@ -232,28 +242,16 @@ kpoll:  push hl
 .new:   ld a,(SWALLOW)
         or a
         ret nz
-        ld a,c
-        cp 176                  ; the PC's Delete
-        jr z,.key
-        cp 12
-        jr z,.key
-        cp 13
-        jr z,.key
-        cp 32
-        ret c
-        cp 127
-        jr c,.key
-        cp "a"+128
-        ret c
-        cp "z"+128+1
-        ret nc
-.key:   ld a,(HASKEYS)
-        or a
-        jr z,.ours
-        ld a,$22
-        call creg
-        and 2                   ; right Ctrl: a shortcut, not typing
-        ret nz
+        call ktype
+        jr nz,.rej
+        ld a,(RAWK)             ; the key of a chord let go first: spent, not typed
+        ld hl,KREJ
+        cp (hl)
+        jp z,kspend
+        jr .ours
+.rej:   ld a,(RAWK)             ; a chord: not kept, but its key is remembered
+        ld (KREJ),a
+        ret
 .ours:  ld a,(MENU)
         ld hl,DLG
         or (hl)
@@ -282,12 +280,7 @@ kpoll:  push hl
         ld l,a
         ld h,$F0
         ld (hl),c
-        ld a,c
-        ld (LASTKEY),a
-        ld (CODEWAS),a
-        ld a,(RAWK)
-        ld (RAWWAS),a
-        ret
+        jp kspend
 
 ; HL = name, DE = buffer, BC = its size: the whole file into it. BC = length, carry = failed (absent, or too big).
 ; A file too big has given its first BC bytes when it fails (Write reads a header so).

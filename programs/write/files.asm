@@ -124,6 +124,7 @@ fresh:  ld hl,0
         ld (RKEY),a
         ld (CHANGED),a
         ld (ASVNAME),a
+        ld (AFAIL),a            ; another text: its copy is tried afresh
         ld (NEWPIC),a
         ld (NEWPIC+1),a
         inc a
@@ -1366,6 +1367,7 @@ save:   ld hl,NAME
         jr .say
 .saved: call dropcopy           ; the copy this document wrote is out of date
         xor a
+        ld (AFAIL),a            ; the card is written again
         ld (DIRTY),a
         ld (CHANGED),a
         call retitle
