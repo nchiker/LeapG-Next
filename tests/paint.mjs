@@ -296,6 +296,19 @@ sections.select = () => {
   d.same('inverted'); d.paintOk('inverted'); d.kept('select');
 };
 
+sections.clear_keys = () => {                      // Clear: Backspace, and the PC's Delete key (CAPS SHIFT + 0, code 176)
+  const d = machine(2);
+  for (const [keys, what] of [[null, 'Backspace'], [['^', '0'], 'Delete']]) {
+    d.ink(9); d.pick(T.pencil); d.path([d.at(100, 60), d.at(120, 60)]);
+    d.ctl('a');
+    if (keys) d.press(keys); else { d.nk[1] |= 4; d.turn(); d.turn(); d.nk[1] = 0; }
+    d.drawn();
+    must(d.dot(110, 60), 15, what + ' clears the selection');
+    d.pick(T.pencil); d.drawn();
+  }
+  d.same('cleared');
+};
+
 sections.copy_drag = () => {
   const d = machine(9);
   d.ink(9); menu(d, 'Options', 3); d.pick(T.rect); d.path([d.at(20, 20), d.at(50, 50)]);

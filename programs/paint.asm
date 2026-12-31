@@ -4571,6 +4571,8 @@ key:    ld (WINP),ix
 .ctl:   ld a,c
         cp 12
         jp z,clear
+        cp "0"+128              ; the PC's Delete key (CAPS SHIFT + 0)
+        jp z,clear
         cp KEY_CTRL+1
         jp z,selall
         cp KEY_CTRL+3
