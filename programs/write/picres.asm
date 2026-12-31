@@ -168,8 +168,13 @@ picrow: ld de,(RST)
         ld hl,(PWIDE)
         ld (GA+4),hl
         ld hl,$A000+PICHD
-        call G_IMAGE
-        pop de
+        ld a,(PMIX)
+        or a
+        jr z,.plain
+        call mixrows
+        jr .drawn
+.plain: call G_IMAGE
+.drawn: pop de
         ld hl,(PLEFT)
         or a
         sbc hl,de
@@ -255,6 +260,68 @@ picrow: ld de,(RST)
         ld a,8
         jp ui_frame
 s_pic:  db "Picture",0
+; a page's piece of a picture that has colours of its own (picmix, layview.asm): HL = its rows (the page shown), GA set
+; as for G_IMAGE. Two lines, a unit, at a time through the tables into IOBUF; only the units being painted.
+mixrows:ex de,hl                ; DE = the rows
+        ld a,(GA+6)             ; (under 256, as GA+7 and GA+3 stay 0)
+        ld (PNL),a
+        ld a,(GA+2)
+        ld (PUY),a
+.u:     ld a,(PNL)
+        or a
+        ret z
+        ld c,2
+        cp c
+        jr nc,.n
+        dec c                   ; a last odd line
+.n:     sub c
+        ld (PNL),a
+        ld a,c
+        ld (GA+6),a
+        ld a,(PUY)
+        ld (GA+2),a
+        ld hl,PUY
+        inc (hl)
+        ld hl,PIXTOP
+        cp (hl)
+        jr c,.skip
+        inc hl
+        cp (hl)
+        ret nc                  ; below: so is the rest
+        ld hl,IOBUF
+        ld b,NEWBUF/256
+        call .conv
+        dec c
+        jr z,.go
+        inc b
+        call .conv
+.go:    push de
+        ld hl,IOBUF
+        call G_IMAGE
+        pop de
+        jr .u
+.skip:  ld a,(PSTR)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,de
+        ex de,hl
+        jr .u
+.conv:  push bc                 ; a line from DE to HL through the table at page B
+        ld a,(PSTR)
+        add a,e
+        ld (.end+1),a
+.c:     ld a,(de)
+        ld c,a
+        ld a,(bc)
+        ld (hl),a
+        inc hl
+        inc de
+        ld a,e
+.end:   cp 0
+        jr nz,.c
+        pop bc
+        ret
 PLEFT:  dw 0
 PHIGH:  dw 0
 PXW:    dw 0

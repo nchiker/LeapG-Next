@@ -119,8 +119,17 @@ selected (a double click takes it alone), deleted, cut, copied, pasted, undone a
 smaller once, as it comes in, by the least whole number that fits 448 x 240 (Paint's whole canvas becomes 256 x 192);
 the file and the print hold that smaller picture. Its dots are kept in pages taken with `K_PGTAKE` (at most 16, 128K:
 two of the largest, four halved canvases) and given back when nothing uses it (text, Undo, clipboard); 12 pictures at
-most. Short of pages or banks: "Not enough memory for the picture", and nothing changes. The window shows it in the
-desktop's colours; the file and the print keep the picture's own 16. A window too narrow shows a box saying `Picture`.
+most. Short of pages or banks: "Not enough memory for the picture", and nothing changes. A window too narrow shows a box
+saying `Picture`.
+**On the screen** (lab only) Write does not recolour the desktop: each of the picture's colours is drawn in the closest
+desktop colours. As the picture arrives (paste, `.PNT`, `.WRI`) a map of 16 bytes is made, at offset 48 of its first page
+(after the palette; not in the file): for each colour two desktop colours, high and low nibble. A colour equal to the
+desktop's standard colour of the same number stays that number. Any other takes the pair a, b from colours 0 and 4-15
+(never 1-3, which follow the desk colour; a = b allowed) with the least distance(colour, mean of a and b) +
+distance(a, b) / 16, squares of components / 4. The two are mixed as a checkerboard: on even lines of the picture the left
+dot of a byte is a and the right b, on odd lines the other way. A picture whose map is all n, n is drawn straight from its
+page; another goes two lines at a time through two tables into a buffer, only the lines being painted. The file and the
+print keep the picture's own 16.
 **In the file:** header byte 5 is 3 and the word at 10 is the number of different pictures (an older Write refuses both).
 In the text a picture is the character `$80 + n` with attribute `$FF`, n from 0 in order of first appearance; after all
 else, for each: width (word, even, 2-448), height (word, 1-240), palette (48 bytes), then height rows of width/2 bytes.

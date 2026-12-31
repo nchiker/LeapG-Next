@@ -398,7 +398,195 @@ picpal: ld hl,RUSED
         ld (MVB+4),hl
         ld hl,48
         ld (MVB+6),hl
+        call kmove
+        ld hl,RUSED
+; HL = a picture's palette (48 bytes): its map into its first page (IX). A colour that is the desk's own of the same
+; number stays it. Any other is the pair, of the desk's colours 0 and 4-15 (1-3 follow the desk's colour), whose mean is
+; nearest, a pair of like colours first: distance(colour, mean) + distance(a, b) / 16, squares of components / 4.
+; Keeps IX. The map is made in RUNBUF.
+PCS     equ RUNBUF+16           ; 48: the desk's colours, components / 4
+PCC     equ RUNBUF+64           ; 3: the colour looked at
+piccol: push ix
+        ld (PCPAL),hl
+        ld hl,stdpal
+        ld de,PCS
+        ld b,48
+.s:     ld a,(hl)
+        srl a
+        srl a
+        ld (de),a
+        inc hl
+        inc de
+        djnz .s
+        xor a
+.n:     ld (PCN),a
+        call K_BUSY
+        ld a,(PCN)
+        ld e,a
+        add a,a
+        add a,e
+        ld e,a
+        ld d,0
+        ld hl,stdpal
+        add hl,de
+        ex de,hl                ; DE = the desk's, HL = 3 n
+        ld bc,(PCPAL)
+        add hl,bc               ; HL = the picture's
+        push hl
+        ld b,3
+.cmp:   ld a,(de)
+        cp (hl)
+        jr nz,.other
+        inc de
+        inc hl
+        djnz .cmp
+        pop hl
+        ld a,(PCN)
+        ld e,a
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        or e
+        jr .put
+.other: pop hl
+        ld de,PCC
+        ld b,3
+.c4:    ld a,(hl)
+        srl a
+        srl a
+        ld (de),a
+        inc hl
+        inc de
+        djnz .c4
+        ld hl,$FFFF
+        ld (PCBEST),hl
+        xor a                   ; A = the first of a pair, C = the second (no smaller)
+.a:     ld (PCA),a
+        ld c,a
+        call .at
+        push hl
+        pop ix
+.b:     ld a,c
+        call .at
+        push hl
+        pop iy
+        call score
+        ld de,(PCBEST)
+        or a
+        sbc hl,de
+        jr nc,.worse
+        add hl,de
+        ld (PCBEST),hl
+        ld a,(PCA)
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        or c
+        ld (PCPAIR),a
+.worse: ld a,c
+        call .next
+        ld c,a
+        jr c,.b
+        ld a,(PCA)
+        call .next
+        jr c,.a
+        ld a,(PCPAIR)
+.put:   ld c,a
+        ld a,(PCN)
+        ld e,a
+        ld d,0
+        ld hl,RUNBUF
+        add hl,de
+        ld (hl),c
+        inc a
+        cp 16
+        jp c,.n
+        pop ix
+        ld hl,RUNBUF
+        ld (MVB+1),hl
+        ld a,255
+        ld (MVB),a
+        ld a,(ix+0)
+        ld (MVB+3),a
+        ld hl,PICMAP
+        ld (MVB+4),hl
+        ld hl,16
+        ld (MVB+6),hl
         jp kmove
+; A = a colour: HL = its components in PCS. Keeps BC.
+.at:    ld e,a
+        add a,a
+        add a,e
+        ld e,a
+        ld d,0
+        ld hl,PCS
+        add hl,de
+        ret
+; A = a colour: A = the next that may be picked (0, then 4-15); no carry = there is none
+.next:  inc a
+        cp 1
+        jr nz,.nx
+        ld a,4
+.nx:    cp 16
+        ret
+; IX, IY = two colours, PCC the one wanted: HL = how far their checkerboard is from it
+score:  ld hl,0
+        MACRO PCAB k
+        ld a,(ix+k)
+        sub (iy+k)
+        call addsq
+        ENDM
+        MACRO PCMEAN k
+        ld a,(ix+k)
+        add a,(iy+k)
+        srl a
+        ld e,a
+        ld a,(PCC+k)
+        sub e
+        call addsq
+        ENDM
+        PCAB 0
+        PCAB 1
+        PCAB 2
+        DUP 4
+        srl h
+        rr l
+        EDUP
+        PCMEAN 0
+        PCMEAN 1
+        PCMEAN 2
+        ret
+; HL + the square of A, a difference (carry = below zero), of two numbers under 64
+addsq:  jr nc,.p
+        neg
+.p:     push hl
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld de,squares
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        pop hl
+        add hl,de
+        ret
+squares:
+.n = 0
+        DUP 64
+        dw .n*.n
+.n = .n+1
+        EDUP
+; the desk's standard palette (src/draw.asm)
+stdpal: db 0,0,0, 80,124,178, 34,72,130, 104,150,200, 248,244,230, 30,72,160, 220,232,255, 80,80,90
+        db 30,80,190, 170,48,32, 20,115,70, 125,45,155, 235,130,30, 245,205,50, 170,170,180, 255,255,255
+PCPAL:  dw 0
+PCBEST: dw 0
+PCN:    db 0
+PCA:    db 0
+PCPAIR: db 0
 
 ; ---- rows into a new picture ----------------------------------------------------------------------------------------
 ; IX = its entry: the next row is the first
@@ -1144,6 +1332,8 @@ picload:xor a
         ld de,NEWBUF+4
         ld hl,48
         call topg
+        ld hl,NEWBUF+4
+        call piccol
         ld e,(ix+4)
         ld d,(ix+5)
         ld (PY_),de

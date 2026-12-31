@@ -258,9 +258,16 @@ On a board without it the row is absent.
 4. Change the desk colour, then at once choose the row and click Return: the board's menu appears. Start the desktop
    again: the colour is the new one.
 
+### Pictures with their own colours in Write (send the set and every `.LGP` together; lab only)
+| # | Do | Good if |
+|---|---|---|
+| C1 | In Paint change some colours (not only the standard ones), draw with them in wide areas, save the `.PNT`; in Write insert it | colours close to Paint's, the mixed ones an even fine pattern, no flicker or coloured fringes; note how long the insert takes |
+| C2 | Arrows and Page Up / Down past it, drag the window, open a menu over it | the pattern stays even, no seams or stray rows; scrolling does not drag |
+| C3 | Save, New, open; then copy a Paint selection with standard colours and paste it | the same as before; the standard one is exactly as in Paint |
+
 ## Decisions waiting for the owner
-- Write shows a picture in the desktop's colours; its own palette is used in the file and on paper. Showing it in its own
-  colours would recolour the whole desktop while Write is in front. Want that?
+None. Decided 2026-12-31: Write does not recolour the desktop for a picture; it draws it in the closest desktop colours,
+mixing two where needed (built; checks C1-C3).
 
 Decided by the owner, 2026-12-31: the arrow keys move the text cursor in Notepad and Write when a mouse is there (as
 built); Files reads the card again when it comes to the front (built); desktop icons are Card, Programs and Trash (built).

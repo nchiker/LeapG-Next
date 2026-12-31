@@ -1783,15 +1783,32 @@ const picIs = (d, slot, w, h, what, px = dot) => {
   must(bad, -1, what + ': the first wrong row');
 };
 const chs = (d) => Array.from({ length: d.wd(S.LEN) }, (_, i) => d.pairAt(i)).map(([c, a]) => (a === 255 ? '#' + (c - 128) : String.fromCharCode(c))).join('');
-// where row y of the picture at line l is on the screen, and whether the dots there are its own
+// the colour map Write draws by (docs/API7.md "Pictures"), from a palette of 48 bytes: [a, b] for each colour
+const STD = [0,0,0, 80,124,178, 34,72,130, 104,150,200, 248,244,230, 30,72,160, 220,232,255, 80,80,90,
+  30,80,190, 170,48,32, 20,115,70, 125,45,155, 235,130,30, 245,205,50, 170,170,180, 255,255,255];
+const mapOf = (pal) => [...Array(16)].map((_, n) => {
+  if ([0, 1, 2].every((k) => pal[3 * n + k] === STD[3 * n + k])) return [n, n];
+  const q = (p, i) => [0, 1, 2].map((k) => p[3 * i + k] >> 2), dist = (x, y) => x.reduce((t, v, k) => t + (v - y[k]) ** 2, 0);
+  const c = q(pal, n), desk = [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+  let best = Infinity, pair;
+  for (const a of desk) for (const b of desk) if (b >= a) {
+    const A = q(STD, a), B = q(STD, b), v = dist(c, A.map((x, k) => (x + B[k]) >> 1)) + (dist(A, B) >> 4);
+    if (v < best) { best = v; pair = [a, b]; }
+  }
+  return pair;
+});
+const palOf = (d, e) => Array.from(d.memory.ram.slice(pageOf(d, e.page), pageOf(d, e.page) + 48));
+const mapAt = (d, e) => Array.from(d.memory.ram.slice(pageOf(d, e.page) + 48, pageOf(d, e.page) + 64));
+// where row y of the picture at line l is on the screen, and whether the dots there are those of its colours
 const onScreen = (d, l, slot, what) => {
   const g = d.g(), e = entry(d, slot), ls = d.lines();
   const units = (i) => d.memory.ram[pageOf(d, S.LINEP + (i >> 11)) + (i & 2047) * 4 + 2] & 0x3F;
   let y = TY;
   for (let i = d.wd(S.TOP); i < l; i++) y += units(i) || ((entry(d, d.pairAt(ls[i].s)[0] - 128).h + 1) >> 1) + 1;
   const x = g.x + TX, line = 2 * (g.y + y), room = 2 * (TY + Math.max(6, g.h - 46) - y);
+  const map = mapOf(palOf(d, e));
   let bad = null;
-  for (let r = 3; r < Math.min(e.h, room) - 3 && !bad; r += 5) for (let c = 3; c < e.w - 3; c += 7) { const b = rowOf(d, e, r)[c >> 1], want = c & 1 ? b & 15 : b >> 4; if (d.pixel(x + c, line + r) !== want) { bad = [c, r, d.pixel(x + c, line + r), want]; break; } }
+  for (let r = 3; r < Math.min(e.h, room) - 3 && !bad; r += 5) for (let c = 3; c < e.w - 3; c += 7) { const b = rowOf(d, e, r)[c >> 1], want = map[c & 1 ? b & 15 : b >> 4][(c + r) & 1]; if (d.pixel(x + c, line + r) !== want) { bad = [c, r, d.pixel(x + c, line + r), want]; break; } }
   must(bad, null, what + ': the dots on the screen');
 };
 const fresh7 = (d) => { d.ctrl('n'); d.settle(); if (d.b(S.MODE) === 2) { d.arm(); d.press(['d']); d.settle(); } };
@@ -2032,6 +2049,94 @@ sections.pic_paint = () => {                         // Paint's own Copy, Paint 
   d.w = d.load(['WRITE'], { keepList: true }).WRITE; d.run(60); d.settle();
   paste7(d); must(chs(d), '#0', 'pasted'); picIs(d, 0, 512, 384, 'the canvas, halved', px); d.paintOk('shown');
   onScreen(d, 0, 0, 'on screen');
+};
+
+// every dot of the picture at line 0 (the top of the text), as far as the window shows it (but the caret's columns)
+const everyDot = (d, slot, px, map, what) => {
+  const g = d.g(), e = entry(d, slot), x = g.x + TX, line = 2 * (g.y + TY);
+  const rows = Math.min(e.h, 2 * Math.max(6, g.h - 46));
+  let bad = null;
+  for (let r = 0; r < rows && !bad; r++) for (let c = 2; c < e.w - 2; c++) { const want = map[px(c, r)][(c + r) & 1], got = d.pixel(x + c, line + r); if (got !== want) { bad = [c, r, got, want]; break; } }
+  must(bad, null, what + ': every dot');
+};
+sections.pic_colour = () => {                        // a picture with colours of its own: drawn in the desk's, mixed
+  const all = (x, y) => ((x >> 3) + (y >> 3) * 5) % 16;
+  const own = [...STD];
+  for (const [n, rgb] of [[0, [40, 40, 40]], [2, [200, 40, 40]], [4, [128, 128, 128]], [7, [255, 128, 0]], [9, [60, 10, 10]], [12, [255, 255, 255]], [15, [100, 180, 100]]]) own.splice(3 * n, 3, ...rgb);
+  const map = mapOf(own);
+  ok([0, 2, 4, 7, 9, 15].some((n) => map[n][0] !== map[n][1]), 'the model mixes some');
+  ok(map.every(([a, b], n) => (a === n && b === n) || ![a, b].some((c) => c > 0 && c < 4)), 'never 1-3');
+  must([map[1], map[3], map[12]], [[1, 1], [3, 3], [15, 15]], 'the desk\'s own stay; white is white');
+  const wide = 100, high = 61;
+  // the desk's own colours: dot for dot
+  {
+    const w = writer(), { d } = w;
+    setClip(d, wide, high, all, STD); paste7(d); d.settle();
+    must(mapAt(d, entry(d, 0)), [...Array(16)].map((_, n) => n * 17), 'the map of the standard colours');
+    everyDot(d, 0, all, mapOf(STD), 'standard colours');
+    d.paintOk('standard');
+  }
+  // its own colours, pasted
+  const w = writer(), { d } = w;
+  setClip(d, wide, high, all, own); paste7(d); d.settle();
+  must(mapAt(d, entry(d, 0)), map.map(([a, b]) => (a << 4) | b), 'pasted: the map');
+  must(palOf(d, entry(d, 0)), own, 'its palette as it was');
+  picIs(d, 0, wide, high, 'its dots as they were', all);
+  everyDot(d, 0, all, map, 'pasted'); d.paintOk('pasted');
+  // saved and printed: its own colours
+  d.ctrl('s'); d.press(['\n']); d.settle();
+  const f = d.disk.get('DOC.WRI'), rows = [...Array(high)].flatMap((_, y) => [...Array(wide / 2)].map((_, i) => (all(2 * i, y) << 4) | all(2 * i + 1, y)));
+  must(Array.from(f.slice(f.length - (52 + rows.length))), [wide, 0, high, 0, ...own, ...rows], 'the file holds the picture as it is');
+  printIt(d);
+  const psf = ps(d, 'DOC.PS'), hex = (a) => Buffer.from(a).toString('hex');
+  ok(psf.includes('<' + hex(own) + '>]'), 'the print has its colours');
+  ok(psf.split('image\n')[1]?.replace(/\s/g, '').startsWith(hex(rows) + '>'), 'and its dots');
+  // opened
+  fresh7(d); load(w, 'doc.wri'); d.settle();
+  const slot = d.pairAt(0)[0] - 128;
+  must(mapAt(d, entry(d, slot)), map.map(([a, b]) => (a << 4) | b), 'opened: the map');
+  everyDot(d, slot, all, map, 'opened'); d.paintOk('opened');
+  // the map goes with the page when pictures move down
+  d.ctrl('n'); d.settle();
+  setClip(d, 40, 20, all, STD); paste7(d);
+  setClip(d, wide, high, all, own); paste7(d); d.settle();
+  const second = d.pairAt(1)[0] - 128, was = entry(d, second).page;
+  d.nkPress(NK.up); d.nkPress(NK.up); d.ctrl('a'); d.esc();
+  d.clickIn(TX + 20, TY + 5); d.clickIn(TX + 20, TY + 5); d.settle(); d.nkPress(NK.del); d.settle();
+  d.ctrl('n'); d.arm(); d.press(['d']); d.settle();
+  setClip(d, wide, high, all, own); paste7(d); d.settle();
+  ok(entry(d, d.pairAt(0)[0] - 128).page <= was, 'pages reused');
+  everyDot(d, d.pairAt(0)[0] - 128, all, map, 'after the pages moved');
+};
+
+sections.pic_colour_pnt = () => {
+  const all = (x, y) => ((x >> 4) + (y >> 4) * 3) % 16;
+  const out = [...Buffer.from('PNT1'), 0, 2, 128, 1, 0, ...PAL7, ...Array(128).fill(0)];
+  for (let y = 0; y < 384; y++) { out.push(0); for (let i = 0; i < 256; i += 128) { out.push(127); for (let k = i; k < i + 128; k++) out.push((all(2 * k, y) << 4) | all(2 * k + 1, y)); } }
+  const w = writer({ files: { 'PIC.PNT': Buffer.from(out) } }), { d } = w;
+  d.pick(1, PIC.ins); d.settle(); for (const c of 'pic.pnt') d.chr(c); d.press(['\n']); d.settle(); d.run(100); d.settle();
+  must(chs(d), '#0', 'inserted');
+  must(mapAt(d, entry(d, 0)), mapOf(PAL7).map(([a, b]) => (a << 4) | b), 'the map');
+  everyDot(d, 0, (c, r) => all(2 * c, 2 * r), mapOf(PAL7), 'inserted'); d.paintOk('inserted');
+};
+
+sections.pic_colour_repaint = () => {                // pieces painted, rows moved by the chip: what a whole painting shows
+  const w = writer({ programs: ['NOTEPAD', 'WRITE'] }), { d } = w, note = d.ws.NOTEPAD;
+  setClip(d, 200, 91);
+  d.str('one\r'); paste7(d); d.str('\rtwo'); d.settle(); d.paintOk('set up');
+  for (let i = 0; i < 16; i++) d.str('\rxx');
+  d.settle(); d.paintOk('scrolled off');
+  for (let i = 0; i < 20; i++) { d.nkPress(NK.up); d.paintOk('up ' + i); }
+  d.nkPress(NK.pgdn); d.paintOk('page down'); d.nkPress(NK.pgup); d.paintOk('page up');
+  for (let i = 0; i < 14; i++) { d.nkPress(NK.down); d.paintOk('down ' + i); }
+  d.nkPress(NK.pgup); d.settle();
+  // another window over parts of it, moved about: only the uncovered pieces are painted
+  const title = (n) => { const g = d.geom(n); return [g.x + 60, 2 * (g.y + 6)]; };
+  const to = (n, x, y) => { const [a, b] = title(n); d.drag(a, b, x, y); d.settle(); };
+  const g = d.g(); d.click(...title(note)); d.settle();
+  for (const [x, u] of [[g.x + 90, g.y + 60], [g.x + 131, g.y + 73], [g.x + 77, g.y + 50], [g.x + 200, g.y + 101]]) { to(note, x, 2 * u + 1); d.paintOk(`Notepad over it at ${x},${u}`); }
+  d.click(...[g.x + 60, 2 * (g.y + 6)]); d.settle(); d.paintOk('Write in front again');
+  to(d.w, g.x + 91, 2 * (g.y + 21)); d.paintOk('Write moved');
 };
 
 sections.fix_styles_full = () => {                 // the style table full: faces become plain, and that is said

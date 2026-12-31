@@ -84,7 +84,7 @@ make the window bigger or use its scroll bar. A message at the bottom of the scr
 | **Calculator** | Click its buttons, or type digits, `+ - * /`, `=` or Enter; `c` clear, `e` clear entry, `n` change sign; Delete. 8 digits. |
 | **Puzzle** | The 15 puzzle. Click a tile in line with the gap; or `I J K L`. `N` deals again. |
 | **Notepad** | A plain text editor, up to 7,600 characters. File: New, Open, Save, Save As. Edit: Undo, Cut, Copy, Paste, Select All, Find. |
-| **Write** | A word processor: four sizes, several faces, bold, italic, underline, rulers, pages, Find and Change, pictures from Paint. Files `NAME.WRI`; Print writes a `.PS` file. |
+| **Write** | A word processor: four sizes, several faces, bold, italic, underline, rulers, pages, Find and Change, pictures from Paint (a picture with changed colours is shown in the closest desktop colours, some mixed dot by dot; the file and the print keep its own). Files `NAME.WRI`; Print writes a `.PS` file. |
 | **Paint** | 16 colours: tools, patterns, FatBits, fill, selection, mirror drawing. Files `NAME.PNT`; Print writes a `.PS` file. Undo is one step. |
 | **Files** | Every file on the card: open, duplicate, rename, delete, sort, free space. |
 | **Key Caps** | Your PC keyboard (US layout): what each key gives here. See below. |

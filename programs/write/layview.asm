@@ -1609,6 +1609,75 @@ rbsize: ld a,(RBASE)            ; (units to size: 6 8 12 16)
 .s0:    ld a,c
         ret
 
+; the row's picture (RST): its map read from its first page. A colour that is not the desk's own is a checkerboard of two
+; of them: PMIX, and at NEWBUF two tables that turn a byte of the picture into a byte of the screen, the first for even
+; lines (the left dot takes the first colour, the right the second), 256 on the one for odd lines (the other way round)
+picmix: ld de,(RST)
+        call getc
+        call picent             ; IX
+        ld a,(ix+0)
+        ld (MVB),a
+        ld a,255
+        ld (MVB+3),a
+        ld hl,PICMAP
+        ld (MVB+1),hl
+        ld hl,IOBUF
+        ld (MVB+4),hl
+        ld hl,16
+        ld (MVB+6),hl
+        call kmove
+        ld hl,IOBUF
+        xor a                   ; n * $11 = the desk's own colour n
+.same:  cp (hl)
+        jr nz,.mix
+        inc hl
+        add a,$11
+        jr nc,.same             ; (after $FF)
+        xor a
+        ld (PMIX),a
+        ret
+.mix:   ld a,1
+        ld (PMIX),a
+        ld ix,(WINP)
+        ld a,(PY0)
+        add a,(ix+WIN_Y)
+        ld (PIXTOP),a
+        ld a,(PY1)
+        add a,(ix+WIN_Y)
+        ld (PIXTOP+1),a
+        ld de,NEWBUF
+        call .tab
+        ld hl,IOBUF             ; the two of each the other way round: the odd lines'
+        ld b,16
+.swap:  ld a,(hl)
+        rrca
+        rrca
+        rrca
+        rrca
+        ld (hl),a
+        inc hl
+        djnz .swap
+.tab:   ld hl,IOBUF             ; 256 bytes to DE
+.p:     ld a,(hl)
+        and $F0
+        ld c,a
+        push hl
+        ld hl,IOBUF
+        ld b,16
+.q:     ld a,(hl)
+        and $0F
+        or c
+        ld (de),a
+        inc hl
+        inc de
+        djnz .q
+        pop hl
+        inc hl
+        ld a,l
+        cp (IOBUF+16)&255
+        jr nz,.p
+        ret
+
 drawrow:xor a
         ld (PRN),a
         call rowinfo
@@ -1642,6 +1711,7 @@ drawrow:xor a
         jr z,.words
         call ispic
         jr nz,.words
+        call picmix
         call picrow
         jp drawrow.marks
 .words: ; the selection's ground

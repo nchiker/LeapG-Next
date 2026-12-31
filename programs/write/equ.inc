@@ -263,6 +263,11 @@ PLATE   equ $D126               ; byte: an Open found room for the file's pictur
 CMATCH  equ $D123               ; byte: the clipboard is as Write put it
 SFULL   equ $D124               ; byte: a letter style was wanted and the table is full
 LSFULL  equ $D125               ; byte: SFULL as the file being opened left it
+PMIX    equ $D127               ; byte: the row's picture is drawn through its colour map (picmix, layview.asm)
+PIXTOP  equ $D128               ; 2 bytes: the screen's y units being painted, first and after the last
+PNL     equ $D12A               ; byte: lines left of a page's piece
+PUY     equ $D12B               ; byte: the screen unit of the next two lines
+PICMAP  equ 48                  ; a first page's map, after the palette: for each of its colours two of the desk's
 PICT    equ $D1F0               ; PICN_ x 8: first page (0 free), pages, width (word), height (word), stride, rows a page
 HDR     equ $D140               ; HFSZ: the header, and after it the footer (the two go to the file together)
 FTR     equ HDR+HFSZ
