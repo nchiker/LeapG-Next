@@ -60,3 +60,14 @@ Could a control bit let sprites show over the whole picture? If not, we keep tha
 ## When it is done
 Please record it in `docs/LEAPNEXT_CHANGES.md` or tell us: the registers, the lab commit to pin, the bitstream, and any
 new Pico file.
+
+## 4. Leaving a ROM for the board's menu from software (asked by the owner, 2026-12-31)
+The owner asked whether LeapG can go back to the board's menu without the button being pressed. Today it cannot (read at
+Hardware-IDE `0144eb0`, not tried): `menu_ev` in `ts_romctl.v` comes only from S1 held 2 s (`ts_board_rst.v`) or developer
+frame `8B`, which the release build does not have (`ts_keys.v`, `RELEASE`). The `$C1-$CF` ports answer only in boot mode.
+
+**Wanted:** a port a running program can write that raises the same event as S1 held. Proposal, for your session to
+decide: an `OUT` of two different values in a row to one otherwise unused port, so that a stray write cannot drop the
+machine into the menu; a bit in the fitted-parts register (`$04` or similar) so a program knows the port is there; the
+same in the lab's core. We would then add "Leap > Return to board menu", asking about unsaved work first.
+Size and timing not looked at.
