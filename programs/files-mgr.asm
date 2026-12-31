@@ -668,6 +668,7 @@ unscan: xor a
         ld (SCAN),a
         ld (FRESH),a
         ld (DRAGON),a
+        ld (PRESSD),a                   ; a press held across a reread must not drag another file
         ld (LCLICK),a
         ld (LCLICK+1),a
         ld hl,0

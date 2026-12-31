@@ -1,19 +1,19 @@
 // "Leap > Return to board menu" (docs/MENUS.md): register $0A, the box, what is saved first.
 //   node tools/build-desk.mjs && node tests/boardmenu.mjs
 // PLANT=1: what each section looks at is made wrong; every section must fail.
-import { boot, diskOf, read, ok, eq, sections, runSections, PLANT, MENU, MN, MX0, DLG, DANS, THEME } from './harness.mjs';
+import { boot, diskOf, createMemoryDisk, read, ok, eq, sections, runSections, PLANT, MENU, MN, MX0, DLG, DANS, THEME } from './harness.mjs';
 
 const NOTEPAD = read('build/lgp/NOTEPAD.LGP');
 const LABEL = 'Return to board menu', ROW = 4, FOPEN = 0xF076, DBLK = 0xE522, BREAKKEYS = ['^', ' '];
 
-function machine(disk = diskOf({}), { old = false } = {}) {
+function machine(disk = diskOf({}), { reads = null } = {}) {
   const d = boot(disk), regs = d.m.added.hwregs;
-  if (old) {                                            // a board or lab from before $0A: it reads 0
+  if (reads !== null) {                                 // $0A reads this: a board or lab from before it reads 0
     const was = regs.portRead;
     let selected = 0;
     const write = regs.portWrite;
     regs.portWrite = (port, v, t) => { if ((port & 0xFF) === 0x27) selected = v; write(port, v, t); };
-    regs.portRead = (port, t) => ((port & 0xFF) !== 0x27 && selected === 0x0A ? 0 : was(port, t));
+    regs.portRead = (port, t) => ((port & 0xFF) !== 0x27 && selected === 0x0A ? reads : was(port, t));
   }
   const labels = () => Array.from({ length: d.peek(MN) }, (_, r) => { const a = 0xF080 + 4 * r; return String.fromCharCode(...d.bytes(d.peek16(a), d.peek(a + 2))); });
   const openLeap = () => { d.warp(22, 7); d.buttonDown(); d.buttonUp(); };
@@ -37,10 +37,21 @@ sections.item = () => {
 };
 
 sections.older = () => {
-  const d = machine(diskOf({}), { old: !PLANT });
-  d.openLeap();
-  eq(d.labels(), ['Programs...', 'Counter', 'Second Counter'], 'a machine without $0A: the menu as before');
-  d.press(['x']);
+  for (const reads of [0, 0xFF]) {
+    const d = machine(diskOf({}), { reads: PLANT ? 1 : reads });
+    d.openLeap();
+    eq(d.labels(), ['Programs...', 'Counter', 'Second Counter'], `$0A reads ${reads}: the menu as before`);
+    d.press(['x']);
+  }
+};
+
+sections.version = () => {
+  for (const reads of [2, 0xFE]) {
+    const d = machine(diskOf({}), { reads: PLANT ? 0 : reads });
+    d.openLeap();
+    eq(d.labels()[ROW], LABEL, `$0A reads ${reads}: a later version has the row`);
+    d.press(['x']);
+  }
 };
 
 sections.cancel = () => {
@@ -80,6 +91,28 @@ sections.goes = () => {
   eq(d.order(), [], 'no window');
   d.choose(); d.dlgClick(0);
   eq(d.asked(), !PLANT, 'it goes with no window open');
+};
+
+// Return with nothing changed leaves the settings file alone, whatever the start made of it
+sections.kept = () => {
+  const was = machine(diskOf({ NOTEPAD }));
+  was.load(['NOTEPAD']);
+  was.press(['^', 'c']);
+  was.choose(); was.dlgClick(0);
+  const good = Uint8Array.from(was.disk.get('LEAPG.CFG'));
+  const leave = (disk, what, after = () => {}) => {
+    const d = machine(disk);
+    after(d);
+    d.choose(); d.dlgClick(0);
+    eq(d.asked(), true, what + ': it goes');
+    eq(Array.from(disk.get('LEAPG.CFG')), PLANT ? [] : Array.from(good), what + ': the file is unchanged');
+  };
+  // the card gives no file at the start
+  const card = createMemoryDisk({ 'LEAPG.CFG': good, 'NOTEPAD.LGP': NOTEPAD });
+  let broken = true;
+  leave({ ...card, open: (...a) => (broken ? { error: 1 } : card.open(...a)) }, 'card opens fail at the start', () => { broken = false; });
+  // a program the file names is not on the card
+  leave(createMemoryDisk({ 'LEAPG.CFG': good }), 'a program is missing');
 };
 
 // (Notepad takes the plain keys, so windows are raised and "Programs" opened by the Leap menu; load() leaves the list)

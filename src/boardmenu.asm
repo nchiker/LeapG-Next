@@ -9,14 +9,19 @@ A_BOARD   equ 5                 ; the menu row's code
 i_board:db 20,"Return to board menu"
 KBOX:   db 0                    ; 1 = the box asked for or up is this one
 
-; Z = the machine can go back to its menu ($0A reads 1; an older one reads 0)
+; Z = the machine can go back to its menu ($0A reads a version: 0, as an older one reads, and $FF are none)
 hasboard:
         di                      ; (the interrupt puts $27 back, but nothing is to come between)
         ld a,REG_MENU
         out (SELECT),a
         in a,(DATA)
         ei
-        cp 1
+        inc a                   ; $FF -> 0, 0 -> 1
+        cp 2
+        jr c,.none
+        xor a
+        ret
+.none:  or 1
         ret
 
 ; the row was chosen: ask, Cancel being the default. An open window that asked to be asked before closing
@@ -89,12 +94,15 @@ boardanswer:
         or a
         ret nz
 
-; no file left open for writing, the settings saved, then the two values. The program in memory is lost.
+; no file left open for writing, the settings saved if something changed (as autosave: a file that could not be read, or
+; names a program that is missing, is not written over), then the two values. The program in memory is lost.
 boardgo:
         ld a,(FOPEN)
         or a
         call nz,fdrop           ; (an unfinished file leaves the old one as it was)
-        call x_savecfg
+        ld a,(DIRTY)
+        or a
+        call nz,x_savecfg
         di                      ; the interrupt writes $27 and $2F, which would cancel
         ld a,REG_MENU
         out (SELECT),a

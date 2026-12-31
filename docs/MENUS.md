@@ -7,12 +7,13 @@
 - A menu is modal: programs do not run and nothing is repainted while it is open. (The showpiece's balls stop.)
 
 ## Return to board menu (2026-12-31; `src/boardmenu.asm`; `tests/boardmenu.mjs`)
-- The line and the row are there only where register `$0A` of `$27`/`$2F` reads `$01` (Hardware-IDE `c947660`), read
-  each time the menu opens. An older machine reads 0 and the menu is as before.
+- The line and the row are there only where register `$0A` of `$27`/`$2F` reads a version
+  number, not 0 or `$FF` (Hardware-IDE `c947660` reads `$01`), read each time the menu opens. An older machine reads 0 and the menu is as before.
 - Choosing it asks, in the dialog's box: [Return] [Cancel], Cancel the default and Esc's. If an open window has asked to be
   asked before closing (`K_ASKCLOSE`), the box adds that unsaved changes will be lost, names the first such window, and says
   "and others" for more. The programs are not asked their own save questions: cancel and save first.
-- "Return": a file left open is given up, `LEAPG.CFG` is saved, then with interrupts off `$0A` gets `$42`, `$BD`. It does
+- "Return": a file left open is given up, `LEAPG.CFG` is saved if the desktop changed since
+  the last save (so a file that could not be read, or names a missing program, is not written over), then with interrupts off `$0A` gets `$42`, `$BD`. It does
   what holding S1 does: what is in memory is lost. The lab has no menu and resets the machine.
 - A program's box that is waiting to open goes first (choosing the row then does nothing).
 
