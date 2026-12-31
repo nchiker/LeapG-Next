@@ -85,8 +85,21 @@ make the window bigger or use its scroll bar. A message at the bottom of the scr
 | **Write** | A word processor: four sizes, several faces, bold, italic, underline, rulers, pages, Find and Change, pictures from Paint. Files `NAME.WRI`; Print writes a `.PS` file. |
 | **Paint** | 16 colours: tools, patterns, FatBits, fill, selection, mirror drawing. Files `NAME.PNT`; Print writes a `.PS` file. Undo is one step. |
 | **Files** | Every file on the card: open, duplicate, rename, delete, sort, free space. |
-| **Key Caps** | The keyboard, with the keys you hold lit. Hold a shift, or click Plain, Caps Shift or Symbol Shift, to see what the keys give. The PC keys are below, and a line shows what you type. Close it with the pointer. |
+| **Key Caps** | Your PC keyboard (US layout): what each key gives here. See below. |
 | **Counter**, **Counter 2** | Small test programs: they count keys and seconds. |
+
+**Key Caps.** Keys you hold light up, a line shows what you type and another names the last key. Hold Shift or the left
+Ctrl (or click Plain, Shift or Left Ctrl) to see what the keys give then. Close it with the pointer.
+
+- Grey keys give nothing: `` ` ``, F6-F12, Insert, Home, End, Menu; with left Ctrl also Esc, Enter, Space and some
+  letters. Home and End are right Ctrl with Left and Right. The number pad and the keys above the navigation block are
+  not drawn: they send nothing.
+- Tab, Caps Lock, Win and F2-F5 light, but nothing on this desktop uses them. F1 and Alt are the pointer button, so they
+  click where the pointer is.
+- What cannot be told apart: the two Shifts (both light), the two Win keys (both light). Esc is the same as Shift + Space,
+  and Delete as Shift + Delete. Shift + a digit reaches the machine as left Ctrl with a key: Key Caps goes by which of
+  the two you pressed first, so pressed at the very same moment they may be taken for each other.
+- Without a mouse the arrows move the pointer (and still light).
 
 **Harbour**, already open at first, is a picture with bouncing balls.
 

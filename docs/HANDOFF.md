@@ -13,6 +13,9 @@ Register `$0A` (Hardware-IDE `c947660`) is in the board's flash, and the Hardwar
 check of it worked (2026-12-31). **LeapG's own menu row has not been tried on the board.**
 Left, low, from review: the desktop's settings are not tried again after a failed save (autosave or Return to board menu); a Files delete or a save that timed out may still be running when the machine goes to the menu.
 
+Key Caps was then redesigned as the PC keyboard (owner's choice; lab only, not on the card, not reviewed): see
+`docs/GUIDE.md`; `tests/keycaps.mjs` presses keys as the FPGA's key table does.
+
 Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program
 (`programs/files-mgr.asm` to `FILES.LGP`, `tests/files.mjs`; `programs/files.asm` is the other thing, the built-in
 "Programs"). Opus reviewed the

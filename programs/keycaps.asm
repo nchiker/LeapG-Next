@@ -1,20 +1,26 @@
-; Key Caps: the keyboard, with the keys that are down lit, what each types on this desktop, and what has been typed.
-; After LeapG's Key Caps (docs/PROVENANCE.md): its rows of caps and its three planes (plain, CAPS SHIFT, SYMBOL SHIFT: held,
-; or chosen by clicking). Added here: the PC keys the machine reports apart from the 2068's (registers $20-$23), and a line
-; of the characters typed. Built from api.inc alone; all drawing is by the chip.
-; The two groups of keys are read by this program itself: the 2068's eight half rows (port $FE) and the machine's new-keys
-; registers. The kernel's interrupt keeps the register selector, so reading a register from a program is safe.
+; Key Caps: the user's own PC keyboard (USB, US layout): what each key gives on this machine, the keys that are held
+; lit, and what has been typed. All drawing is by the chip. Built from api.inc alone.
+; What the machine sees of the keyboard (the FPGA's key table, Hardware-IDE fpga/PICO_BRIDGE.md and ts_hidkeys.v, with
+; the desktop's $24 = 1): letters, digits, Enter, Space press the 2068's keys (port $FE); a shifted digit is SYMBOL
+; SHIFT and a key; either Shift is CAPS SHIFT; left Ctrl is SYMBOL SHIFT; Esc is CAPS SHIFT + SPACE and Delete CAPS
+; SHIFT + 0; the rest are bits of the new-keys registers $20-$23 and press nothing.
         DEVICE NOSLOT64K
         INCLUDE "api.inc"
 
 SELECT  equ $27
 DATA    equ $2F
-NROWS   equ 12                  ; 8 half rows, then $20-$23
+NROWS   equ 13                  ; 8 half rows, then $20-$23, then what is worked out from them (V_*)
+VROW    equ 12
+V_SHIFT equ 1                   ; a PC Shift is held
+V_CTRL  equ 2                   ; left Ctrl
+V_ESC   equ 4
+V_DEL   equ 8
+F_GREY  equ 7                   ; a cap's flags: grey in plane 0, 1, 2 (bits 0-2)
 TMAX    equ 40                  ; characters of the typed line kept
 
 NOW     equ $C000               ; NROWS: the keys down (1 = down)
 SHOWN   equ $C010               ; NROWS: as painted
-PLANE   equ $C020               ; 0 plain, 1 CAPS SHIFT, 2 SYMBOL SHIFT, as painted
+PLANE   equ $C020               ; 0 plain, 1 Shift, 2 left Ctrl, as painted
 SEL     equ $C021               ; the plane clicked
 HASNK   equ $C022               ; the new-keys registers are there
 LAST    equ $C023               ; the last key's code, 0 = none yet
@@ -22,11 +28,14 @@ TLEN    equ $C024
 WINP    equ $C025               ; word
 CAP     equ $C027               ; word: the cap being drawn
 RECT    equ $C029               ; x (word), y, w, h: from the window's corner
+HELD1   equ $C02E               ; the modifier held by itself last: 0 none, 1 Shift, 2 left Ctrl
+STYLE   equ $C02F               ; the cap being painted: 0 plain, 1 lit, 2 grey
 PB      equ $C030               ; the screen being painted: y from, y to (units), x from, x to
 PC1     equ $C031
 PX0     equ $C032               ; word
 PX1     equ $C034               ; word
 LBL     equ $C036               ; word: a label
+CAPTAB  equ $C038               ; word: the table of caps (for the tests)
 TYPED   equ $C040               ; "Typed: " and TMAX characters and the caret
 STAT    equ $C080               ; the last line
 
@@ -36,7 +45,7 @@ STAT    equ $C080               ; the last line
         jp key
         jp tick
         db "LG", API_VER
-        dw 32 : db 14, 166 : dw 448
+        dw 4 : db 14, 160 : dw 504
         db title_-title
 title:  db "Key Caps"
 title_:
@@ -45,6 +54,8 @@ init:   ld a,4
         call reg
         and 8
         ld (HASNK),a
+        ld hl,caps
+        ld (CAPTAB),hl
         ld a,2                  ; every plain key, and (with a mouse) the arrows: they are to be seen, not to move things
         call K_GRAB
         ld hl,typedw
@@ -81,16 +92,111 @@ scan:   ld hl,NOW
         inc hl
         inc c
         djnz .new
+; fall into: what the PC held, from what the 2068 sees. A shifted digit presses SYMBOL SHIFT and its key, as left Ctrl
+; and a key do: the modifier that was down by itself before tells them apart.
+cook:   ld hl,NOW+1             ; any key besides the two shifts?
+        ld a,(NOW)
+        and $1E
+        ld b,6
+.or:    or (hl)
+        inc hl
+        djnz .or
+        ld c,a
+        ld a,(hl)               ; row 7
+        and $1D
+        or c
+        jr nz,.held
+        ld a,(NOW)
+        and 1
+        jr nz,.mod              ; 1: Shift
+        ld a,(NOW+7)
+        and 2                   ; 2: Ctrl, or 0: nothing
+.mod:   ld (HELD1),a
+.held:  ld c,0                  ; C = V_*
+        ld a,(NOW)
+        and 1
+        jr z,.nocs
+        ld a,(HELD1)
+        cp 1
+        jr z,.shift
+        ld hl,NOW+4             ; CAPS SHIFT + 0 with no Shift held first: Delete
+        bit 0,(hl)
+        jr z,.nodel
+        res 0,(hl)
+        ld c,V_DEL
+        jr .sym
+.nodel: ld hl,NOW+7             ; CAPS SHIFT + SPACE: Esc
+        bit 0,(hl)
+        jr z,.shift
+        res 0,(hl)
+        ld c,V_ESC
+        jr .sym
+.shift: ld c,V_SHIFT
+.sym:   ld a,(NOW+7)
+        and 2
+        jr z,.done
+        set 1,c
+        jr .done
+.nocs:  ld a,(NOW+7)
+        and 2
+        jr z,.done
+        ld a,(HELD1)
+        cp 2
+        jr z,.ctrl
+        ld hl,NOW+4             ; the chords of Shift + 1-5, 6 (H), 7 (6), 8 (B), 9 (8), 0 (9)
+        ld a,(hl)
+        and $16
+        ld b,a
+        ld a,(NOW+3)
+        or b
+        ld b,a
+        ld a,(NOW+6)
+        and $10
+        or b
+        ld b,a
+        ld a,(NOW+7)
+        and $10
+        or b
+        jr z,.ctrl
+        ld c,V_SHIFT            ; the digit keys as they are on the PC
+        ld b,0
+        bit 4,(hl)
+        jr z,.n7
+        set 3,b
+.n7:    bit 2,(hl)
+        jr z,.n9
+        set 1,b
+.n9:    bit 1,(hl)
+        jr z,.n0
+        set 0,b
+.n0:    ld (hl),b
+        ld a,(NOW+6)
+        bit 4,a
+        jr z,.n6
+        set 4,(hl)
+        and $EF
+        ld (NOW+6),a
+.n6:    ld a,(NOW+7)
+        bit 4,a
+        jr z,.done
+        set 2,(hl)
+        and $EF
+        ld (NOW+7),a
+        jr .done
+.ctrl:  ld c,V_CTRL
+.done:  ld a,c
+        ld (NOW+VROW),a
         ret
 
 tick:   ld (WINP),ix
         call scan
-        ld a,(NOW+0)            ; CAPS SHIFT held
-        and 1
+        ld a,(NOW+VROW)
+        ld c,a
+        and V_SHIFT
         ld a,1
         jr nz,.p
-        ld a,(NOW+7)            ; SYMBOL SHIFT held
-        and 2
+        ld a,c
+        and V_CTRL
         ld a,2
         jr nz,.p
         ld a,(SEL)
@@ -100,10 +206,10 @@ tick:   ld (WINP),ix
         ld (hl),a
         call keep
         ld b,13                 ; the plane buttons
-        ld c,26
+        ld c,25
         call band
-        ld b,38                 ; and every cap
-        ld c,152
+        ld b,39                 ; and every cap
+        ld c,124
         jp band
 .same:  ld hl,NOW               ; anything changed?
         ld de,SHOWN
@@ -116,10 +222,11 @@ tick:   ld (WINP),ix
         djnz .c
         ret
 .some:  ld hl,caps
-.cap:   ld a,(hl)
+.cap:   inc hl                  ; x below 512: a high byte of $FF is the end
+        ld a,(hl)
+        dec hl
         inc a
-        jp z,keep               ; $FF: the end
-        dec a
+        jp z,keep
         ld (CAP),hl
         call isdown             ; A = down now
         push af
@@ -185,8 +292,8 @@ invrect:ld ix,(WINP)
         ret c
         jp K_INVWIN
 
-; ---- the caps. A record: x (word), y, w, h, where (0-11 the byte of NOW; $80 = BREAK), its bit, three labels
-CAPLEN  equ 13
+; ---- the caps. A record: x (word), y, w, h, the byte of NOW and the mask in it, flags, three labels (the planes)
+CAPLEN  equ 14
 ; HL -> a record: RECT its rectangle
 rectof: ld de,RECT
         ld bc,5
@@ -199,30 +306,16 @@ isdown: ld de,0
         add hl,bc
         ld a,(hl)
         inc hl
-        ld c,(hl)               ; C = its bit
-        cp $80
-        jr z,.brk
-        call .byte
+        ld c,(hl)               ; C = the mask
+        ld l,a
+        ld h,0
+        add hl,de
+        ld de,NOW
+        add hl,de
+        ld a,(hl)
         and c
         ret z
         ld a,1
-        ret
-.brk:   xor a                   ; BREAK: CAPS SHIFT and SPACE
-        call .byte
-        and 1
-        ret z
-        ld a,7
-        call .byte
-        and 1
-        ret
-.byte:  ld l,a
-        ld h,0
-        add hl,de
-        push de
-        ld de,NOW
-        add hl,de
-        pop de
-        ld a,(hl)
         ret
 
 ; ---- painting ------------------------------------------------------------------------------------------------------
@@ -264,28 +357,43 @@ draw:   ld (WINP),ix
         add hl,de
         pop bc
         djnz .btn
-        ; the typed line and the last key
+        ; the typed line, the last key, and what to know
         call line1
         call line2
+        ld hl,note1
+        ld b,note1_-note1
+        ld c,139
+        call say
+        ld hl,note2
+        ld b,note2_-note2
+        ld c,148
+        call say
         ; the caps
         ld hl,caps
-.cap:   ld a,(hl)
+.cap:   inc hl                  ; (the end, as in tick)
+        ld a,(hl)
+        dec hl
         inc a
         ret z
         ld (CAP),hl
         call rectof
-        ld a,(RECT+2)
-        cp 118
-        jr c,.shown
-        ld a,(HASNK)            ; no PC keys on this machine: their rows are left out
-        or a
-        ret z
-.shown: ld de,SHOWN-NOW
+        ld de,SHOWN-NOW
         call isdown.at
-        push af
+        ld c,a                  ; C = lit
         ld hl,(CAP)
         ld de,7
         add hl,de
+        ld a,(PLANE)
+        ld b,a
+        inc b
+        ld a,(hl)               ; its flags: grey in this plane?
+.bit:   rra
+        djnz .bit
+        jr nc,.styled
+        bit 0,c
+        jr nz,.styled           ; held keys light, whatever they give
+        ld c,2
+.styled:inc hl
         ld a,(PLANE)
         add a,a
         ld e,a
@@ -295,15 +403,16 @@ draw:   ld (WINP),ix
         inc hl
         ld d,(hl)
         ld (LBL),de
-        pop af
+        ld a,c
         call box
         ld hl,(CAP)
         ld de,CAPLEN
         add hl,de
         jr .cap
 
-; RECT = a cap, LBL = its zero-ended label, A = 1 lit: painted, unless outside what is being painted
-box:    ld c,a
+; RECT = a cap, LBL = its zero-ended label, A = 0 plain, 1 lit, 2 grey: painted, unless outside what is being painted.
+; One letter is in the 16-line face, a name in the 12-line one.
+box:    ld (STYLE),a
         ld a,(RECT+2)           ; inside the y being painted?
         ld ix,(WINP)
         add a,(ix+WIN_Y)
@@ -337,29 +446,25 @@ box:    ld c,a
         sbc hl,de
         ret c
         ret z
-        ld a,c
-        push af
-        call place
-        pop af
-        push af
+        ld a,(STYLE)
         or a
-        jr z,.frame
+        ld c,0                  ; the edge: black
+        jr z,.edge
+        dec a
         ld a,6                  ; lit: pale blue under it, a blue edge
+        ld c,8
+        jr z,.fill
+        ld a,14                 ; grey
+        ld c,7
+.fill:  push bc
         call G_SETCOL
         call place
         call G_FILL
-        ld a,8
-        jr .edge
-.frame: xor a
-.edge:  call G_SETCOL
+        pop bc
+.edge:  ld a,c
+        call G_SETCOL
         call place
         call G_FRAME
-        pop af
-        or a
-        ld a,0
-        jr z,.pair
-        ld a,2
-.pair:  call G_SETPAIR
         ld hl,(LBL)             ; its length
         ld b,0
 .len:   ld a,(hl)
@@ -374,7 +479,9 @@ box:    ld c,a
         ld (GA+6),a
         ld hl,(LBL)
         ld (GA+4),hl
-        call G_TEXTW            ; HL = its width: centred
+        call face
+        call G_FTEXTW           ; HL = its width, the gap after it included
+        dec hl
         ex de,hl
         ld a,(RECT+3)
         ld l,a
@@ -390,8 +497,13 @@ box:    ld c,a
         ld d,(ix+WIN_X+1)
         add hl,de
         ld (GA),hl
-        ld a,(RECT+4)
-        sub 8
+        call face
+        cp F_BARE
+        ld c,6                  ; the face's height in units
+        jr z,.small
+        ld c,8
+.small: ld a,(RECT+4)
+        sub c
         srl a
         ld b,a
         ld a,(RECT+2)
@@ -400,7 +512,15 @@ box:    ld c,a
         ld l,a
         ld h,0
         ld (GA+2),hl
-        jp G_TEXT
+        call face
+        jp G_FTEXT
+; A = the label's font
+face:   ld a,(GA+6)
+        dec a
+        ld a,F_BARE+1
+        ret z
+        ld a,F_BARE
+        ret
 ; GA = RECT on the screen
 place:  ld ix,(WINP)
         ld hl,(RECT)
@@ -434,12 +554,12 @@ line1:  ld hl,TYPED
         add hl,de
         ld (hl),"_"
         pop hl
-        ld c,28
+        ld c,27
         jr say
 line2:  ld hl,STAT+1
         ld a,(STAT)
         ld b,a
-        ld c,153
+        ld c,128
 ; HL = text, B = length, C = y inside the window
 say:    ld (GA+4),hl
         ld a,b
@@ -473,14 +593,14 @@ key:    ld (WINP),ix
         call typed
         call status
         ld b,27
-        ld c,37
+        ld c,36
         call band
-        ld b,152
-        ld c,163
+        ld b,128
+        ld c,137
         jp band
 click:  call K_MOUSE            ; HL = x, B = y
         ld a,b
-        sub 14
+        sub 13
         cp 11
         ret nc
         ld ix,buttons
@@ -565,6 +685,12 @@ status: ld de,STAT+1
 .some:  ld hl,lastw
         call copy
         ld a,(LAST)
+        cp 128+32
+        ld hl,escw
+        jr z,.whole
+        cp 128+"0"
+        ld hl,delw
+        jr z,.whole
         cp KEY_CTRL+1
         jr c,.nctrl
         cp KEY_CTRL+27
@@ -582,6 +708,9 @@ status: ld de,STAT+1
         call copy
         ld a,(LAST)
         and $7F
+        jr .base
+.whole: call copy
+        jr .code
 .base:  ld c,a
         ld hl,names             ; a key with a name?
 .n:     ld a,(hl)
@@ -644,129 +773,249 @@ copy:   ld a,(hl)
         jr copy
 
 typedw: db "Typed: "
-hint:   db "Press a key. Hold a shift, or click a plane, to see its signs.",0
+hint:   db "Press a key, hold Shift or left Ctrl, or click a button above.",0
 lastw:  db "Last key: ",0
 ctrlw:  db "right Ctrl + ",0
-capsw:  db "Caps Shift + ",0
+capsw:  db "Shift + ",0
 codew:  db "  (code ",0
-names:  db 12,"Delete",0, 13,"Enter",0, KEY_LEFT,"Left",0, KEY_RIGHT,"Right",0, KEY_UP,"Up",0, KEY_DOWN,"Down",0
-        db KEY_PGUP,"Page Up",0, KEY_PGDN,"Page Down",0, KEY_HOME,"Home",0, KEY_END,"End",0, 32,"Space",0, 0
+escw:   db "Esc (or Shift + Space)",0
+delw:   db "Delete",0
+names:  db 12,"Backspace",0, 13,"Enter",0, KEY_LEFT,"Left",0, KEY_RIGHT,"Right",0, KEY_UP,"Up",0, KEY_DOWN,"Down",0
+        db KEY_PGUP,"Page Up",0, KEY_PGDN,"Page Down",0, KEY_HOME,"Home (right Ctrl + Left)",0
+        db KEY_END,"End (right Ctrl + Right)",0, 32,"Space",0, 0
+note1:  db "Grey: nothing. F1, Alt: pointer button. Right Ctrl: shortcuts."
+note1_:
+note2:  db "Tab, Caps Lk, Win, F2-F5: unused. Both Shifts look alike."
+note2_:
 
 ; x, y, w, h, label
-buttons:dw 8 : db 14, 56, 11 : dw b0
-        dw 70 : db 14, 96, 11 : dw b1
-        dw 172 : db 14, 112, 11 : dw b2
+buttons:dw 8 : db 13, 56, 11 : dw b0
+        dw 70 : db 13, 56, 11 : dw b1
+        dw 132 : db 13, 88, 11 : dw b2
 b0:     db "Plain",0
-b1:     db "Caps Shift",0
-b2:     db "Symbol Shift",0
+b1:     db "Shift",0
+b2:     db "Left Ctrl",0
 
-        MACRO CAPK x, y, w, h, where, bit, l0, l1, l2
-        dw x : db y, w, h, where, 1<<(bit) : dw l0, l1, l2
+        MACRO CAPK x, y, w, h, where, mask, grey, l0, l1, l2
+        dw x : db y, w, h, where, mask, grey : dw l0, l1, l2
         ENDM
 caps:
-        ; 1 2 3 4 5 6 7 8 9 0
-        CAPK 8,40,36,15, 3,0, n1,none,s1
-        CAPK 46,40,36,15, 3,1, n2,none,s2
-        CAPK 84,40,36,15, 3,2, n3,none,s3
-        CAPK 122,40,36,15, 3,3, n4,none,s4
-        CAPK 160,40,36,15, 3,4, n5,mv,s5
-        CAPK 198,40,36,15, 4,4, n6,mv,s6
-        CAPK 236,40,36,15, 4,3, n7,mv,s7
-        CAPK 274,40,36,15, 4,2, n8,mv,s8
-        CAPK 312,40,36,15, 4,1, n9,none,s9
-        CAPK 350,40,36,15, 4,0, n0,del,s0
-        ; q w e r t y u i o p
-        CAPK 17,56,36,15, 2,0, lq,uq,none
-        CAPK 55,56,36,15, 2,1, lw,uw,none
-        CAPK 93,56,36,15, 2,2, le,ue,none
-        CAPK 131,56,36,15, 2,3, lr,ur,lt
-        CAPK 169,56,36,15, 2,4, lt_,ut,gt
-        CAPK 207,56,36,15, 5,4, ly,uy,none
-        CAPK 245,56,36,15, 5,3, lu,uu,none
-        CAPK 283,56,36,15, 5,2, li,ui,none
-        CAPK 321,56,36,15, 5,1, lo,uo,semi
-        CAPK 359,56,36,15, 5,0, lp,up,quote
-        ; a s d f g h j k l Enter
-        CAPK 26,72,36,15, 1,0, la,ua,none
-        CAPK 64,72,36,15, 1,1, ls,us,none
-        CAPK 102,72,36,15, 1,2, ld_,ud,none
-        CAPK 140,72,36,15, 1,3, lf,uf,none
-        CAPK 178,72,36,15, 1,4, lg,ug,none
-        CAPK 216,72,36,15, 6,4, lh,uh,hat
-        CAPK 254,72,36,15, 6,3, lj,uj,minus
-        CAPK 292,72,36,15, 6,2, lk,uk,plus
-        CAPK 330,72,36,15, 6,1, ll,ul,equals
-        CAPK 368,72,70,15, 6,0, enter,enter,enter
-        ; Caps z x c v b n m Symbol Break Caps
-        CAPK 8,88,43,15, 0,0, cs,cs,cs
-        CAPK 53,88,36,15, 0,1, lz,uz,colon
-        CAPK 91,88,36,15, 0,2, lx,ux,none
-        CAPK 129,88,36,15, 0,3, lc,uc,query
-        CAPK 167,88,36,15, 0,4, lv,uv,slash
-        CAPK 205,88,36,15, 7,4, lb,ub,star
-        CAPK 243,88,36,15, 7,3, ln,un,comma
-        CAPK 281,88,36,15, 7,2, lm,um,dot
-        CAPK 319,88,36,15, 7,1, ss,ss,ss
-        CAPK 357,88,36,15, $80,0, brk,brk,brk
-        CAPK 395,88,43,15, 0,0, cs,cs,cs
-        CAPK 96,104,254,13, 7,0, space,brk,space
-        ; the PC keys: register $20 is byte 8 of NOW
-        CAPK 8,119,26,15, 8,4, f1,f1,f1
-        CAPK 36,119,26,15, 8,5, f2,f2,f2
-        CAPK 64,119,26,15, 8,6, f3,f3,f3
-        CAPK 92,119,26,15, 8,7, f4,f4,f4
-        CAPK 120,119,26,15, 9,0, f5,f5,f5
-        CAPK 150,119,38,15, 9,1, tab,tab,tab
-        CAPK 190,119,42,15, 9,3, lock,lock,lock
-        CAPK 234,119,42,15, 9,4, pgup,pgup,pgup
-        CAPK 278,119,42,15, 9,5, pgdn,pgdn,pgdn
-        CAPK 322,119,38,15, 9,2, bksp,bksp,bksp
-        CAPK 362,119,38,15, 9,6, win,win,win
-        CAPK 8,135,20,15, 10,2, minus,under,minus
-        CAPK 30,135,20,15, 10,3, equals,plus,equals
-        CAPK 52,135,20,15, 10,4, lbra,lcur,lbra
-        CAPK 74,135,20,15, 10,5, rbra,rcur,rbra
-        CAPK 96,135,20,15, 10,6, bslash,bar,bslash
-        CAPK 118,135,20,15, 10,7, semi,colon,semi
-        CAPK 140,135,20,15, 11,0, apos,quote,apos
-        CAPK 162,135,20,15, 11,1, comma,lt,comma
-        CAPK 184,135,20,15, 11,2, dot,gt,dot
-        CAPK 206,135,20,15, 11,3, slash,query,slash
-        CAPK 232,135,22,15, 8,0, al,al,al
-        CAPK 256,135,22,15, 8,1, ar,ar,ar
-        CAPK 280,135,22,15, 8,2, au,au,au
-        CAPK 304,135,22,15, 8,3, ad,ad,ad
-        CAPK 332,135,32,15, 9,7, alt,alt,alt
-        CAPK 366,135,32,15, 10,0, alt,alt,alt
-        CAPK 400,135,40,15, 10,1, ctrl,ctrl,ctrl
-        db $FF
+        ; Esc and the function keys
+        CAPK 8,39,24,12, 12,4,4, s0,s0,s0
+        CAPK 60,39,24,12, 8,16,0, s1,s1,s1
+        CAPK 86,39,24,12, 8,32,0, s2,s2,s2
+        CAPK 112,39,24,12, 8,64,0, s3,s3,s3
+        CAPK 138,39,24,12, 8,128,0, s4,s4,s4
+        CAPK 177,39,24,12, 9,1,0, s5,s5,s5
+        CAPK 203,39,24,12, 12,0,7, s6,s6,s6
+        CAPK 229,39,24,12, 12,0,7, s7,s7,s7
+        CAPK 255,39,24,12, 12,0,7, s8,s8,s8
+        CAPK 294,39,24,12, 12,0,7, s9,s9,s9
+        CAPK 320,39,24,12, 12,0,7, s10,s10,s10
+        CAPK 346,39,24,12, 12,0,7, s11,s11,s11
+        CAPK 372,39,24,12, 12,0,7, s12,s12,s12
+        ; the number row
+        CAPK 8,55,24,13, 12,0,7, s13,s13,s13
+        CAPK 34,55,24,13, 3,1,0, s14,s15,s15
+        CAPK 60,55,24,13, 3,2,0, s16,s17,s17
+        CAPK 86,55,24,13, 3,4,0, s18,s19,s19
+        CAPK 112,55,24,13, 3,8,0, s20,s21,s21
+        CAPK 138,55,24,13, 3,16,0, s22,s23,s23
+        CAPK 164,55,24,13, 4,16,0, s24,s25,s26
+        CAPK 190,55,24,13, 4,8,0, s27,s26,s28
+        CAPK 216,55,24,13, 4,4,0, s29,s30,s31
+        CAPK 242,55,24,13, 4,2,0, s32,s31,s33
+        CAPK 268,55,24,13, 4,1,0, s34,s33,s35
+        CAPK 294,55,24,13, 10,4,0, s36,s35,s36
+        CAPK 320,55,24,13, 10,8,0, s37,s38,s37
+        CAPK 346,55,50,13, 9,4,0, s39,s39,s39
+        CAPK 8,69,37,13, 9,2,0, s40,s40,s40
+        CAPK 47,69,24,13, 2,1,4, s41,s42,s41
+        CAPK 73,69,24,13, 2,2,4, s43,s44,s43
+        CAPK 99,69,24,13, 2,4,4, s45,s46,s45
+        CAPK 125,69,24,13, 2,8,0, s47,s48,s49
+        CAPK 151,69,24,13, 2,16,0, s50,s51,s52
+        CAPK 177,69,24,13, 5,16,4, s53,s54,s53
+        CAPK 203,69,24,13, 5,8,4, s55,s56,s55
+        CAPK 229,69,24,13, 5,4,4, s57,s58,s57
+        CAPK 255,69,24,13, 5,2,0, s59,s60,s61
+        CAPK 281,69,24,13, 5,1,0, s62,s63,s64
+        CAPK 307,69,24,13, 10,16,0, s65,s66,s65
+        CAPK 333,69,24,13, 10,32,0, s67,s68,s67
+        CAPK 359,69,37,13, 10,64,0, s69,s70,s69
+        CAPK 8,83,44,13, 9,8,0, s71,s71,s71
+        CAPK 54,83,24,13, 1,1,4, s72,s73,s72
+        CAPK 80,83,24,13, 1,2,4, s74,s75,s74
+        CAPK 106,83,24,13, 1,4,4, s76,s77,s76
+        CAPK 132,83,24,13, 1,8,4, s78,s79,s78
+        CAPK 158,83,24,13, 1,16,4, s80,s81,s80
+        CAPK 184,83,24,13, 6,16,0, s82,s83,s25
+        CAPK 210,83,24,13, 6,8,0, s84,s85,s36
+        CAPK 236,83,24,13, 6,4,0, s86,s87,s38
+        CAPK 262,83,24,13, 6,2,0, s88,s89,s37
+        CAPK 288,83,24,13, 10,128,0, s61,s90,s61
+        CAPK 314,83,24,13, 11,1,0, s28,s64,s28
+        CAPK 340,83,56,13, 6,1,4, s91,s91,s91
+        CAPK 8,97,57,13, 12,1,0, s92,s92,s92
+        CAPK 67,97,24,13, 0,2,0, s93,s94,s90
+        CAPK 93,97,24,13, 0,4,4, s95,s96,s95
+        CAPK 119,97,24,13, 0,8,0, s97,s98,s99
+        CAPK 145,97,24,13, 0,16,0, s100,s101,s102
+        CAPK 171,97,24,13, 7,16,0, s103,s104,s30
+        CAPK 197,97,24,13, 7,8,0, s105,s106,s107
+        CAPK 223,97,24,13, 7,4,0, s108,s109,s110
+        CAPK 249,97,24,13, 11,2,0, s107,s49,s107
+        CAPK 275,97,24,13, 11,4,0, s110,s52,s110
+        CAPK 301,97,24,13, 11,8,0, s102,s99,s102
+        CAPK 327,97,69,13, 12,1,0, s92,s92,s92
+        CAPK 8,111,31,13, 12,2,0, s111,s111,s111
+        CAPK 41,111,30,13, 9,64,0, s112,s112,s112
+        CAPK 73,111,31,13, 9,128,0, s113,s113,s113
+        CAPK 106,111,160,13, 7,1,4, s114,s115,s114
+        CAPK 268,111,31,13, 10,1,0, s113,s113,s113
+        CAPK 301,111,30,13, 9,64,0, s112,s112,s112
+        CAPK 333,111,31,13, 12,0,7, s116,s116,s116
+        CAPK 366,111,30,13, 10,2,0, s111,s111,s111
+        ; the navigation keys and the arrows
+        CAPK 405,55,29,13, 12,0,7, s117,s117,s117
+        CAPK 436,55,29,13, 12,0,7, s118,s118,s118
+        CAPK 467,55,29,13, 9,16,0, s119,s119,s119
+        CAPK 405,69,29,13, 12,8,0, s120,s120,s35
+        CAPK 436,69,29,13, 12,0,7, s121,s121,s121
+        CAPK 467,69,29,13, 9,32,0, s122,s122,s122
+        CAPK 436,97,29,13, 8,4,0, s123,s123,s123
+        CAPK 405,111,29,13, 8,1,0, s124,s124,s124
+        CAPK 436,111,29,13, 8,8,0, s125,s125,s125
+        CAPK 467,111,29,13, 8,2,0, s126,s126,s126
+        dw $FFFF
 
-        MACRO STR name, text
-name:   db text,0
-        ENDM
-none:   db 0
-        STR n1,"1" : STR n2,"2" : STR n3,"3" : STR n4,"4" : STR n5,"5"
-        STR n6,"6" : STR n7,"7" : STR n8,"8" : STR n9,"9" : STR n0,"0"
-        STR s1,"!" : STR s2,"@" : STR s3,"#" : STR s4,"$" : STR s5,"%"
-        STR s6,"&" : STR s7,"'" : STR s8,"(" : STR s9,")" : STR s0,"_"
-        STR mv,"Move"
-        STR lq,"q" : STR lw,"w" : STR le,"e" : STR lr,"r" : STR lt_,"t" : STR ly,"y" : STR lu,"u" : STR li,"i"
-        STR lo,"o" : STR lp,"p" : STR la,"a" : STR ls,"s" : STR ld_,"d" : STR lf,"f" : STR lg,"g" : STR lh,"h"
-        STR lj,"j" : STR lk,"k" : STR ll,"l" : STR lz,"z" : STR lx,"x" : STR lc,"c" : STR lv,"v" : STR lb,"b"
-        STR ln,"n" : STR lm,"m"
-        STR uq,"Q" : STR uw,"W" : STR ue,"E" : STR ur,"R" : STR ut,"T" : STR uy,"Y" : STR uu,"U" : STR ui,"I"
-        STR uo,"O" : STR up,"P" : STR ua,"A" : STR us,"S" : STR ud,"D" : STR uf,"F" : STR ug,"G" : STR uh,"H"
-        STR uj,"J" : STR uk,"K" : STR ul,"L" : STR uz,"Z" : STR ux,"X" : STR uc,"C" : STR uv,"V" : STR ub,"B"
-        STR un,"N" : STR um,"M"
-        STR lt,"<" : STR gt,">" : STR semi,";" : STR quote,34 : STR hat,"^" : STR minus,"-" : STR plus,"+"
-        STR equals,"=" : STR colon,":" : STR query,"?" : STR slash,"/" : STR star,"*" : STR comma,"," : STR dot,"."
-        STR under,"_" : STR lbra,"[" : STR rbra,"]" : STR lcur,"{" : STR rcur,"}" : STR bslash,92 : STR bar,"|"
-        STR apos,"'"
-        STR enter,"Enter" : STR cs,"Caps" : STR ss,"Sym" : STR brk,"Brk" : STR space,"Space"
-        STR f1,"F1" : STR f2,"F2" : STR f3,"F3" : STR f4,"F4" : STR f5,"F5"
-        STR tab,"Tab" : STR lock,"Lock" : STR pgup,"PgUp" : STR pgdn,"PgDn" : STR del,"Del" : STR bksp,"Bksp" : STR win,"Win"
-        STR al,"<" : STR ar,">" : STR au,"^" : STR ad,"v"
-        STR alt,"Alt" : STR ctrl,"Ctrl"
+s0:     db "Esc",0
+s1:     db "F1",0
+s2:     db "F2",0
+s3:     db "F3",0
+s4:     db "F4",0
+s5:     db "F5",0
+s6:     db "F6",0
+s7:     db "F7",0
+s8:     db "F8",0
+s9:     db "F9",0
+s10:    db "F10",0
+s11:    db "F11",0
+s12:    db "F12",0
+s13:    db "`",0
+s14:    db "1",0
+s15:    db "!",0
+s16:    db "2",0
+s17:    db "@",0
+s18:    db "3",0
+s19:    db "#",0
+s20:    db "4",0
+s21:    db "$",0
+s22:    db "5",0
+s23:    db "%",0
+s24:    db "6",0
+s25:    db "^",0
+s26:    db "&",0
+s27:    db "7",0
+s28:    db "'",0
+s29:    db "8",0
+s30:    db "*",0
+s31:    db "(",0
+s32:    db "9",0
+s33:    db ")",0
+s34:    db "0",0
+s35:    db "_",0
+s36:    db "-",0
+s37:    db "=",0
+s38:    db "+",0
+s39:    db "Bksp",0
+s40:    db "Tab",0
+s41:    db "q",0
+s42:    db "Q",0
+s43:    db "w",0
+s44:    db "W",0
+s45:    db "e",0
+s46:    db "E",0
+s47:    db "r",0
+s48:    db "R",0
+s49:    db "<",0
+s50:    db "t",0
+s51:    db "T",0
+s52:    db ">",0
+s53:    db "y",0
+s54:    db "Y",0
+s55:    db "u",0
+s56:    db "U",0
+s57:    db "i",0
+s58:    db "I",0
+s59:    db "o",0
+s60:    db "O",0
+s61:    db ";",0
+s62:    db "p",0
+s63:    db "P",0
+s64:    db 34,0
+s65:    db "[",0
+s66:    db "{",0
+s67:    db "]",0
+s68:    db "}",0
+s69:    db 92,0
+s70:    db "|",0
+s71:    db "Caps Lk",0
+s72:    db "a",0
+s73:    db "A",0
+s74:    db "s",0
+s75:    db "S",0
+s76:    db "d",0
+s77:    db "D",0
+s78:    db "f",0
+s79:    db "F",0
+s80:    db "g",0
+s81:    db "G",0
+s82:    db "h",0
+s83:    db "H",0
+s84:    db "j",0
+s85:    db "J",0
+s86:    db "k",0
+s87:    db "K",0
+s88:    db "l",0
+s89:    db "L",0
+s90:    db ":",0
+s91:    db "Enter",0
+s92:    db "Shift",0
+s93:    db "z",0
+s94:    db "Z",0
+s95:    db "x",0
+s96:    db "X",0
+s97:    db "c",0
+s98:    db "C",0
+s99:    db "?",0
+s100:   db "v",0
+s101:   db "V",0
+s102:   db "/",0
+s103:   db "b",0
+s104:   db "B",0
+s105:   db "n",0
+s106:   db "N",0
+s107:   db ",",0
+s108:   db "m",0
+s109:   db "M",0
+s110:   db ".",0
+s111:   db "Ctrl",0
+s112:   db "Win",0
+s113:   db "Alt",0
+s114:   db "Space",0
+s115:   db "Space = Esc",0
+s116:   db "Menu",0
+s117:   db "Ins",0
+s118:   db "Home",0
+s119:   db "PgUp",0
+s120:   db "Del",0
+s121:   db "End",0
+s122:   db "PgDn",0
+s123:   db "Up",0
+s124:   db "Left",0
+s125:   db "Down",0
+s126:   db "Right",0
 
         ASSERT $ <= $C000
         ds $C000-$,0
