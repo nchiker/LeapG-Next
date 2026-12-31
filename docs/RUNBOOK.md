@@ -222,7 +222,8 @@ a file of about 1 GB, might exceed it, and is then reported as "The card did not
 
 ### Return to board menu (register `$0A`; send the set and every `.LGP` together)
 **Needs Hardware-IDE `c947660` or later in the board.** The Hardware-IDE session reported on 2026-12-31 that this build is
-written to the board's flash and verified; the owner has not checked the new behaviour. It is not in the public download.
+written to the board's flash and verified; the owner's check of the register itself worked (reported
+by that session); LeapG's row has not been tried. It is not in the public download.
 On a board without it the row is absent.
 1. With the old bitstream: open the Leap menu. It has no "Return to board menu".
 2. With the new one: the row is there. Choose it, press Enter: the box goes, nothing else happens. Again, press Esc.

@@ -1,14 +1,17 @@
-# Hand-off (2026-12-30): stage 8, Files, is built, pushed and on the board's card
+# Hand-off (2026-12-31): desktop icons, Key Caps, board menu and dialog work are in; not pushed, not on the card
 
 Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md`. Design: `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window
 kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.md`; for program writers `PROGRAMS.md` and
 `src/api.inc` (API 21; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
-**Also new: "Leap > Return to board menu" (`docs/MENUS.md`), lab only, not reviewed by Opus.** It needs a bitstream with
-register `$0A` (Hardware-IDE `c947660`): reported written to the board's flash on 2026-12-31, not yet checked by the owner.
-
-**Newest: desktop icons and drag to Trash (API 21, `docs/DESKTOP.md`), lab only, not reviewed by Opus, not pushed.**
+**New on 2026-12-31, all lab only, Opus reviewed, `tools/test-all.mjs` passing; committed, not pushed, not sent to the card:**
+dialog buttons (one order, rounded corners, dark when held); Files and "Programs" read the card again when they come to
+the front; Key Caps (`KEYCAPS.LGP`); `docs/GUIDE.md`; desktop icons Card, Programs, Trash with drag to Trash
+(`docs/DESKTOP.md`); "Leap > Return to board menu" (`docs/MENUS.md`). API 21: send the set and every `.LGP` together.
+Register `$0A` (Hardware-IDE `c947660`) is in the board's flash, and the Hardware-IDE session reports that the owner's
+check of it worked (2026-12-31). **LeapG's own menu row has not been tried on the board.**
+Left, low, from review: a Files delete or a save that timed out may still be running when the machine goes to the menu.
 
 Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program
 (`programs/files-mgr.asm` to `FILES.LGP`, `tests/files.mjs`; `programs/files.asm` is the other thing, the built-in
@@ -43,8 +46,7 @@ Paint probe** (all passed); the owner's board tests in `RUNBOOK.md` are still to
 new work, above all anything in saving to the card.
 
 `docs/GUIDE.md` is the short user guide. Waiting for the owner: the decisions at the end of `RUNBOOK.md`. The card may still hold the probe's set (`ROMS/PROBE`);
-the owner removes it in a PC (`fpga-send` cannot delete). Old agent worktrees are in `.claude/worktrees/` (ask before
-removing them). The PC IDE is a study only (`APP_IDE_STUDY.md`). Before the repo goes public: a `LICENSE`.
+the owner removes it in a PC (`fpga-send` cannot delete). The PC IDE is a study only (`APP_IDE_STUDY.md`). Before the repo goes public: a `LICENSE`.
 
 ## Commands
 | Do | Command (in the repo root) |
