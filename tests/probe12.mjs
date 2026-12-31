@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { read, root, boot, createMemoryDisk, eq, ok, sections, runSections, PROGS, BANK, PLANT, current } from './harness.mjs';
 
 execFileSync('node', ['tools/probe12.mjs'], { cwd: root });
-const P = read('build/lgp/PROBE12.LGP');
+const P = read('build/probe12/PROBE12.LGP');
 const planted = new Set();
 const must = (got, want, what) => eq(got, PLANT && !planted.has(current()) && planted.add(current()) ? [want, 'planted'] : want, what);
 const PASS = 1, FAIL = 2;

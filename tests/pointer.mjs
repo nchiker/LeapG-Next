@@ -8,7 +8,7 @@ import { boot, diskOf, assemble, read, ok, eq, sections, runSections, rng, curre
 const STATIC = assemble('STATIC', 'tests/fixtures/static.asm');
 const CLICKS = assemble('CLICKS', 'tests/fixtures/clicks.asm');
 const BALLS = assemble('BALLS', 'tests/fixtures/balls.asm');
-const COUNTER = read('build/lgp/COUNTER.LGP');
+const COUNTER = read('build/testlgp/COUNTER.LGP');
 const OLD = Uint8Array.from(CLICKS); OLD[14] = 4;                     // a header from before clicks
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 

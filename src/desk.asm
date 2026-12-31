@@ -552,7 +552,13 @@ zfront: push af
         ret
 
 ; A = window: open it (or raise it); what changes is damaged
-k_open: call sprites_off
+k_open: push af
+        call winrec
+        ld a,(ix+WIN_H)         ; an empty built-in's place (boot.asm): no window
+        or a
+        jr z,.none
+        pop af
+        call sprites_off
         push af
         call dfronttitle        ; the window losing the front
         pop af
@@ -563,6 +569,8 @@ k_open: call sprites_off
         call zfront
         call dirty
         jp dwindow
+.none:  pop af
+        ret
 
 ; the front window is to close: a program that asked to be asked gets key 4 instead
 k_close:ld a,(ZCNT)

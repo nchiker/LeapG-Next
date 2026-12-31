@@ -40,6 +40,9 @@ stroke starts.
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/card/ROMS/LEAPG/* --to ROMS/LEAPG
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/lgp/*.LGP        # to FILES, the c: drive
 
+`COUNTER.LGP`, `COUNTER2.LGP` and `PROBE12.LGP` are no longer shipped. A card that has them keeps them (`fpga-send`
+cannot delete): delete them in Files, or in a PC.
+
 ## Paint probe (board, before Paint is built)
     cd ~/Projects/LeapG-Next && node tools/probe-paint.mjs
     cd ~/Projects/2068-Hardware-IDE
@@ -53,7 +56,7 @@ If tests 3 and 4 both fail, trust test 3. "0 cells done" in test 4 is normal.
     cd ~/Projects/LeapG-Next && node tools/build-desk.mjs && node tools/probe12.mjs
     cd ~/Projects/2068-Hardware-IDE
     node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/card/ROMS/LEAPG/* --to ROMS/LEAPG
-    node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/lgp/PROBE12.LGP
+    node tools/fpga-send.mjs ~/Projects/LeapG-Next/build/probe12/PROBE12.LGP
 
 Open `PROBE12` (CAPS SHIFT + O). Wait a few seconds for the window. Close it and open it again (this checks that used
 pages come back zeroed). Report the whole window. Good: `ALL PASS`. Lab times in ms, lines 1-7: 29, 117, 3.3, 3.3, 0.7,
@@ -63,7 +66,7 @@ Report both windows (first and second opening). Line 6, reading from the card, t
 lab), and the window takes about as long to appear: that is not a fault.
 
 ## Chip speed-ups check (API 13; send the set and every `.LGP` together)
-1. Open the showpiece: its picture is complete, no torn or shifted lines, also after dragging a window across it (the
+1. Open Harbour: its picture is complete, no torn or shifted lines, also after dragging a window across it (the
    first use on the board of DMA from added memory to video).
 2. Open, switch and close menus over text in Write: nothing is left behind.
 3. Hold the down and up arrows through a long text in Notepad and Write; add and delete lines in the middle.
@@ -74,7 +77,7 @@ screen (stage 1). The tests below were not reported one by one.
 
 ## All 1,792K check (lab only so far)
 Send the set and every `.LGP`. There is only ever one Paint and one Write, so open them all to get past 512K: Calculator,
-Puzzle, Notepad, Counter, Counter 2, Write, Paint. In Paint draw, Edit > Select all, then Copy. In Write
+Puzzle, Notepad, Harbour, Write, Paint. In Paint draw, Edit > Select all, then Copy. In Write
 use File > Paste picture, then save, add a second picture, save, type a letter and File > Revert to Saved.
 Good: every program opens, both pictures are whole, Revert works.
 
@@ -180,8 +183,8 @@ list (Undo restores what a letter then replaces).
 3. Open and close a menu in Files: the card is not read.
 
 ### The icon launcher (API 19; send the set and every `.LGP` together: all the files changed)
-1. CAPS SHIFT + `O`: a window "Programs" with icons and names (Calculator, Counter, Counter 2, Notepad, Paint, Puzzle,
-   Write). Note how long until the window shows, and how long until the last icon is in.
+1. CAPS SHIFT + `O`: a window "Programs" with icons and names (Calculator, Files, Harbour, Key Caps, Notepad,
+   Paint, Puzzle, Write). Note how long until the window shows, and how long until the last icon is in.
 2. Close and open it again: the icons are there at once. `R`: plain icons, then the real ones come back.
 3. Click an icon (highlight), double click opens. `J` `K`, ENTER. With no mouse the arrows move the pointer.
 4. Open Paint and Write: the bottom line says "Opening Paint..." until it is in; note the time, and that the line goes.

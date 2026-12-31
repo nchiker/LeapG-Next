@@ -129,10 +129,6 @@ menuopen:
         ld hl,i_open
         ld c,A_OPEN
         call item
-        xor a
-        call winitem
-        ld a,1
-        call winitem
         call hasboard           ; "Return to board menu", under a line: only where the board can (src/boardmenu.asm)
         jp nz,.size
         ld a,(MN)

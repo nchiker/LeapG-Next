@@ -1,12 +1,12 @@
 # Menus (contract and as built, 2026-12-28; phase 2b, second part)
 
-- **Leap:** Programs...; Counter; Harbour (the built-ins: raise or reopen); under a line, Return to board menu (below). **File:** Close window. **View:** Desk colour;
+- **Leap:** Programs...; under a line, Return to board menu (below). **File:** Close window. **View:** Desk colour;
   the open windows, front first (raise).
 - The kernel's own bar (the front window gave no menus) reads `Leap  File  View`; with no window open, `Leap  View` (there
   is no File, and View moves into its place). The kernel has no Edit menu (2026-12-31).
 - A press on a title opens its menu. Let go over a row to choose it, or let go on the bar and click a row later. Moving to
   another title with the button down changes menus. A press elsewhere, or any key, puts it away.
-- A menu is modal: programs do not run and nothing is repainted while it is open. (The showpiece's balls stop.)
+- A menu is modal: programs do not run and nothing is repainted while it is open. (Harbour's balls stop.)
 
 ## Return to board menu (2026-12-31; `src/boardmenu.asm`; `tests/boardmenu.mjs`)
 - The line and the row are there only where register `$0A` of `$27`/`$2F` reads a version

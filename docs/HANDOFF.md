@@ -60,7 +60,7 @@ Sending to the card: `RUNBOOK.md`, "Send a build to the card". The card needs `R
 and every `.LGP` together.
 
 ## Keys
-With the pointer: Alt / F1 clicks. CAPS SHIFT + `O` or `3` opens "Programs" (icons; `docs/LAUNCHER.md`); `1` `2` raise the built-ins; `x` close; CAPS SHIFT +
+With the pointer: Alt / F1 clicks. CAPS SHIFT + `O` or `3` opens "Programs" (icons; `docs/LAUNCHER.md`); `1` `2` raise the tests' two counters (nothing on the card); `x` close; CAPS SHIFT +
 `5 6 7 8` move; `o p q a` size; CAPS SHIFT + `C` desk colour; CAPS SHIFT + SPACE held stops a stuck program. A program that
 takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in front: use the pointer for those jobs. It also
 gets CAPS SHIFT + letters (`src/desk.asm` `keys`), so with Files, Notepad or Write in front CAPS SHIFT + `O` and `C` do not

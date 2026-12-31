@@ -16,7 +16,9 @@ Written and built overnight while the owner was away; the choices marked (defaul
 than the kernel's (a bigger program: "Programs with pages" below). On the board `c:` files are sent with `node tools/fpga-send.mjs NAME.LGP`.
 
 ## Kernel
-- 14 windows. Window n is program n. 0-2 are built in (Counter, the showpiece or a second Counter, Programs).
+- 14 windows. Window n is program n. 0-2 are built in: on the card only 2 ("Programs"); 0 and 1 are empty there (no "LG"
+  header: the window's height stays 0 and nothing opens it). The tests' own set has two counters in them. An older
+  `LEAPG.CFG` that names an empty one is read, and that entry passed over.
 - Added banks: 0-7 kernel (with its overlays), 8-13 built-in code, 14-16 their data, 17 the clipboard, **18-223 the pool** (3 banks
   a loaded program and its pages; the window table allows 11 programs). The bank map (`BMAP`, resident, a byte each of
   224) holds 0 (free), `$FF` (the kernel's, or not fitted: the start reads register `$18`, so a 512K machine has 18-63)

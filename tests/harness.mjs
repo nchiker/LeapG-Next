@@ -77,8 +77,9 @@ export function runSections() {
 // ---- a machine
 const ROWS = ['^zxcv', 'asdfg', 'qwert', '12345', '09876', 'poiuy', '\nlkjh', ' $mnb'];
 export const ARROW = { left: 1, right: 2, up: 4, down: 8 };
-export function boot(disk = createMemoryDisk(), { seed = 1, memory: fitted = SLOTS.memory } = {}) {
-  const m = machineFor({ ...SLOTS, memory: fitted }, ROM, { storageHost: disk });
+export function boot(disk = createMemoryDisk(), { seed = 1, memory: fitted = SLOTS.memory, card = false } = {}) {
+  // card: the set as the card gets it (no built-in windows but "Programs"), in place of the tests' own with two counters
+  const m = machineFor({ ...SLOTS, memory: fitted }, card ? { ...ROM, commands: read('build/desk/CARD.BIN') } : ROM, { storageHost: disk });
   const video = m.added.video, memory = m.added.memory, state = m.cpu.state, R = m.memory.ram, nk = m.keyboard.newKeys;
   const noise = mulberry(seed ^ 0x5EED);
   for (const [ram, from] of [[memory.ram, 0], [video.ram, 0], [R, 0x4000]]) for (let i = from; i < ram.length; i++) ram[i] = noise() >>> 11;

@@ -26,6 +26,9 @@ savecfg:xor a
 .shut:  xor a                   ; the closed built-ins keep their places
 .c:     push af
         call winrec
+        ld a,(ix+WIN_H)         ; an empty built-in's place has no entry
+        or a
+        jr z,.cn
         ld a,(ix+WIN_OPEN)
         or a
         jr nz,.cn
@@ -243,6 +246,11 @@ loadcfg:ld hl,cfgname
         ld de,8
         add hl,de
         call winrec
+        ld c,a
+        ld a,(ix+WIN_H)         ; a built-in this set no longer has (an older file): passed over
+        or a
+        jr z,.gone
+        ld a,c
         push ix
         pop de
         ld bc,6
@@ -259,6 +267,8 @@ loadcfg:ld hl,cfgname
         ld (ix+WIN_OPEN),1
         pop af
         call zfront
+        jr .next
+.gone:  pop af
         jr .next
 .lname: pop af
         push af

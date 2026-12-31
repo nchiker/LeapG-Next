@@ -34,7 +34,7 @@ function assemble(name, src, flags = []) {
   renameSync(root + `${out}.${process.pid}`, root + out);         // whole at once: suites run side by side
   return read(out);
 }
-const COUNTER = read('build/lgp/COUNTER.LGP'), COUNTER2 = read('build/lgp/COUNTER2.LGP');
+const COUNTER = read('build/testlgp/COUNTER.LGP'), COUNTER2 = read('build/testlgp/COUNTER2.LGP');
 const STATIC = assemble('STATIC', 'tests/fixtures/static.asm');
 const HANGI = assemble('HANGI', 'tests/fixtures/hanginit.asm');
 const HANGK = assemble('HANGK', 'tests/fixtures/hangkey.asm');

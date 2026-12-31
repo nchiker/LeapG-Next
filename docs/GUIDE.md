@@ -32,7 +32,6 @@ nothing: **save your work before you do this**. Either way, anything not saved t
 | Keys | Does |
 |---|---|
 | Shift + O, or `3` | open "Programs" |
-| `1`, `2` | bring Counter or Harbour (the two built-ins) to the front, reopening it if closed |
 | `x` | close the front window |
 | `o` / `p` | narrower / wider |
 | `q` / `a` | shorter / taller |
@@ -67,7 +66,7 @@ happens.
 Press on a title in the bar, then release on a row (or release on the bar and click a row). A press elsewhere, or any key,
 puts the menu away. Programs pause while a menu is open.
 
-- **Leap:** Programs..., Counter, Harbour, Return to board menu (see above).
+- **Leap:** Programs..., Return to board menu (see above).
 - **View:** desk colour, and the open windows (choose one to bring it to the front).
 - **File:** Close window. It is there only while a window is open. A program with menus of its own shows them between
   Leap and View in place of this one, and "Close window" goes at the end of its first one.
@@ -86,9 +85,9 @@ make the window bigger or use its scroll bar. A message at the bottom of the scr
 | **Paint** | 16 colours: tools, patterns, FatBits, fill, selection, mirror drawing. Files `NAME.PNT`; Print writes a `.PS` file. Undo is one step. |
 | **Files** | Every file on the card: open, duplicate, rename, delete, sort, free space. |
 | **Key Caps** | The keyboard, with the keys you hold lit. Hold a shift, or click Plain, Caps Shift or Symbol Shift, to see what the keys give. The PC keys are below, and a line shows what you type. Close it with the pointer. |
-| **Counter**, **Counter 2** | Small test programs: they count keys and seconds. |
+| **Harbour** | A picture with bouncing balls. |
 
-**Harbour**, already open at first, is a picture with bouncing balls.
+The desktop starts with no window open.
 
 In Notepad and Write, when a mouse is there the arrow keys move the text cursor instead of the pointer. Shift with a move
 selects.
