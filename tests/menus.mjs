@@ -85,7 +85,7 @@ sections.rows = () => {
   const check = (what) => { eq(d.menu(), -1, what + ': the menu is gone'); d.paintOk(what); };
   for (const way of WAYS) {
     // Leap
-    d.openClick(LEAP); eq(d.labels(), ['Programs...', 'Counter', 'Second Counter'], 'the Leap menu'); d.away();
+    d.openClick(LEAP); eq(d.labels(), ['Programs...', 'Counter', 'Second Counter', '', 'Return to board menu'], 'the Leap menu'); d.away();
     d.pick(LEAP, 0, way);
     eq(d.front(), 2, way + ': Leap > Programs'); check(way + ': Programs');
     for (const [row, n] of [[1, 0], [2, 1]]) {
@@ -162,9 +162,10 @@ sections.highlight = () => {
     for (const r of [...Array(n).keys(), 0, n - 1]) {
       d.hover(d.rowAt(r, w - 12));
       const want = Array(n).fill(15);
-      if (m !== EDIT) want[r] = 6;                                  // Edit's row does nothing
+      const dead = m === EDIT || (m === LEAP && r === 3);           // Edit's row and Leap's line do nothing
+      if (!dead) want[r] = 6;
       eq(paper(n, x), PLANT && m === LEAP && r === 1 ? [] : want, `${NAMES[m]} ${held ? 'held' : 'clicked'}: the pointer on row ${r}`);
-      eq(d.peek(MSEL), m === EDIT ? 255 : r, NAMES[m] + ': the row chosen');
+      eq(d.peek(MSEL), dead ? 255 : r, NAMES[m] + ': the row chosen');
     }
     for (const p of [[x + w + 20, 27], [x + 20, 2 * (10 + 8 * n) + 1], [x + 20, 17], [400, 300]]) {
       d.hover(d.rowAt(0)); d.hover(p);
@@ -328,13 +329,14 @@ function randomRun(seed, ops) {
     let want = o, theme = t;
     if (row >= 0) {
       const front = (v) => [v, ...o.filter((q) => q !== v)];
-      if (m === LEAP) want = front([2, 0, 1][row]);
+      if (m === LEAP && row < 3) want = front([2, 0, 1][row]);      // row 3 a line, row 4 the board's box
       if (m === FILE) want = o.slice(1);
       if (m === VIEW && row === 0) theme = (t + 1) % NTHEME;
       if (m === VIEW && row > 0) want = front(o[row - 1]);
       chosen++;
     } else dismissed++;
-    if (m === EDIT && row >= 0) d.away();                          // (a click on a row that does nothing may leave it open)
+    if (row >= 0 && (m === EDIT || (m === LEAP && row === 3))) d.away();   // (a click on a row that does nothing may leave it open)
+    if (m === LEAP && row === 4) d.press(['\n']);                  // "Return to board menu": Cancel (tests/boardmenu.mjs)
     const what = `seed ${seed}, visit ${i} (${NAMES[m]}, row ${row}, ${way})`;
     let fine = eq(d.menu(), -1, what + ': closed');
     fine = eq([d.order(), d.peek(THEME)], [want, theme], what) && fine;

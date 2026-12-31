@@ -133,6 +133,20 @@ menuopen:
         call winitem
         ld a,1
         call winitem
+        call hasboard           ; "Return to board menu", under a line: only where the board can (src/boardmenu.asm)
+        jp nz,.size
+        ld a,(MN)
+        ld e,a
+        ld d,0
+        ld hl,RFLAG
+        add hl,de
+        ld (hl),4
+        ld hl,i_blank
+        ld c,0
+        call item
+        ld hl,i_board
+        ld c,A_BOARD
+        call item
         jp .size
 .other: ld b,a
         ld a,(BARPROG)
@@ -736,6 +750,8 @@ menustep:
         jp z,k_close
         cp A_THEME
         jp z,nexttheme
+        cp A_BOARD
+        jp z,boardask
         sub A_WIN
         ret c
         jp k_open

@@ -70,6 +70,10 @@ K_DIALOG:
         ld (DBLK),hl
         inc a
 .set:   ld (DLG),a
+        push hl
+        ld hl,KBOX              ; a program's box, not the kernel's (a stale mark would answer for the owner)
+        ld (hl),0
+        pop hl
         ld a,(PWHO)
         ld (DWHO),a
         or a
@@ -107,6 +111,9 @@ dbreak: ld a,$FE
         rra
         jr c,.up
         ld a,(DBWAIT)
+        or a
+        jr nz,.no
+        ld a,(KBOX)             ; the kernel's own box has no program to stop
         or a
         jr nz,.no
         ld a,(DLG)

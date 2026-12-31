@@ -15,8 +15,12 @@ The desktop comes back as you left it: desk colour, window places, and the progr
 `LEAPG.CFG` on the card a few seconds after a change. A program you close forgets its place.
 
 ## Returning to the board's menu
-Hold the board's button **S1 for 2 seconds**. (A short press resets the machine.) The desktop does not ask first: **save
-your work before you do this**. Anything not saved to the card is lost.
+**Leap > Return to board menu** asks first, with Cancel as the default, and says when a window has changes not saved (save
+them first: it does not ask for each program). It saves the desktop's settings and leaves. The row shows only on a board whose
+FPGA build has this feature (Hardware-IDE `c947660` or later; **tried in the lab only**, and the lab just resets).
+
+Holding the board's button **S1 for 2 seconds** also leaves, on any build. (A short press resets the machine.) The button asks
+nothing: **save your work before you do this**. Either way, anything not saved to the card is lost.
 
 ## Pointer and keys
 - **Mouse:** move and click with the left button. The right button does nothing.
@@ -62,7 +66,7 @@ happens.
 Press on a title in the bar, then release on a row (or release on the bar and click a row). A press elsewhere, or any key,
 puts the menu away. Programs pause while a menu is open.
 
-- **Leap:** Programs..., Counter, Harbour.
+- **Leap:** Programs..., Counter, Harbour, Return to board menu (see above).
 - **View:** desk colour, and the open windows (choose one to bring it to the front).
 - **File:** Close window. **Edit:** nothing yet. A program with menus of its own shows them between Leap and View in
   place of these two, and "Close window" goes at the end of its first one.
@@ -90,8 +94,8 @@ selects.
 
 ## Files and the card
 - Names are 8.3: up to eight letters, digits, `_` or `-`, a dot, up to three more. There are no folders.
-- Notepad, Write and Paint ask before unsaved changes are lost by New, Open or closing. This does not cover leaving for
-  the board's menu, a reset or power off.
+- Notepad, Write and Paint ask before unsaved changes are lost by New, Open or closing. The menu's "Return to board menu"
+  warns of them; the button S1, a reset and power off do not.
 - Write keeps a spare copy of a changed text as `NAME.ASV` when you pause (File > Autosave copy).
 - In **Files**, double click or Enter opens: `.LGP` runs; `.WRI` in Write; `.TXT` in Notepad (or Write, if it is a Write
   document inside); `.PNT` in Paint. `.PS` files are for printing from a computer: copy them off the card.

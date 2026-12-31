@@ -1,10 +1,20 @@
 # Menus (contract and as built, 2026-12-28; phase 2b, second part)
 
-- **Leap:** Programs...; Counter; Harbour (the built-ins: raise or reopen). **File:** Close window. **Edit:** nothing
+- **Leap:** Programs...; Counter; Harbour (the built-ins: raise or reopen); under a line, Return to board menu (below). **File:** Close window. **Edit:** nothing
   yet. **View:** Desk colour; the open windows, front first (raise).
 - A press on a title opens its menu. Let go over a row to choose it, or let go on the bar and click a row later. Moving to
   another title with the button down changes menus. A press elsewhere, or any key, puts it away.
 - A menu is modal: programs do not run and nothing is repainted while it is open. (The showpiece's balls stop.)
+
+## Return to board menu (2026-12-31; `src/boardmenu.asm`; `tests/boardmenu.mjs`)
+- The line and the row are there only where register `$0A` of `$27`/`$2F` reads `$01` (Hardware-IDE `c947660`), read
+  each time the menu opens. An older machine reads 0 and the menu is as before.
+- Choosing it asks, in the dialog's box: [Return] [Cancel], Cancel the default and Esc's. If an open window has asked to be
+  asked before closing (`K_ASKCLOSE`), the box adds that unsaved changes will be lost, names the first such window, and says
+  "and others" for more. The programs are not asked their own save questions: cancel and save first.
+- "Return": a file left open is given up, `LEAPG.CFG` is saved, then with interrupts off `$0A` gets `$42`, `$BD`. It does
+  what holding S1 does: what is in memory is lost. The lab has no menu and resets the machine.
+- A program's box that is waiting to open goes first (choosing the row then does nothing).
 
 ## To test (`tests/menus.mjs`)
 Every row of every menu by both ways of choosing; highlight; dismissal; the picture after closing equals `K_PAINTALL`, with

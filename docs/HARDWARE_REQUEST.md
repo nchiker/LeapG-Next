@@ -78,7 +78,10 @@ other write to `$27` or `$2F` between. Reading `$0A` gives `$01` where the featu
 bit). It does what S1 held does: the RAM program is lost, so ask about unsaved work first. In the lab it resets the
 machine. The lab commit and bitstream are to follow.
 
-**Then, here:** "Leap > Return to board menu", shown only where `$0A` reads `$01`.
+**Delivered (Hardware-IDE `c947660`, 2026-12-31):** lab core and FPGA source. Not in a release bitstream, not on the board.
+
+**Done here (2026-12-31, lab only):** "Leap > Return to board menu", shown only where `$0A` reads `$01` (`docs/MENUS.md`);
+the lab core is pinned to `c947660`. Waiting: a release bitstream and the owner's board check (`docs/RUNBOOK.md`).
 
 Items 1-3 are reported built (`docs/LEAPNEXT_CHANGES.md` rows 49-51): mouse y never reads `$FF`, at most 99 counts a
 frame; the border uses palette entries 0-7 in modes 1-6; `$64` bit 3 puts sprites over all lines and a mode write
