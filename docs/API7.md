@@ -75,9 +75,9 @@ past the last to the next multiple of 40 pixels. Justified lines are widened at 
 a paragraph's last line is not.
 
 **Find and Change** (Edit menu). **Find...** (Ctrl W): a box with the word (31 letters), "Match case" and "Whole word"
-(both off at first; a word ends at anything that is not a letter or a digit), and Cancel, Change..., Find next. It
+(both off at first; a word ends at anything that is not a letter or a digit), and Change... (at the left), Cancel, Find next. It
 searches on from the caret and goes round to the top ("Found, from the top"). **Find next** (Ctrl Q), **Find previous**
-(menu only). **Change...** (Ctrl H): a box "Change "word" to:" with Cancel, Change All, Change. Change replaces the
+(menu only). **Change...** (Ctrl H): a box "Change "word" to:" with Change All (at the left), Cancel, Change. Change replaces the
 selected match and selects the next (with no match selected it only finds one); Change All does the whole text,
 whatever is selected, without overlapping matches. What is put in takes the style of the first letter it replaces; it
 may be empty. Headers and footers are not searched.

@@ -210,6 +210,11 @@ ignore other keys until the answer is in (a click can still arrive before the bo
         db 1, 0 : dw a4
         db 12 : dw buffer                 ; a text field of up to 12 letters (buffer 13 bytes, zero ended); db 0 = none
 
+**Where the buttons go.** The box lays them out from the right in the order given, so give the action button last,
+Cancel just before it, and any third ("Don't save") first: of three, the first stands alone at the left. A question
+whose safe answer is Cancel, as before a delete, is given `action, Cancel` with Cancel the default. The answer is the
+button's place in your list.
+
 Items and the field are changed in your memory. Without a field, a letter presses the button, or marks the item, whose
 label starts with it. A button acts when the pointer is let go on it. A click counts only after the button has been up
 for half a second since the box appeared, so a double click never answers; a button's first letter waits the same

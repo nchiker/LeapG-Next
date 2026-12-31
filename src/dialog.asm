@@ -34,6 +34,13 @@ BW      equ $E53B               ; word
 BY      equ $E53D
 BFL     equ $E53E               ; bit 0 default, bit 1 pressed
 BLAB    equ $E53F               ; word
+RX0     equ $E570               ; a rounded box being drawn, in pixels and screen lines (words)
+RY0     equ $E572
+RW0     equ $E574
+RH0     equ $E576
+RTAB    equ $E578               ; word: its corner
+RIN     equ $E57A
+RI      equ $E57B
 DXS     equ $E541               ; 3 words: the buttons' left
 DWS     equ $E547               ; 3 words: and widths
 FBMODE  equ $E54D               ; the file box asked for: mode, extension, name, the text's own name
@@ -43,12 +50,12 @@ FBOWN   equ $E552               ; word
 DBRK    equ $E554               ; word: FRAMES when BREAK was first seen held, 0 not held
 DBWAIT  equ $E556               ; not 0: this hold of BREAK has stopped a program; nothing more until it is let go
 DREC    equ $E560               ; the file box's window record (16)
-        ASSERT LUT+4 <= DLG && FBOWN+2 <= DBRK && DBRK+2 <= DBWAIT && DBWAIT+1 <= DREC && DREC+16 <= ZOOMT
+        ASSERT LUT+4 <= DLG && FBOWN+2 <= DBRK && DBRK+2 <= DBWAIT && DBWAIT+1 <= DREC && DREC+16 <= RX0 && RI+1 <= ZOOMT
 
 DARM    equ 30                  ; frames the button must be up before the box takes a click
 KEY_DLG equ api.KEY_DIALOG
 FBOXW     equ 440                 ; the file box
-FBOXH     equ 145
+FBOXH     equ 147
 FBOXY     equ 8+(184-FBOXH)/2
 FBOXX     equ (512-FBOXW)/2
 

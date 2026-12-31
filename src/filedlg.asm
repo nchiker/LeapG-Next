@@ -547,80 +547,30 @@ fd_draw:ld (UI_WIN),ix
         inc d
         jr .ent
 .buttons:
-        xor a
-        call G_SETPAIR
-        ld a,(FD_ON)
-        cp 2
-        jr nz,.plain
-        ld de,fd_s_cancel       ; asking: Cancel is where Save was, so a double click does not write over
-        ld hl,8
-        ld b,60
-        ld c,0
-        call fd_button
-        ld de,fd_s_replace
-        ld hl,78
-        ld b,62
-        ld c,1                  ; the default
-        call fd_button
-        jr .msg
-.plain:
-        ld de,fd_s_bopen
-        ld a,(FD_MODE)
-        or a
-        jr z,.b1
-        ld de,fd_s_bsave
-.b1:    ld hl,8
-        ld b,56
-        ld c,1
-        call fd_button
-        ld de,fd_s_cancel
-        ld hl,78
-        ld b,56
-        ld c,0
-        call fd_button
-        ld de,fd_s_showall
-        ld a,(FD_ALL)
-        or a
-        jr z,.b3
-        ld de,fd_s_showkind
-.b3:    ld hl,144
-        ld b,72
-        ld c,0
-        call fd_button
-.msg:   ld hl,(FD_MSG)
+        call fbdraw             ; (boxui.asm: as a dialog's, from the right)
+        ld hl,(FD_MSG)
         ld a,h
         or l
         ret z
         ex de,hl
-        ld ix,(UI_WIN)
-        ld a,(ix+WIN_H)
-        sub 11
-        ld c,a
-        ld hl,224
         ld a,(FD_ON)
         cp 2
-        jr nz,.m
-        ld hl,152
-.m:     jp ui_text
-; DE = label, HL = x, B = width, C = 1 the default: a button on the bottom line, as a dialog's
-fd_button:
-        ld (BLAB),de
-        ld (BX),hl
-        ld a,c
-        ld (BFL),a
-        ld l,b
-        ld h,0
-        ld (BW),hl
-        ld ix,(UI_WIN)
-        ld l,(ix+WIN_X)
-        ld h,(ix+WIN_X+1)
-        ld (ORGX),hl
-        ld a,(ix+WIN_Y)
-        ld (ORGY),a
+        jr nz,.head2
+        ld ix,(UI_WIN)          ; the question: left of the buttons
         ld a,(ix+WIN_H)
-        sub 13
-        ld (BY),a
-        jp button
+        sub 10
+        ld c,a
+        ld hl,10
+        jp ui_text
+.head2: push de                 ; anything else: at the right of the heading's line
+        call dwidth
+        ex de,hl
+        ld hl,FBOXW-22
+        or a
+        sbc hl,de
+        pop de
+        ld c,13
+        jp ui_text
 ; C = the entry, D = the row, E = the column: its name (and size, where there is room)
 fd_one: ld hl,8
         ld a,e
@@ -912,38 +862,29 @@ fd_click:
         call K_MOUSE            ; HL = x, B = y
         ld ix,(UI_WIN)
         ld a,(ix+WIN_H)
-        sub 13
+        sub 12
         ld c,a
         ld a,b
         cp c
         jr c,.list
-        ld a,h
+        ld de,6                 ; in the box: the window is 6 in from its left and 8 above it
+        add hl,de
+        sub 8
+        call fbtn
         or a
-        jp nz,fd_none
-        ld a,l
-        cp 8
-        jp c,fd_none
-        cp 68
-        jr c,.first
-        cp 78
-        jp c,fd_none
+        jp z,fd_none
+        dec a
         ld e,a
         ld a,(FD_ON)
         cp 2
         ld a,e
-        jr nz,.second
-        cp 140
-        jp c,fd_yes
-        jp fd_none
-.second:cp 134
-        jp c,fd_cancel
-        cp 144
-        jp c,fd_none
-        cp 216
-        jp nc,fd_none
-        ld a,(FD_ON)
-        cp 2
-        jp z,fd_none
+        jr nz,.normal
+        or a
+        jp z,fd_cancel          ; (back to the list)
+        jp fd_yes
+.normal:cp 1
+        jp z,fd_cancel
+        jp nc,fd_accept
         ld a,(FD_ALL)           ; all files, or one kind
         xor 1
         ld (FD_ALL),a
@@ -951,10 +892,6 @@ fd_click:
         call fd_match
         call fd_scroll
         jp fd_stay
-.first: ld a,(FD_ON)
-        cp 2
-        jp z,fd_cancel          ; (back to the list)
-        jp fd_accept
 .list:  ld a,(FD_ON)
         cp 2
         jp z,fd_none

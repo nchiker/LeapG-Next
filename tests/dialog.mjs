@@ -116,17 +116,17 @@ sections.twice = () => {
 sections.slide = () => {
   const d = machine({ files: { 'NOTE.TXT': Buffer.from('x') } });
   const on = () => d.b(0xDF00);
-  const x = (dx) => d.peek16(DREC) + dx, y = () => 2 * (d.peek(DREC + 2) + d.boxH() - 7) + 1;
+  const x = (i) => d.dlg().x + d.peek16(DXS + 2 * i) + (d.peek16(DWS + 2 * i) >> 1), y = () => 2 * (d.peek(DBY) + d.peek(DBTY) + 5);   // 0 Cancel, 1 Replace
   d.press(['s']); d.press(['\n']); must([d.state_(), on()], [4, 2], 'asked'); d.arm();
   const count = d.ans()[1];
-  d.warp(x(100), y()); d.buttonDown(); d.warp(x(100), 383); d.turn(); d.turn(); d.buttonUp();
+  d.warp(x(1), y()); d.buttonDown(); d.warp(x(1), 383); d.turn(); d.turn(); d.buttonUp();
   must([d.state_(), on(), d.ans()[1]], [4, 2, count], 'pressed Replace, let go below the box');
-  d.warp(x(30), y()); d.buttonDown(); d.warp(x(100), y()); d.turn(); d.buttonUp();
+  d.warp(x(0), y()); d.buttonDown(); d.warp(x(1), y()); d.turn(); d.buttonUp();
   must([d.state_(), on(), d.ans()[1]], [4, 2, count], 'pressed Cancel, let go on Replace');
-  d.warp(x(100), y()); d.buttonDown(); d.warp(x(100), 40); d.turn(); d.buttonUp();
+  d.warp(x(1), y()); d.buttonDown(); d.warp(x(1), 40); d.turn(); d.buttonUp();
   must([d.state_(), on(), d.ans()[1]], [4, 2, count], 'pressed Replace, let go on the list');
   d.press(['^', ' ']); d.arm();                                     // back to the list: Cancel held as the question comes
-  d.warp(x(100), y()); d.buttonDown(); d.press(['\n']); d.buttonUp();
+  d.warp(x(1), y()); d.buttonDown(); d.press(['\n']); d.buttonUp();
   must([d.state_(), on(), d.ans()[1]], [4, 2, count], 'held from before the question: nothing');
 };
 
@@ -218,16 +218,21 @@ sections.filebox = () => {
   d.press(['^', ' ']); must(d.ans(), [2, 1], 'Esc: cancelled'); ok(d.picture().every((v, i) => v === before[i]), 'gone'); d.paintOk('after');
   d.press(['o']); for (const c of 'abc') d.press([c]); d.press(['\n']); must([d.ans(), chosen()], [[1, 2], 'ABC.TXT'], 'typed and opened');
   // the buttons act where let go; the list scrolls by its bar and the arrows
-  d.press(['o']); d.boxClick(100, d.boxH() - 7); must(d.ans(), [2, 3], 'the Cancel button');
+  d.press(['o']); d.dlgClick(1); must(d.ans(), [2, 3], 'the Cancel button');
+  // where the buttons are: from the right, the action last, of three the first at the left; only they take a click
+  d.press(['o']); d.arm();
+  const bx = (i) => d.peek16(DXS + 2 * i), bw = (i) => d.peek16(DWS + 2 * i), bw0 = d.dlg().w;
+  must([bx(0), bx(2) + bw(2), bx(1) + bw(1) + 16], [16, bw0 - 16, bx(2)], 'the places'); ok([0, 1, 2].every((i) => bw(i) >= 64), 'the least width');
+  d.click(d.dlg().x + bx(1) - 8, 2 * (d.peek(DBY) + d.peek(DBTY) + 5)); d.arm(); d.click(d.dlg().x + bx(2) + 4, 2 * (d.peek(DBY) + d.peek(DBTY) + 12));
+  must(d.state_(), 4, 'between and below them: nothing'); d.press(['^', ' ']);
   const top = () => d.b(0xDF04), rows = () => d.b(0xDF2F);
   d.press(['o']); d.boxClick(d.boxW() - 10, d.boxH() - 30); must(top(), Math.min(rows(), Math.ceil(42 / d.b(0xDF2E)) - rows()), 'a click low on the bar pages down'); d.paintOk('paged');
   d.boxClick(d.boxW() - 10, 40); must(top(), 0, 'and high up: back'); d.paintOk('paged back');
   d.press(['^', ' ']);
   // Save As: the offered name asks; the file's own does not
   d.press(['s']); d.run(3); shot(d, 'saveas'); d.press(['\n']); must([d.state_(), on()], [4, 2], 'a name offered that is there: asked'); d.run(3); shot(d, 'replace'); d.paintOk('Replace?');
-  const g2 = d.boxH() - 7;
-  d.warp(d.peek16(0xE560) + 100, 2 * (d.peek(0xE562) + g2) + 1); d.buttonDown(); d.buttonUp(); must([d.state_(), on()], [4, 2], 'a click at once does not replace');
-  d.boxClick(100, g2); must([d.state_(), d.ans()[0], chosen()], [0, 1, 'NOTE.TXT'], 'Replace');
+  d.settle(); d.warp(d.dlg().x + d.peek16(DXS + 2) + 30, 2 * (d.peek(DBY) + d.peek(DBTY) + 5)); d.buttonDown(); d.buttonUp(); must([d.state_(), on()], [4, 2], 'a click at once does not replace');
+  d.dlgClick(1); must([d.state_(), d.ans()[0], chosen()], [0, 1, 'NOTE.TXT'], 'Replace');
   d.press(['u']); d.press(['\n']); must([d.state_(), d.ans()[0]], [0, 1], "the file's own name: no question");
   // a double click on a file in Save As asks, and does not answer
   d.press(['s']); d.arm(); d.boxClick(40, 39); d.boxClick(40, 39); must([d.state_(), on()], [4, 2], 'double click: asked'); d.press(['^', ' ']); must(on(), 1, 'back to the list'); d.press(['^', ' ']);

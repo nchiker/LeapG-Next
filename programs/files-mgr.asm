@@ -1139,16 +1139,20 @@ answer: call K_DLGSEL
         ld a,c
         cp 5
         jp z,namebox                    ; a bad name: asked again, as typed
+        ld a,c
+        cp 2
+        jr z,.name
         ld a,b
         or a
         ret nz                          ; Cancel
         ld a,c
         cp 1
         jr z,go
-        cp 2
-        jp z,given
         cp 3
         jr z,go
+        ret
+.name:  dec b                           ; the name box is [Cancel][Duplicate or Rename]
+        jp z,given
         ret
 
 ; what was asked for is done, the card read again, then whatever went wrong is said
@@ -2186,9 +2190,8 @@ dtail:  db 2,1,1 : dw b_del, b_cancel
 dtail_:
 nameb:  dw 340
         db 1 : dw L1
-        db 2,0,1
+        db 2,1,0 : dw b_cancel
 nb_ok:  dw s_dup
-        dw b_cancel
         db 0
         db 12 : dw FIELD
 badb:   dw 340
