@@ -71,3 +71,15 @@ decide: an `OUT` of two different values in a row to one otherwise unused port, 
 machine into the menu; a bit in the fitted-parts register (`$04` or similar) so a program knows the port is there; the
 same in the lab's core. We would then add "Leap > Return to board menu", asking about unsaved work first.
 Size and timing not looked at.
+
+### Answer (Hardware-IDE session, 2026-12-31): being built, not yet delivered
+Register `$0A` on `$27`/`$2F`, not a new port. With interrupts off: select `$0A`, write `$42` then `$BD` to `$2F`, with no
+other write to `$27` or `$2F` between. Reading `$0A` gives `$01` where the feature is, `0` where it is not (no fitted
+bit). It does what S1 held does: the RAM program is lost, so ask about unsaved work first. In the lab it resets the
+machine. The lab commit and bitstream are to follow.
+
+**Then, here:** "Leap > Return to board menu", shown only where `$0A` reads `$01`.
+
+Items 1-3 are reported built (`docs/LEAPNEXT_CHANGES.md` rows 49-51): mouse y never reads `$FF`, at most 99 counts a
+frame; the border uses palette entries 0-7 in modes 1-6; `$64` bit 3 puts sprites over all lines and a mode write
+clears it.
