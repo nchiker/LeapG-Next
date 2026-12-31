@@ -5,6 +5,9 @@ kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.m
 `src/api.inc` (API 21; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
+**Also new: "Leap > Return to board menu" (`docs/MENUS.md`), lab only, not reviewed by Opus.** It needs a bitstream with
+register `$0A` (Hardware-IDE `c947660`), not yet built as a release or checked by the owner.
+
 **Newest: desktop icons and drag to Trash (API 21, `docs/DESKTOP.md`), lab only, not reviewed by Opus, not pushed.**
 
 Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program

@@ -8,6 +8,9 @@ dlgopen:
         ret z
         cp 3
         ret nc
+        ld a,(KBOX)             ; the kernel's own box needs no window
+        or a
+        jr nz,.go
         ld a,(DWHO)
         call winrec
         ld a,(ix+WIN_OPEN)
@@ -1144,6 +1147,9 @@ dlgclose:
         ld c,a
         ld hl,(DBX)
         call damage
+        ld a,(KBOX)             ; the kernel's own box: no program is told
+        or a
+        jp nz,boardanswer
         ld a,(DWHO)
         call winrec
         ld a,(ix+WIN_OPEN)

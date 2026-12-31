@@ -2694,6 +2694,7 @@ K_PAINTING:
         org $6000               ; resident, part 2: up to the printing buffer
         INCLUDE "overlay.asm"
         INCLUDE "api7.asm"
+        INCLUDE "boardmenu.asm"
         ASSERT $ <= PRBUF
         DISPLAY "resident 2: ", /D, PRBUF-$, " bytes free"
 
