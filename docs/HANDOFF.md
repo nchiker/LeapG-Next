@@ -58,7 +58,7 @@ program file that fails slowly, cannot easily be caused on the board: lab only.)
 - Orchestrate with subagents: Haiku runs tests, Sonnet builds, **Opus reviews all code**. A problem not solved after two
   attempts goes to Opus, then Fable. Name the model on every call. The owner has agreed to Opus and Fable for this project.
 - Add clear improvements, not a bare port. Use the chip's own commands for drawing.
-- Commit as the work goes; commit and push once a stage passes tests and review (`nchiker/LeapG-Next`, private).
+- Commit as the work goes; commit and push once a stage passes tests and review (`nchiker/LeapG-Next`, public since 2026-12-31).
 - Board tests are the owner's; collect them in `RUNBOOK.md`. The lab is not the board.
 - Never edit `~/Projects/2068-Hardware-IDE`, `~/Projects/LeapNext` or `~/Projects/LeapG`.
 
