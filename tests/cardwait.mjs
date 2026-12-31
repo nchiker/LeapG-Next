@@ -11,8 +11,8 @@ const LGP = { 'WRITE.LGP': read('build/lgp/WRITE.LGP'), 'NOTEPAD.LGP': read('bui
 const KREJ = 0xE727, CWLIM = 0xF0F3, RNAME = 0xE5F5, PEND = 0xE700, TSEEN = 0xF062;
 
 // Write open, on a disk whose writing can be made to say nothing
-function writer() {
-  const disk = createMemoryDisk(LGP);
+function writer(extra = {}) {
+  const disk = createMemoryDisk({ ...LGP, ...extra });
   const put = disk.write.bind(disk);
   disk.hang = false; disk.waiting = false;
   disk.write = (...a) => { if (disk.hang) { disk.waiting = true; return PENDING; } return put(...a); };
@@ -177,6 +177,23 @@ sections.behind = () => {
   d.warp(d.geom(w).x + 60, 2 * d.geom(w).y + 6); d.buttonDown(); d.buttonUp();
   eq(d.order()[0], w, 'raised');
   eq(d.copy(), 'abc', 'and has its text');
+};
+
+// ...and a long hold closes nothing else: not the program in front, which is called in the same turn
+sections.behindheld = () => {
+  const d = writer({ 'PAINT.LGP': read('build/lgp/PAINT.LGP') });
+  d.type('abc'); d.settle();
+  const write = d.order()[0];
+  [...'PAINT\0'].forEach((c, i) => d.poke(RNAME + i, c.charCodeAt(0))); d.poke(PEND, 1); d.settle(); d.settle();
+  const paint = d.order()[0];
+  eq([paint !== write, d.order().includes(write)], [true, true], 'Paint is in front, Write behind');
+  d.run(300); d.settle();
+  const open = d.order().slice().sort();
+  d.disk.hang = true;
+  for (let n = 0; !d.disk.waiting; n++) { if (n > 60) throw new Error('no autosave'); d.run(60); }
+  d.down(['^', ' ']); d.run(200); d.up(['^', ' ']); d.run(30);
+  d.go();
+  eq(d.order().slice().sort(), PLANT ? [] : open, 'every window is still open');
 };
 
 // the settings on a silent card: 13 s, not a minute

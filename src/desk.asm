@@ -355,6 +355,7 @@ callprog:
         push af
         xor a
         ld (BCARD),a
+        ld (BRKN),a             ; each call has its own second of BREAK
         inc a
         ld (INPROG),a
         pop af
