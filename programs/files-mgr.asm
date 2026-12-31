@@ -72,6 +72,7 @@ PRY     equ $C0D3               ; (units)
 DNAME   equ $C0D4               ; 13: the file dragged
 WASFRONT equ $C04D              ; K_FRONT, the last answer
 FRESH   equ $C04E               ; turns until the card is looked at again, 0 none
+STALE   equ $C04F               ; 1: the list was read since the last tick: a press waiting was made on the old one
 SRC     equ $C050               ; 13: what is opened or changed
 DST     equ $C060               ; 13: the new name
 FIELD   equ $C070               ; 13: the dialog's field
@@ -87,7 +88,7 @@ L3      equ $C180
         jp key
         jp tick
         db "LG", API_VER
-        dw 56 : db 20, 150 : dw 384
+        dw 32 : db 20, 150 : dw 384
         db title_-title
 title:  db "Files"
 title_:
@@ -737,6 +738,8 @@ scan:   call unscan
 .done:  ld (STATE),a
         xor a
         ld (BUSY),a
+        inc a
+        ld (STALE),a
         call find
         call keep
         call layout
@@ -1434,7 +1437,15 @@ key:    ld (UI_WIN),ix
         call same12z
         ret nz
         jp del
-.keys:  push bc
+.keys:  xor a                           ; a key before the drag starts may move the choice: no drag
+        ld (PRESSD),a
+        ld a,c
+        cp 2
+        jr nz,.new
+        ld a,(STALE)                    ; the row under it may be another file by now
+        or a
+        ret nz
+.new:   push bc
         call layout
         ld hl,(MSGP)                    ; a key or click takes the message away
         ld a,h
@@ -1782,6 +1793,8 @@ thumb:  push bc
 
 ; ---- tick ------------------------------------------------------------------------------------------------------------------
 tick:   ld (UI_WIN),ix
+        xor a
+        ld (STALE),a
         call K_FRONT                    ; come to the front: the card is looked at, the window painted first
         ld hl,WASFRONT
         cp (hl)

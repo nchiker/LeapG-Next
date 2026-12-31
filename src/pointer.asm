@@ -386,7 +386,10 @@ dragstep:
 .rel:   ld a,(DBTN)
         or a
         ret nz
-.stop:  xor a
+.stop:  ld a,(DRAG)
+        cp 5                    ; a file held and no window left: the Trash is unlit and painted again
+        jp z,x_dragend
+        xor a
         ld (DRAG),a
         ret
 

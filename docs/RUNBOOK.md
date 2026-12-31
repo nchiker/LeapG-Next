@@ -216,7 +216,7 @@ a file of about 1 GB, might exceed it, and is then reported as "The card did not
 | D1 | Start | three icons down the right, no black or blue fringes around them |
 | D2 | Drag windows over them and away | they come back whole, no tearing worth noting |
 | D3 | Click each; click the desk; double click Card, Programs, Trash | highlight; Files, "Programs", the Trash's line |
-| D4 | Move Files left. Hold a copy of a file and move it onto the Trash | its small icon follows the pointer closely; the Trash lights |
+| D4 | With Files where it opens, hold a copy of a file and move it onto the Trash | its small icon follows the pointer closely; the Trash lights |
 | D5 | Let go elsewhere; then on the Trash, press Enter; then again and press Delete | nothing; Cancel; the file is gone |
 | D6 | Take the card out, close Files, double click Card | the line says Files cannot be opened |
 

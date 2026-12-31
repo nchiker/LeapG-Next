@@ -419,7 +419,7 @@ K_DRAG: ld a,(DRAG)
         ld hl,GHOST+4
         ld (hl),GSHAPE
         inc hl
-        ld (hl),1
+        ld (hl),0               ; not shown until its place is written (the interrupt may copy the records)
         inc hl
         ld (hl),0
         inc hl
@@ -431,6 +431,9 @@ K_DRAG: ld a,(DRAG)
         ld hl,(PY)
         ld (ATY),hl
         call ghost
+        ld a,1
+        ld (GHOST+5),a
+        ld (SDIRTY),a
         or a
         ret
 .no:    scf

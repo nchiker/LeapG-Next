@@ -1,7 +1,17 @@
 // The desktop's icons and the Trash (docs/DESKTOP.md). Build first: node tools/build-desk.mjs
-//   node tests/desk-icons.mjs        ONLY=draw,windows,select,open,drag,refused   PLANT=1
-import { boot, createMemoryDisk, read, eq, sections, runSections, PLANT, current, DRAG, DLG, ZLIST, ZCNT } from './harness.mjs';
+//   node tests/desk-icons.mjs        ONLY=draw,windows,select,open,drag,home,reread,keyfirst,shown,closed,during,refused   PLANT=1
+import { execFileSync } from 'node:child_process';
+import { readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { boot, createMemoryDisk, read, eq, sections, runSections, root, sym, Stop, PLANT, current, DRAG, DLG, ZLIST, ZCNT, PROGS, BANK } from './harness.mjs';
 import { icon, smallIcon } from '../tools/icons.mjs';
+
+// Files' own labels
+const out = `${tmpdir()}/desk-icons-${process.pid}.sym`;
+execFileSync('sjasmplus', ['--nologo', '--msg=none', '-Isrc', `-DOUT="${out}.bin"`, `--sym=${out}`, 'programs/files-mgr.asm'], { cwd: root });
+const S = Object.fromEntries(readFileSync(out, 'utf8').split('\n').map((l) => l.match(/^(\S+):\s+EQU\s+0x([0-9A-F]+)/i)).filter(Boolean).map((m) => [m[1], parseInt(m[2], 16) & 0xFFFF]));
+rmSync(out); rmSync(out + '.bin', { force: true });
+const IDLE = sym.get('IDLE');
 
 const planted = new Set();
 const plant = () => PLANT && !planted.has(current()) && !!planted.add(current());
@@ -32,6 +42,9 @@ function machine(files = {}, { files_lgp = true } = {}) {
   d.hold = (i, to) => { d.warp(...d.row(i)); d.buttonDown(); d.warp(...to); for (let k = 0; k < 4; k++) d.turn(); };
   d.drop = () => { d.buttonUp(); d.idle(); };
   d.has = (n) => disk.names().includes(n);
+  // a byte of Files' data, and the chosen row
+  d.at = (a) => d.peek(PROGS + 16 * d.w + 2) * BANK + (a & 0x1FFF);
+  d.sel = () => d.memory.ram[d.at(S.SEL)];
   // the front window closed by its box; the front one dragged by its title to the left edge
   d.shut = () => { const g = d.geom(d.front()); d.click(g.x + 20, 2 * (g.y + 5)); d.idle(); };
   d.left = () => { const g = d.geom(d.front()); d.drag(g.x + 100, 2 * g.y + 10, 100, 2 * g.y + 10); d.idle(); };
@@ -148,7 +161,7 @@ sections.drag = () => {
   const text = () => new Uint8Array(10);
   const d = machine({ 'A.TXT': text(), 'B.TXT': text(), 'LEAPG.CFG': text() }).files();
   const trash = mid(2), names = () => d.disk.names();
-  d.left();                                           // (as it opens, the window covers part of the column)
+  d.left();                                           // (room to move it right, over the column, below)
   // held over the Trash: lit, the file's picture with the pointer
   d.hold(0, trash);
   must([d.peek(DRAG), d.peek(DLIT), d.peek(GHOST + 5)], [5, 1, 1], 'held over the Trash');
@@ -202,6 +215,119 @@ sections.drag = () => {
   d.paintOk('over the window');
   // the window's close box or a menu are not reached with a file held; the desk's icons stay as they were
   must(d.peek(DSEL), 0, 'no icon chosen by it');
+};
+
+// Files where it opens covers nothing of the column
+sections.home = () => {
+  const d = machine({ 'A.TXT': new Uint8Array(3) }).files();
+  const g = d.geom(d.w);
+  must([g.x, g.x + g.w], [32, 416], 'Files opens clear of the icons');
+  d.hold(0, mid(2));
+  must([d.peek(DRAG), d.peek(DLIT)], [5, 1], 'lit');
+  d.drop();
+  must(d.asked(), true, 'asked');
+  d.dlgClick(0); d.idle();
+  must(d.has('A.TXT'), false, 'deleted');
+  d.paintOk('after');
+};
+
+// a press made while the list is being read again takes nothing: the row under it was another file's
+sections.reread = () => {
+  const d = machine({ 'A.TXT': new Uint8Array(3), 'B.TXT': new Uint8Array(3) }).files();
+  d.dbl('programs');
+  d.disk.put('0.TXT', new Uint8Array(3));             // sorts first: every row moves down one
+  const g = d.geom(d.front()), sel = d.sel();
+  d.warp(g.x + 20, 2 * (g.y + 5)); d.buttonDown(); d.nk[1] = 0;        // the launcher's close box
+  for (let n = 0; d.state.pc !== S.scan; n++) { if (n > 1e7) throw new Stop('the card is not read again'); d.m.stepInstruction(); }
+  d.warp(...d.row(0)); d.nk[1] |= 0x80;
+  for (let k = 0; k < 4; k++) d.turn();
+  d.warp(...mid(2)); for (let k = 0; k < 4; k++) d.turn();
+  must([d.peek(DRAG), d.sel()], [0, sel + 1], 'nothing is taken, the same file stays chosen');
+  d.drop();
+  must(d.asked(), false, 'and nothing asked');
+  // the next press counts
+  d.hold(0, mid(2));
+  must(d.peek(DRAG), 5, 'the next one drags');
+  d.drop();
+};
+
+// a key before the drag has begun may move the choice: nothing is dragged
+sections.keyfirst = () => {
+  const d = machine({ 'A.TXT': new Uint8Array(3), 'B.TXT': new Uint8Array(3) }).files();
+  d.warp(...d.row(0)); d.buttonDown();
+  d.press(['b']);
+  must(d.sel(), 1, 'the key chose B.TXT');
+  d.warp(...mid(2)); for (let k = 0; k < 4; k++) d.turn();
+  must([d.peek(DRAG), d.peek(GHOST + 5)], [0, 0], 'no drag');
+  d.drop();
+  must(d.asked(), false, 'nothing asked');
+};
+
+// the sprite is shown only once it is at its place (the interrupt may copy the records between two writes)
+sections.shown = () => {
+  const d = machine({ 'A.TXT': new Uint8Array(3) }).files();
+  d.warp(...d.row(0)); d.buttonDown();
+  d.poke16(GHOST, 0x123); d.poke16(GHOST + 2, 0x45);
+  d.warp(...mid(2));
+  for (let n = 0; d.peek(GHOST + 5) !== 1; n++) { if (n > 1e7) throw new Stop('no drag'); d.m.stepInstruction(); }
+  must([d.peek16(GHOST), d.peek16(GHOST + 2)], [mid(2)[0] + 8, mid(2)[1] + 6], 'at its place when first shown');
+  for (let k = 0; k < 4; k++) d.turn();
+  d.drop();
+};
+
+// the last window closes under a drag: the Trash is painted unlit
+sections.closed = () => {
+  const d = machine({ 'A.TXT': new Uint8Array(3) }).files();
+  d.hold(0, mid(2));
+  must([d.peek(DRAG), d.peek(DLIT), d.peek(ZCNT)], [5, 1, 1], 'held, lit');
+  const sp = (d.state.sp - 2) & 0xFFFF;
+  d.poke16(sp, IDLE); Object.assign(d.state, { sp, pc: sym.get('k_close'), halted: 0, prefix: 0 });
+  for (let k = 0; k < 6; k++) d.turn();
+  must([d.peek(ZCNT), d.peek(DRAG), d.peek(DLIT), d.peek(GHOST + 5)], [0, 0, 0, 0], 'given up');
+  artShows(d, 'trash', desk, 'unlit');
+  d.paintOk('the last window gone');
+  d.drop();
+};
+
+// what happens to the list, the card and BREAK while a file is held
+sections.during = () => {
+  const files = () => ({ 'A.TXT': new Uint8Array(3), 'B.TXT': new Uint8Array(3) });
+  const again = (d) => { d.memory.ram[d.at(S.FRESH)] = 1; for (let k = 0; k < 6; k++) d.turn(); };
+  // the dragged file goes from the card and the list is read again: another row is chosen, nothing is asked
+  let d = machine(files()).files();
+  d.hold(0, mid(2));
+  d.disk.erase('A.TXT'); again(d);
+  d.drop();
+  must([d.asked(), d.has('B.TXT')], [false, true], 'the dragged file gone: nothing');
+  d.paintOk('gone');
+  // another file arrives above it: the question is still about the one dragged
+  d = machine(files()).files();
+  d.hold(0, mid(2));
+  d.disk.put('0.TXT', new Uint8Array(3)); again(d);
+  d.drop();
+  must(d.asked(), true, 'a file added: asked');
+  d.dlgClick(0); d.idle();
+  must([d.has('A.TXT'), d.has('0.TXT'), d.has('B.TXT')], [false, true, true], 'the dragged one is deleted');
+  // the card pulled: asked as Delete is, and nothing is lost
+  d = machine(files()).files();
+  d.hold(0, mid(2));
+  d.disk.setMedia(false);
+  d.drop();
+  must(d.asked(), true, 'card out: asked');
+  d.dlgClick(0); d.idle();
+  if (d.asked()) { d.arm(); d.press(['\n']); d.idle(); }     // what Files says when it cannot delete
+  must([d.asked(), d.peek(DRAG), d.peek(DLIT), d.peek(GHOST + 5)], [false, 0, 0, 0], 'card out: over');
+  d.paintOk('card out');
+  d.disk.setMedia(true);
+  must([d.has('A.TXT'), d.has('B.TXT')], [true, true], 'card out: nothing deleted');
+  // BREAK gives it up
+  d = machine(files()).files();
+  d.hold(0, mid(2));
+  d.press(['^', ' '], 2);
+  must([d.peek(DRAG), d.peek(DLIT), d.peek(GHOST + 5)], [0, 0, 0], 'BREAK: given up');
+  d.drop();
+  must([d.asked(), d.has('A.TXT')], [false, true], 'BREAK: nothing');
+  d.paintOk('BREAK');
 };
 
 // K_DRAG is for a row held: a click on the column heads or the bar starts nothing

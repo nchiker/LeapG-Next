@@ -22,9 +22,10 @@ On purpose. Each has one already: CAPS SHIFT + `O` or `3` opens Programs; Files 
 Delete key.
 
 ## Choices
-- The column is at x 424 to 504, cells from y 14, 38 apart. A program's window may open over it: Files as it opens covers
-  the left half, so move it before dragging to the Trash.
+- The column is at x 424 to 504, cells from y 14, 38 apart. A program's window may open over it. Files opens clear of it
+  (x 32 to 416).
 - A drag starts only from a window already in front (a first click on a window behind only raises it).
+- A key pressed before the 8 pixels are moved means no drag. So does a press made while the list was being read again.
 - A window with a file dragged over it covers the Trash: nothing lights, nothing is deleted.
 
 ## How
