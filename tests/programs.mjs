@@ -785,7 +785,7 @@ sections.note_menus = () => {
   const labels = () => Array.from({ length: d.peek(0xE7E4) }, (_, r) => { const a = 0xF080 + 4 * r; return String.fromCharCode(...d.bytes(d.peek16(a), d.peek(a + 2))); });
   const greyed = () => Array.from({ length: d.peek(0xE7E4) }, (_, r) => d.bytes(0xF083 + 4 * r, 1)[0] === 0);
   const openMenu = (i) => { d.warp(d.peek16(0x6D03 + 2 + 2 * i) + 6, 7); d.buttonDown(); d.buttonUp(); };
-  openMenu(0); eq(labels().map((l) => l.replace(/ +\(.*/, '')), ['New', 'Open...', 'Save', 'Save As...', '', 'Close window'], 'the File menu'); n.away();
+  openMenu(0); eq(labels().map((l) => l.replace(/ +\(.*/, '')), ['New', 'Open...', 'Save', 'Save As...', '', 'Close window', 'Return to desktop'], 'the File menu'); n.away();
   openMenu(1); eq(labels().map((l) => l.replace(/ +\(.*/, '')), ['Undo', '', 'Cut', 'Copy', 'Paste', '', 'Select All', '', 'Find...', 'Find next'], 'the Edit menu');
   must(greyed(), [true, true, true, true, true, true, false, true, false, false], 'nothing to undo, cut, copy or paste'); n.away();
   n.type('words here'); n.selectAll(); openMenu(1); must(greyed(), [false, true, false, false, true, true, false, true, false, false], 'with a selection'); n.away();

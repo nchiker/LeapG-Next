@@ -5,6 +5,10 @@ kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.m
 `src/api.inc` (API 21; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
+**After that build, lab only, not yet reviewed, not pushed or sent:** the kernel's Edit menu is gone; the card set has no
+built-in windows but "Programs" (Harbour is `HARBOUR.LGP`; Counter, Counter 2 and Probe12 are no longer shipped); every
+program's menus have "Return to desktop" (`docs/MENUS.md`; checks in `docs/RUNBOOK.md`).
+
 **New on 2026-12-31, all lab only, Opus reviewed, `tools/test-all.mjs` passing; pushed and sent to the card on 2026-12-31, not yet reported on:**
 dialog buttons (one order, rounded corners, dark when held); Files and "Programs" read the card again when they come to
 the front; Key Caps (`KEYCAPS.LGP`); `docs/GUIDE.md`; desktop icons Card, Programs, Trash with drag to Trash

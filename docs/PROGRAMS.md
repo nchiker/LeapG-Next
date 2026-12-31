@@ -44,7 +44,9 @@ A `.LGP` file may carry its icon and name for the "Programs" window: `docs/LAUNC
             jr nz,.not
             call K_MENUSEL                     ; A = its code
 
-"Close window" is added to the first menu by the kernel. To grey or tick, change the block: it is read each time a menu
+"Close window" and "Return to desktop" are added to the first menu by the kernel. Return to desktop hides your window and
+you are not told: your `tick` goes on, `K_INVWIN` does nothing and `K_FRONT` says no, as for a covered window
+(`docs/MENUS.md`). Draw nothing but through `draw`, or when `K_FRONT` says yes. To grey or tick, change the block: it is read each time a menu
 opens. If you change a menu's title, call `K_MENU` again. Shortcuts are yours (`K_GRAB`; CAPS SHIFT letters come as +128).
 
 **Title.** `K_TITLE` with IX = your record and HL = a zero-ended string (31 characters are kept).
