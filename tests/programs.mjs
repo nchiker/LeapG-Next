@@ -5,7 +5,7 @@
 // into the picture) of every section; every section must fail.
 // Sections that check a rule the programs do not keep fail on purpose: see the faults in the report.
 // Program memory is read from the program's data bank ($C000...), the places in programs/*.asm.
-import { boot, diskOf, read, ok, eq, sections, runSections, rng, PLANT, PROGS, BANK, createMemoryDisk, current, Stop } from './harness.mjs';
+import { boot, diskOf, read, ok, eq, sections, runSections, rng, PLANT, PROGS, BANK, createMemoryDisk, current, Stop , DREC } from './harness.mjs';
 
 const SEED = Number(process.env.SEED ?? 1);
 const LGP = Object.fromEntries(['CALC', 'PUZZLE', 'NOTEPAD'].map((n) => [n, read(`build/lgp/${n}.LGP`)]));
@@ -721,10 +721,10 @@ sections.note_files = () => {
   // by the pointer: click a name, click it again
   n.openDialog(); const colw = () => d.wd(F.COLW); d.boxClick(8 + 20, 39); must(Buffer.from(n.bytes(F.NAME, d.b(F.LEN))).toString(), 'NOTE.TXT', 'a click puts the name in the box'); d.paintOk('chosen');
   d.boxClick(8 + 20, 39); n.loaded('NOTE.TXT', 'The first file.\rSecond line.!2'); n.check('the second click opens');
-  n.openDialog(); d.boxClick(8 + colw() + 20, 39); d.boxClick(30, d.boxH() - 7); n.loaded('TWO.TXT', 'The first file.\rSecond line.!'); n.check('the Open button');
-  n.openDialog(); d.boxClick(90, d.boxH() - 7); must(d.b(N.MODE), 0, 'the Cancel button'); n.check('cancelled');
+  n.openDialog(); d.boxClick(8 + colw() + 20, 39); d.dlgClick(2); n.loaded('TWO.TXT', 'The first file.\rSecond line.!'); n.check('the Open button');
+  n.openDialog(); d.dlgClick(1); must(d.b(N.MODE), 0, 'the Cancel button'); n.check('cancelled');
   // all files
-  d.disk.put('OTHER.MD', Buffer.from('# md\r\nx\r\n')); n.openDialog(); must(d.b(F.COUNT), 2, 'kind'); d.boxClick(160, d.boxH() - 7); ok(d.b(F.COUNT) >= 4, 'All files shows more: ' + d.b(F.COUNT)); d.paintOk('all files');
+  d.disk.put('OTHER.MD', Buffer.from('# md\r\nx\r\n')); n.openDialog(); must(d.b(F.COUNT), 2, 'kind'); d.dlgClick(0); ok(d.b(F.COUNT) >= 4, 'All files shows more: ' + d.b(F.COUNT)); d.paintOk('all files');
   n.typeName('other'); d.press(['\n']); n.loaded('OTHER.MD', '# md\rx\r'); n.check('opened from all files');
   // arrows in the list
   for (let i = 0; i < 40; i++) d.disk.put('F' + String(i).padStart(2, '0') + '.TXT', Buffer.from('file ' + i));
@@ -909,10 +909,11 @@ sections.note_overwrite = () => {
   n.type('new'); n.ctrlKey('s'); d.press(['\n']); must(n.fmsg(), 'That file is there. Replace it?', 'asked'); must(n.file('NOTE.TXT'), 'PRECIOUS', 'untouched');
   d.press([' ', '^']); d.press([' ', '^']);
   n.menu(0, 3); n.typeName('keep');
-  const y = d.boxH() - 7;
-  d.boxClick(30, y); must(d.b(F.ON), 2, 'a click on Save asks'); d.paintOk('asking');
-  d.boxClick(30, y); must(d.b(F.ON), 1, 'the second is on Cancel'); must(n.file('KEEP.TXT'), 'KEEP ME', 'untouched');
-  d.boxClick(30, y); d.boxClick(100, y); must(n.file('KEEP.TXT'), 'new', 'the Replace button'); must(d.b(N.MODE), 0, 'and the list is gone');
+  const y = d.boxH() - 7, save = d.boxW() - 30;           // Save is at the right, and Replace comes up where it was
+  d.boxClick(save, y); must(d.b(F.ON), 2, 'a click on Save asks'); d.paintOk('asking');
+  d.click(d.peek16(DREC) + save, 2 * (d.peek(DREC + 2) + y) + 1); must(d.b(F.ON), 2, 'a second click at once does not replace'); must(n.file('KEEP.TXT'), 'KEEP ME', 'untouched');
+  d.dlgClick(0); must(d.b(F.ON), 1, 'Cancel');
+  d.dlgClick(2); d.dlgClick(1); must(n.file('KEEP.TXT'), 'new', 'the Replace button'); must(d.b(N.MODE), 0, 'and the list is gone');
 };
 
 // a CR LF file grown past what CR LF can be saved as

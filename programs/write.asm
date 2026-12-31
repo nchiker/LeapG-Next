@@ -703,7 +703,7 @@ revbox:     dw 340
 ; Find and Change (write/find.asm): the boxes, what they hold, and what Undo of a change needs
 findbox:    dw 360
             db 1 : dw s_findw
-            db 3,2,0 : dw s_bcancel, s_bchg_, s_bfind
+            db 3,2,1 : dw s_bchg_, s_bcancel, s_bfind
             db 2
             db 0
 FCASE:      db 0 : dw s_mcase
@@ -712,7 +712,7 @@ FWORD:      db 0 : dw s_wword
             db 31 : dw FPAT
 chgbox:     dw 360
             db 1 : dw QBUF
-            db 3,2,0 : dw s_bcancel, s_ball, s_bchange
+            db 3,2,1 : dw s_ball, s_bcancel, s_bchange
             db 0
             db 31 : dw FRPL
 FPAT:       ds 32

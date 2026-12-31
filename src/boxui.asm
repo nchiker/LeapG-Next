@@ -241,8 +241,8 @@ layout: ld hl,(DBLK)
         srl a
         add a,8
         ld (DBY),a
-        call bbtns              ; the buttons, from the right
-        ld a,(hl)
+; the buttons, from the right; of three, the first is set apart at the left
+place:  call bcount
         ld (DI_),a
         ld hl,(DBW)
         ld de,-16
@@ -286,15 +286,77 @@ layout: ld hl,(DBLK)
         or a
         jr nz,.b
         pop hl
+        call bcount
+        cp 3
+        ret nz
+        ld hl,(DXS)
+        ld de,16
+        or a
+        sbc hl,de
+        ret c
+        ld (DXS),de
+        ret
+; A = how many buttons (the file box's: 3, or 2 while it asks "Replace?")
+bcount: ld a,(DLG)
+        cp 4
+        jr z,.file
+        call bbtns
+        ld a,(hl)
+        ret
+.file:  ld a,(FD_ON)
+        cp 2
+        ld a,2
+        ret z
+        inc a
+        ret
+; A = the default button: the file box's is its last
+bdef:   ld a,(DLG)
+        cp 4
+        jr z,.file
+        call bbtns
+        inc hl
+        ld a,(hl)
+        ret
+.file:  call bcount
+        dec a
         ret
 ; A = a button: HL = its label
 blabel: push af
+        ld a,(DLG)
+        cp 4
+        jr z,.file
         call bbtns
         inc hl
         inc hl
         inc hl
         pop af
         jp bword
+.file:  ld a,(FD_ON)            ; asking: Cancel, Replace; else All files / One kind, Cancel, Open / Save
+        cp 2
+        jr nz,.three
+        pop af
+        or a
+        ld hl,fd_s_cancel
+        ret z
+        ld hl,fd_s_replace
+        ret
+.three: pop af
+        cp 1
+        ld hl,fd_s_cancel
+        ret z
+        jr c,.kind
+        ld a,(FD_MODE)
+        or a
+        ld hl,fd_s_bopen
+        ret z
+        ld hl,fd_s_bsave
+        ret
+.kind:  ld a,(FD_ALL)
+        or a
+        ld hl,fd_s_showall
+        ret z
+        ld hl,fd_s_showkind
+        ret
 
 ; ---- drawing, from ORGX, ORGY ---------------------------------------------------------------------------------------
 ; C = colour, HL = x, DE = width, A = y, B = height (units)
@@ -368,92 +430,139 @@ dtext:  push de
         or a
         ret z
         jp G_TEXT
-; white at the four corners of the box HL = x, DE = width, A = y, B = height: rounded
-corners:ld (BLAB),hl
-        ld c,a
-        ex de,hl
-        dec hl
-        dec hl
-        add hl,de               ; HL = the right pair's x
-        ex de,hl
-        call .two
-        ld a,b
-        dec a
-        add a,c
-        ld c,a
-.two:   push bc
-        push de
-        ld hl,(BLAB)
-        ld a,c
-        call .one
-        pop de
-        pop bc
+; a filled box with rounded corners, made of the chip's box fills: HL = x, DE = width, A = y, B = height (units),
+; C = colour, IX = the corner (its rows, then how far in each row starts); (RIN) pixels and lines are taken off all round
+rbox:   ld (RTAB),ix
+        push af
         push bc
         push de
-        ex de,hl
+        push hl
         ld a,c
-        call .one
+        call G_SETCOL
+        pop hl
         pop de
         pop bc
-        ret
-.one:   ld de,2
-        ld bc,$010F
-        jp dfill
+        pop af
+        call drect
+        ld a,(RIN)
+        ld e,a
+        ld d,0
+        ld hl,(GA)
+        add hl,de
+        ld (RX0),hl
+        ld hl,(GA+2)
+        add hl,hl
+        add hl,de
+        ld (RY0),hl
+        sla e
+        ld hl,(GA+4)
+        or a
+        sbc hl,de
+        ld (RW0),hl
+        ld hl,(GA+6)
+        add hl,hl
+        or a
+        sbc hl,de
+        ld (RH0),hl
+        xor a
+.row:   ld (RI),a
+        ld hl,(RTAB)
+        cp (hl)
+        jr nc,.mid
+        inc hl
+        call addhl
+        ld e,(hl)               ; DE = this row's inset
+        ld d,0
+        ld hl,(RX0)
+        add hl,de
+        ld (GA),hl
+        ld hl,(RW0)
+        or a
+        sbc hl,de
+        sbc hl,de
+        ld (GA+4),hl
+        ld hl,1
+        ld (GA+6),hl
+        ld a,(RI)
+        ld e,a
+        ld hl,(RY0)
+        add hl,de
+        ld (GA+2),hl
+        call G_FILLN
+        ld hl,(RY0)             ; and its partner at the bottom
+        ld de,(RH0)
+        add hl,de
+        dec hl
+        ld a,(RI)
+        ld e,a
+        ld d,0
+        sbc hl,de               ; (carry is clear)
+        ld (GA+2),hl
+        call G_FILLN
+        ld a,(RI)
+        inc a
+        jr .row
+.mid:   ld e,a                  ; A = the corner's rows
+        ld d,0
+        ld hl,(RY0)
+        add hl,de
+        ld (GA+2),hl
+        ld hl,(RH0)
+        or a
+        sbc hl,de
+        sbc hl,de
+        ld (GA+6),hl
+        ld hl,(RX0)
+        ld (GA),hl
+        ld hl,(RW0)
+        ld (GA+4),hl
+        jp G_FILLN
+rnd10:  db 10, 7,5,3,2,2,1,1,0,0,0      ; the default's ring, outside and in
+rnd8:   db 8, 5,3,2,1,1,0,0,0
+rnd6:   db 6, 4,2,1,1,0,0               ; a button's edge, outside and in
+rnd5:   db 5, 3,1,1,0,0
 
 ; a button: BX, BY, BW, BLAB..., BFL (and ORGX, ORGY)
 button: ld de,(BLAB)
         push de
+        xor a
+        ld (RIN),a
         ld a,(BFL)
         rra
         jr nc,.face
-        ld hl,(BX)              ; the default: a heavy border round it
-        ld de,-6
-        add hl,de
-        push hl
-        ld hl,(BW)
-        ld de,12
-        add hl,de
-        ex de,hl
-        pop hl
+        ld de,-4                ; the default: a heavy rounded ring round it, black with white inside
+        ld bc,8
+        call .wide
         ld a,(BY)
         sub 2
         ld bc,$0F00
-        push hl
-        push de
-        push af
-        call dfill
-        pop af
-        pop de
-        pop hl
-        ld b,15
-        call corners
-        ld hl,(BX)
-        ld de,-4
-        add hl,de
-        push hl
-        ld hl,(BW)
-        ld de,8
-        add hl,de
-        ex de,hl
-        pop hl
+        ld ix,rnd10
+        call rbox
+        ld de,-2
+        ld bc,4
+        call .wide
         ld a,(BY)
         dec a
         ld bc,$0D0F
-        call dfill
-.face:  ld a,(BFL)
+        ld ix,rnd8
+        call rbox
+.face:  call .rect
+        ld c,0
+        ld ix,rnd6
+        call rbox
+        ld a,1
+        ld (RIN),a
+        ld a,(BFL)
         and 2
         ld c,15
         jr z,.c
-        ld c,6
+        ld c,8                  ; held: dark, with white letters
 .c:     call .rect
-        call dfill
-        ld c,0
-        call .rect
-        call dframe
-        call .rect
-        call corners
+        ld ix,rnd5
+        call rbox
         ld a,(BFL)
-        and 2                   ; pair 0, or 2 while it is held
+        and 2                   ; pair 0, or 1 (white on the dark) while it is held
+        rrca
         call G_SETPAIR
         pop de
         push de
@@ -474,6 +583,13 @@ button: ld de,(BLAB)
         ld de,(BW)
         ld a,(BY)
         ld b,11
+        ret
+.wide:  ld hl,(BW)              ; HL = BX + DE, DE = BW + BC
+        add hl,bc
+        push hl
+        ld hl,(BX)
+        add hl,de
+        pop de
         ret
 
 ; A = a button of the box
@@ -498,10 +614,10 @@ btndraw:ld (DI_),a
         ld (BLAB),hl
         ld a,(DBTY)
         ld (BY),a
-        call bbtns
-        inc hl
-        ld a,(DI_)
+        call bdef
+        ld hl,DI_
         cp (hl)
+        ld a,(hl)
         ld c,0
         jr nz,.nd
         inc c
@@ -1161,7 +1277,7 @@ dlgstep:ld a,(DARMED)
         ld de,(CY)
         call boxrel
         ret c
-        cp FBOXH-19               ; a button of the bottom line acts when let go on it
+        cp FBOXH-18               ; a button of the bottom line acts when let go on it
         jr c,.list
         call fbtn
         ld (DHOT),a
@@ -1211,7 +1327,7 @@ dlgstep:ld a,(DARMED)
         ld de,(ATY)
         call boxrel
         jr c,.fout
-        cp FBOXH-19
+        cp FBOXH-18
         jr c,.fout
         call fbtn
         ld hl,DHOT
@@ -1224,29 +1340,33 @@ dlgstep:ld a,(DARMED)
 .fout:  xor a
         ld (DHOT),a
         ret
-; HL = x in the box, on its bottom line: A = the button there, 0 none (the places are fd_click's, 6 in from the box)
-fbtn:   ld a,h
-        or a
-        jr nz,.none
-        ld a,l
-        sub 14
-        jr c,.none
-        ld b,1
-        cp 60
-        jr c,.got
-        sub 70
-        jr c,.none
-        inc b
-        cp 62
-        jr c,.got
-        sub 66
-        jr c,.none
-        inc b
-        cp 72
-        jr nc,.none
-.got:   ld a,b
+; the file box's buttons: where they are now
+fbplace:ld a,FBOXH-18
+        ld (DBTY),a
+        jp place
+; and drawn
+fbdraw: call fbplace
+        xor a
+.b:     push af
+        call btndraw
+        call bcount
+        ld c,a
+        pop af
+        inc a
+        cp c
+        jr c,.b
         ret
-.none:  xor a
+; HL = x in the box, A = y in it: A = the file box's button there + 1, 0 none
+fbtn:   push hl
+        push af
+        call fbplace
+        pop af
+        pop hl
+        call btnin
+        ld a,0
+        ret c
+        ld a,c
+        inc a
         ret
 ; HL = x, DE = screen line: a click in the file list's window
 fileclick:
@@ -1292,7 +1412,8 @@ boxrel: srl d
 ; the same: A = the button there; carry = none
 btnat:  call boxrel
         ret c
-        ld c,a
+; HL = x in the box, A = y in it: A = C = the button there; carry = none
+btnin:  ld c,a
         ld a,(DBTY)
         ld b,a
         ld a,c
@@ -1302,8 +1423,8 @@ btnat:  call boxrel
         ccf
         ret c
         push hl
-        call bbtns
-        ld b,(hl)
+        call bcount
+        ld b,a
         pop hl
         ld c,0
         ld ix,DXS

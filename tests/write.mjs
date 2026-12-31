@@ -391,7 +391,7 @@ sections.random = () => {
 const textOf = (n) => Array.from({ length: n }, (_, i) => (i % 61 === 60 ? '\r' : i % 7 === 6 ? ' ' : 'abcdefghij'[i % 10])).join('');
 const load = (w, name) => {                        // Open, the name typed; a .TXT is under "All files"
   w.d.ctrl('o');
-  if (!name.endsWith('.wri')) w.d.boxClick(180, w.d.boxH() - 7);
+  if (!name.endsWith('.wri')) w.d.dlgClick(0);                  // (All files)
   for (const c of name.toLowerCase()) w.d.chr(c);
   w.d.press(['\n']); w.d.settle(); w.d.settle();
 };
@@ -488,8 +488,8 @@ sections.files = () => {
   d.ctrl('n'); m.reset(); w.check('New after that');
   // no card, a locked card
   w.str('k'); disk.setMedia(false); d.ctrl('s'); must(d.b(S.MODE), 1, 'Save As with no card'); d.press(['\n']); must(d.b(S.MODE), 1, 'the list stays, saying why'); d.paintOk('no card'); d.esc(); d.settle();
-  disk.setMedia(true); disk.setReadOnly(true); d.ctrl('s'); d.press(['\n']); d.settle(); d.boxClick(100, d.boxH() - 7); d.settle(); must(msg(d), 'Not saved: card full or locked', 'locked'); alert(w, 'locked'); d.ctrl('p'); d.press(['\n']); d.settle(); must(msg(d), 'Not printed: card full or locked', 'print, locked'); alert(w, 'print, locked'); d.paintOk('after the failures');
-  disk.setReadOnly(false); d.ctrl('s'); d.press(['\n']); d.settle(); d.boxClick(100, d.boxH() - 7); d.settle(); must(unwri(disk.get('DOC.WRI')).s.slice(0, 1), 'k', 'and then it saves');
+  disk.setMedia(true); disk.setReadOnly(true); d.ctrl('s'); d.press(['\n']); d.settle(); d.dlgClick(1); d.settle(); must(msg(d), 'Not saved: card full or locked', 'locked'); alert(w, 'locked'); d.ctrl('p'); d.press(['\n']); d.settle(); must(msg(d), 'Not printed: card full or locked', 'print, locked'); alert(w, 'print, locked'); d.paintOk('after the failures');
+  disk.setReadOnly(false); d.ctrl('s'); d.press(['\n']); d.settle(); d.dlgClick(1); d.settle(); must(unwri(disk.get('DOC.WRI')).s.slice(0, 1), 'k', 'and then it saves');
 };
 
 // the PostScript read back: its pages, each a list of runs where they stand (points; x from the margin, y from the top)
@@ -628,7 +628,7 @@ sections.close_notepad = () => {
   must(String.fromCharCode(...(d.disk.get('NOTE.TXT') ?? [])), 'kept', 'NOTE.TXT'); d.paintOk('after');
   // saved text closes at once
   d.load(['NOTEPAD'], { keepList: true }); d.settle();
-  d.str('a'); d.ctrl('s'); d.press(['\n']); d.settle(); d.boxClick(100, d.boxH() - 7); d.settle(); d.closeBox(); ok(!d.isOpen(), 'saved: closes at once');
+  d.str('a'); d.ctrl('s'); d.press(['\n']); d.settle(); d.dlgClick(1); d.settle(); d.closeBox(); ok(!d.isOpen(), 'saved: closes at once');
 };
 
 // ---- faults found in review: each fails without its fix ------------------------------------------------------------
@@ -1603,7 +1603,7 @@ sections.find_change = () => {
   // Change All: longer, shorter, nothing
   for (const to of ['eleven!', 'I', '', 'one']) {
     const before = [m.s, [...m.a]], places = apart(hits(m.s, f.pat), 3);
-    f.chg(to); button(d, 1);
+    f.chg(to); button(d, 0);
     [m.s, m.a] = changed(m.s, m.a, places, 3, to); m.dirty = true; m.selon = false; m.cur = places.at(-1) + to.length + (places.length - 1) * (to.length - 3); m.goal = null; m.setCursty(); w.visible();
     w.check(`all to "${to}"`); must(msg(d), `Changed ${places.length}`, 'how many');
     d.ctrl('z'); d.settle(); [m.s, m.a] = before; m.selon = false; m.cur = places.at(-1) + 3; m.setCursty(); w.visible();
@@ -1612,7 +1612,7 @@ sections.find_change = () => {
   // then typing, and Undo of that, are as ever
   w.escape(); w.moveTo(0); w.str('xy'); w.check('typed after'); w.undo(); w.check('and undone');
   // from the Find box's button
-  f.open('two'); button(d, 1); must(d.b(S.MODE), 11, 'Change... goes to the Change box'); d.esc(); d.settle(); must([d.b(S.MODE), d.text()], [0, m.s], 'Cancel changes nothing');
+  f.open('two'); button(d, 0); must(d.b(S.MODE), 11, 'Change... goes to the Change box'); d.esc(); d.settle(); must([d.b(S.MODE), d.text()], [0, m.s], 'Cancel changes nothing');
 };
 
 sections.find_long = () => {
@@ -1627,7 +1627,7 @@ sections.find_long = () => {
   const before = [m.s, [...m.a]];
   for (const to of ['unit', 'microprocessor']) {
     f.chg(to); d.arm();
-    d.dlgClick(1); d.settle(); d.run(100); d.settle();
+    d.dlgClick(0); d.settle(); d.run(100); d.settle();
     [m.s, m.a] = changed(before[0], before[1], places, 9, to);
     m.selon = false; m.cur = places.at(-1) + to.length + (places.length - 1) * (to.length - 9);
     same(m.s, m.a, `all to ${to}`); must(msg(d), `Changed ${places.length}`, 'how many'); d.paintOk('after ' + to);
@@ -1646,7 +1646,7 @@ sections.find_full = () => {
   for (const [p, to, said] of [['a', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'Not changed: over 32000 characters'], ['e', 'a', 'Not changed: too many to Undo']]) {
     f.open(p); d.press(['\n']); d.settle(); w.escape();
     const kind = d.b(S.UKIND);
-    f.chg(to); button(d, 1);
+    f.chg(to); button(d, 0);
     must([msg(d), d.b(S.MODE), d.b(S.UKIND)], [said, 5, kind], 'refused in a box'); d.paintOk('refused');
     d.press(['\n']); d.settle(); same2(d, typed, ta);
   }
@@ -1711,8 +1711,8 @@ sections.find_cancel = () => {
   f.open('one'); d.press(['\n']); d.settle();
   d.ctrl('w'); d.settle(); d.arm(); item(d, 0); item(d, 1); for (const c of 'xyz') d.chr(c); d.esc(); d.settle();
   must([str(S.FPAT), d.b(S.FCASE), d.b(S.FWORD), d.b(S.MODE)], ['one', 0, 0, 0], 'Esc in the Find box');
-  d.ctrl('w'); d.settle(); d.arm(); for (const c of 'xyz') d.chr(c); button(d, 0); must(str(S.FPAT), 'one', 'the Cancel button');
-  d.ctrl('h'); d.settle(); d.arm(); for (const c of '1') d.chr(c); button(d, 1); must(str(S.FRPL), '1', 'used'); d.ctrl('z'); d.settle();
+  d.ctrl('w'); d.settle(); d.arm(); for (const c of 'xyz') d.chr(c); button(d, 1); must(str(S.FPAT), 'one', 'the Cancel button');
+  d.ctrl('h'); d.settle(); d.arm(); for (const c of '1') d.chr(c); button(d, 0); must(str(S.FRPL), '1', 'used'); d.ctrl('z'); d.settle();
   d.ctrl('h'); d.settle(); d.arm(); for (const c of '23') d.chr(c); d.esc(); d.settle(); must([str(S.FRPL), d.text()], ['1', 'one two one'], 'Esc in the Change box');
 
   const n = open({ programs: ['NOTEPAD'] }), sym = noteSym(), note = () => { let t = ''; for (let i = 0; n.b(sym.FPAT + i); i++) t += String.fromCharCode(n.b(sym.FPAT + i)); return t; };

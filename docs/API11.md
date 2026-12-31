@@ -35,7 +35,16 @@ page setup later. Notepad, Write and the kernel all use the shared one.
 - Up to 4 lines, 3 buttons, 4 items, one field; a warning mark. A list is in the file box only (no general list yet).
 - The file box is 440 pixels wide with the list, its scroll bar now clickable (page up / down). "Replace?" stays inside it.
 - Radio buttons are the chip's `CIRCLE` (command 14); the rest is its box fill and letters. No processor drawing.
-- Buttons light while held and act when let go; the file box's own buttons act when let go on the one pressed (no light).
+- Buttons go dark with white letters while held and act when let go; the file box's own buttons act when let go on the
+  one pressed (no light).
 - "Programs" (`programs/files.asm`) is a window of its own, not a box (`docs/LAUNCHER.md`).
 - The kernel's line at the bottom is drawn over windows and goes at the next key or click, as before.
-
+- **Buttons (graphical review, 2026-12-31, lab only).** Every box: right-aligned, 16 pixels apart, 16 from the box's
+  sides; the action button rightmost, Cancel just left of it; of three, the first ("Don't save", "Change...", "All
+  files") stands alone at the left. A question whose safe answer is the default keeps it rightmost ([Delete] [Cancel];
+  Files' "Replace?" likewise). At least 64 pixels wide, or the label and 24. Corners are rounded and the default's ring
+  is 2 pixels thick with 2 pixels inside, all of the chip's box fills.
+- The file box lays out and hit-tests its buttons with the dialog's own code (the last is its default). "Replace?" is
+  [Cancel] [Replace] with the question left of them, so Replace comes up where Save was: a double click is still no
+  answer, as a click counts only after the button has been up for half a second. Its other messages ("Not found" and
+  the rest) are at the right of the heading's line. The box is 147 units high (was 145).

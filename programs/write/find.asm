@@ -75,8 +75,12 @@ fbox:   ld (MODE),a
 
 ; A box's answer: A = its MODE (10 Find, 11 Change), C = the button
 findans:ld b,a
-        ld a,c
-        or a
+        ld a,c                  ; the buttons are [Change.../All][Cancel][the action]: Cancel to 0, the other to 1
+        cp 2
+        jr nc,.got
+        xor 1
+        ld c,a
+.got:   or a
         jr z,.cancel
         push bc
         call prep
