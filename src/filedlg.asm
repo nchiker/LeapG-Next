@@ -547,6 +547,7 @@ fd_draw:ld (UI_WIN),ix
         inc d
         jr .ent
 .buttons:
+        ld ix,(UI_WIN)
         call fbdraw             ; (boxui.asm: as a dialog's, from the right)
         ld hl,(FD_MSG)
         ld a,h
@@ -565,7 +566,11 @@ fd_draw:ld (UI_WIN),ix
 .head2: push de                 ; anything else: at the right of the heading's line
         call dwidth
         ex de,hl
-        ld hl,FBOXW-22
+        ld ix,(UI_WIN)
+        ld l,(ix+WIN_W)
+        ld h,(ix+WIN_W+1)
+        ld bc,-10
+        add hl,bc
         or a
         sbc hl,de
         pop de
@@ -870,6 +875,7 @@ fd_click:
         ld de,6                 ; in the box: the window is 6 in from its left and 8 above it
         add hl,de
         sub 8
+        ld ix,(UI_WIN)
         call fbtn
         or a
         jp z,fd_none

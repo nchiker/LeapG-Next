@@ -698,7 +698,7 @@ aboutbox:   dw 340
             db 0, 0
 revbox:     dw 340
             db 2+128 : dw QBUF, s_lost
-            db 2,0,0 : dw s_bcancel, s_brevert
+            db 2,1,1 : dw s_brevert, s_bcancel     ; (the safe one rightmost and the default, as Files' Delete)
             db 0, 0
 ; Find and Change (write/find.asm): the boxes, what they hold, and what Undo of a change needs
 findbox:    dw 360

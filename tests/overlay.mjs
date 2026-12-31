@@ -32,6 +32,23 @@ sections.old = () => {
   d.press(['s']); d.press(['^', ' ']); must([d.b(0xC001), d.b(0xDF00)], [2, 0], 'Save As, cancelled');
 };
 
+// the list in a program's own window, with no box up: its buttons are where they are drawn and a click on each acts; what
+// the kernel keeps for dialogs is not touched (the button count was once read through an empty block: 255 entries written)
+sections.list = () => {
+  const d = machine();
+  const kept = () => [[0xE522, 0xE533], [0xE541, 0xE55A]].flatMap(([a, b]) => Array.from({ length: b - a }, (_, i) => d.peek(a + i)));
+  const before = kept();
+  d.press(['o']); d.paintOk('the list');
+  must(kept(), before, 'the dialog state after fd_open');
+  const g = () => d.order().includes(d.w) && d.geom(d.w);
+  const click = (x) => { const w = g(); d.click(w.x + x, 2 * (w.y + w.h - 12 + 5) + 1); };
+  click(40); must([d.b(0xDF00), d.b(0xDF05)], [1, 1], 'All files'); d.paintOk('all files');
+  must(kept(), before, 'the dialog state after a click');
+  click(200); must([d.b(0xDF00), d.b(0xC001)], [0, 2], 'Cancel'); d.paintOk('cancelled');
+  d.press(['o']); for (const c of 'note') d.press([c]);
+  click(280); must([d.b(0xDF00), d.b(0xC001)], [0, 1], 'Open'); d.paintOk('opened');
+};
+
 // an overlay called from inside an overlay: a dialog's answer is given from the BOX, and the program looks from there; and
 // a restart, where loading the settings (SYS) starts a program that looks (BOX) and then goes on loading
 sections.nested = () => {

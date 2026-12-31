@@ -41,3 +41,4 @@ UI_TH    equ FD_V+78
 UI_NUMS  equ FD_V+80            ; 6
 FD_X     equ FD_V+88            ; word
 FD_Y     equ FD_V+90
+FD_SAVE  equ FD_V+96            ; 23: the dialog box's state while the list's buttons borrow it (src/boxui.asm)

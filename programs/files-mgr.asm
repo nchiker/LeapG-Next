@@ -658,7 +658,7 @@ ask:    ld a,2                          ; (the window is painted first)
         ret
 
 ; the directory read, sorted, the free space; a card that cannot be read is never shown as an empty one
-scan:   xor a
+unscan: xor a
         ld (MORE),a
         ld (SCAN),a
         ld (FRESH),a
@@ -668,6 +668,9 @@ scan:   xor a
         ld hl,0
         ld (COUNT),hl
         ld (FIRST),hl
+        ret
+
+scan:   call unscan
 .page:  ld hl,(FIRST)
         ld de,DIRBUF
         call K_DIR
@@ -750,7 +753,7 @@ check:  ld a,(STATE)
 .page:  ld hl,(FIRST)
         ld de,DIRBUF
         call K_DIR
-        jp c,.changed
+        jp c,.lost
         or a
         jr z,.end
         ld c,a
@@ -830,6 +833,8 @@ check:  ld a,(STATE)
         ld a,1
         ld (FREEOK),a
         jp invstat
+.lost:  call unscan                     ; (not through scan: a silent card would be waited for twice)
+        jp scan.fail
 .gone:  ld hl,0                         ; "cannot be read": as it was, unless it can be now
         ld de,DIRBUF
         call K_DIR

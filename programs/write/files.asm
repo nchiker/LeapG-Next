@@ -2126,15 +2126,18 @@ dialog: call K_DLGSEL
         push bc
         call repaint
         pop bc
+        ld a,b
+        cp 6                    ; Revert: the first button
+        jr nz,.n3
         ld a,c
+        or a
+        call z,revert
+        jr .done
+.n3:    ld a,c
         dec a                   ; the second button: Replace, Print
         jr nz,.done
         ld a,b
-        cp 6
-        jr nz,.n3
-        call revert
-        jr .done
-.n3:    cp 3
+        cp 3
         jr z,.rep
         cp 4
         jr nz,.done

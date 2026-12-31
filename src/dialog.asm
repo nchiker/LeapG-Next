@@ -48,9 +48,10 @@ FBEXT   equ $E54E               ; word
 FBNAME  equ $E550               ; word
 FBOWN   equ $E552               ; word
 DBRK    equ $E554               ; word: FRAMES when BREAK was first seen held, 0 not held
+FBIN    equ $E557               ; not 0: the list's buttons are being drawn or hit (with or without a box up)
 DBWAIT  equ $E556               ; not 0: this hold of BREAK has stopped a program; nothing more until it is let go
 DREC    equ $E560               ; the file box's window record (16)
-        ASSERT LUT+4 <= DLG && FBOWN+2 <= DBRK && DBRK+2 <= DBWAIT && DBWAIT+1 <= DREC && DREC+16 <= RX0 && RI+1 <= ZOOMT
+        ASSERT LUT+4 <= DLG && FBOWN+2 <= DBRK && DBRK+2 <= DBWAIT && DBWAIT+1 <= FBIN && FBIN+1 <= DREC && DREC+16 <= RX0 && RI+1 <= ZOOMT
 
 DARM    equ 30                  ; frames the button must be up before the box takes a click
 KEY_DLG equ api.KEY_DIALOG

@@ -644,7 +644,7 @@ copy:   ld a,(hl)
         jr copy
 
 typedw: db "Typed: "
-hint:   db "Press a key. Hold a shift, or click a plane above, to see its signs.",0
+hint:   db "Press a key. Hold a shift, or click a plane, to see its signs.",0
 lastw:  db "Last key: ",0
 ctrlw:  db "right Ctrl + ",0
 capsw:  db "Caps Shift + ",0
@@ -665,15 +665,15 @@ b2:     db "Symbol Shift",0
         ENDM
 caps:
         ; 1 2 3 4 5 6 7 8 9 0
-        CAPK 8,40,36,15, 3,0, n1,n1,s1
-        CAPK 46,40,36,15, 3,1, n2,n2,s2
-        CAPK 84,40,36,15, 3,2, n3,n3,s3
-        CAPK 122,40,36,15, 3,3, n4,n4,s4
+        CAPK 8,40,36,15, 3,0, n1,none,s1
+        CAPK 46,40,36,15, 3,1, n2,none,s2
+        CAPK 84,40,36,15, 3,2, n3,none,s3
+        CAPK 122,40,36,15, 3,3, n4,none,s4
         CAPK 160,40,36,15, 3,4, n5,mv,s5
         CAPK 198,40,36,15, 4,4, n6,mv,s6
         CAPK 236,40,36,15, 4,3, n7,mv,s7
         CAPK 274,40,36,15, 4,2, n8,mv,s8
-        CAPK 312,40,36,15, 4,1, n9,n9,s9
+        CAPK 312,40,36,15, 4,1, n9,none,s9
         CAPK 350,40,36,15, 4,0, n0,del,s0
         ; q w e r t y u i o p
         CAPK 17,56,36,15, 2,0, lq,uq,none
