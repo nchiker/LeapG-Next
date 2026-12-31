@@ -1,6 +1,6 @@
 // "Programs" and the .LGP icon block (docs/LAUNCHER.md).
 //   node tools/build-desk.mjs && node tests/launcher.mjs
-// Environment: ONLY=format,loads,refusals,grid,clicks,keys,reads,line,silent,late,chosen,cardout,entered,edges,leak,front (default all); PLANT=1: every section must fail.
+// Environment: ONLY=format,loads,refusals,grid,clicks,keys,reads,line,silent,late,again,chosen,cardout,entered,edges,leak,front (default all); PLANT=1: every section must fail.
 import { readFileSync } from 'node:fs';
 import { boot, sections, runSections, createMemoryDisk, assemble, read, sym, ok, eq, PLANT, PROGS, ZLIST, BANK, ARROW } from './harness.mjs';
 import { withIcon, HEAD, BLOCK, ICON_BYTES } from '../tools/lgp.mjs';
@@ -290,8 +290,23 @@ sections.late = () => {
   d.press(['x']); d.press(['x']);
   for (const [k, what] of [['3', 'asked for'], ['r', 'R']]) {
     tap(d, k, 1200); d.settle();
-    eq([lv(d, BUSY), ...[0, 1, 2].map((i) => lslot(d, i).state)], [0, 2, PLANT ? 0 : 1, 1], what + ': the two after it have icons');
+    eq([lv(d, BUSY), ...[0, 1, 2].map((i) => lslot(d, i).state)], [0, 3, PLANT ? 0 : 1, 1], what + ': the two after it have icons');
   }
+};
+
+// an icon that failed to load is read again at the next asking, not only at R
+sections.again = () => {
+  const c = disk({ A: lgp('COUNTER'), B: lgp('PUZZLE') });
+  let fail = true;
+  const open = c.open.bind(c);
+  c.open = (name, mode, now) => (mode === 'read' && name === 'A.LGP' && fail ? { error: 6 } : open(name, mode, now));
+  const d = boot(c);
+  only(d);
+  eq([0, 1].map((i) => lslot(d, i).state), [3, 1], 'A failed');
+  fail = false;
+  d.press(['x']); d.press(['3']);
+  eq([0, 1].map((i) => lslot(d, i).state), [PLANT ? 3 : 1, 1], 'asked for again: read');
+  d.paintOk('with its icon');
 };
 
 // the chosen program stays chosen when the list changes; R forgets a name that has gone
