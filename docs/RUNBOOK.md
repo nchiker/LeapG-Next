@@ -208,6 +208,18 @@ files you do not mind losing.** Open `FILES` from "Programs" (CAPS SHIFT + `O`).
 Note: the 13 s limit on waiting for the card is per command. A nearly full card of 32 GB or more (free space), or erasing
 a file of about 1 GB, might exceed it, and is then reported as "The card did not answer". Not measured.
 
+### Desktop icons and the Trash (API 21; send the set and every `.LGP` together)
+`docs/DESKTOP.md`. Lab only. Delete has not been tried on the board: use a spare card or copies.
+
+| # | Do | Good if |
+|---|---|---|
+| D1 | Start | three icons down the right, no black or blue fringes around them |
+| D2 | Drag windows over them and away | they come back whole, no tearing worth noting |
+| D3 | Click each; click the desk; double click Card, Programs, Trash | highlight; Files, "Programs", the Trash's line |
+| D4 | Move Files left. Hold a copy of a file and move it onto the Trash | its small icon follows the pointer closely; the Trash lights |
+| D5 | Let go elsewhere; then on the Trash, press Enter; then again and press Delete | nothing; Cancel; the file is gone |
+| D6 | Take the card out, close Files, double click Card | the line says Files cannot be opened |
+
 ## Decisions waiting for the owner
 - Write shows a picture in the desktop's colours; its own palette is used in the file and on paper. Showing it in its own
   colours would recolour the whole desktop while Write is in front. Want that?

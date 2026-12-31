@@ -685,4 +685,9 @@ m_read: db m_not-m_read-1
 m_not:  db m_end-m_not-1
         db "That is not a program for this desktop."
 m_end:
+; the desktop icons' lines (src/deskicon.asm): resident, as MSG points at them
+m_trash:  db m_nofiles-m_trash-1
+        db "Drag a file from Files here to delete it."
+m_nofiles:db dotlgp-m_nofiles-1
+        db "Cannot open Files: is the card in, with FILES.LGP?"
 dotlgp: db ".LGP",0

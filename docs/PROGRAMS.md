@@ -193,6 +193,10 @@ empty: text kept". This is what Save leaves of the copy when that copy was the d
 notice coming to the front, call it every `tick` and compare with the last answer. Files and "Programs" look at the card
 again then (`programs/files-mgr.asm`, `check`: the list is painted only if something differs).
 
+## Dragging to the Trash (API 21; `docs/DESKTOP.md`)
+`K_DRAG` while the button that went down inside your front window is still held: HL = a 16 x 16 picture, a byte a pixel.
+If it is let go on the desktop's Trash your `key` gets `KEY_TRASH`: ask, then delete.
+
 ## The file list (`programs/filedlg.inc`)
 Open / Save As inside your window, for any editor: `fd_open`, `fd_draw`, `fd_key`, `fd_find`; the head of the file says how.
 Since **API 10** the code is in the kernel (`src/filedlg.asm`), so it costs your program no room. It uses the 2K of your

@@ -66,6 +66,10 @@ THH     equ $C034               ; the thumb's height, its place
 THP     equ $C035
 VAL     equ $C036               ; 4: a number being written
 SELNAME equ $C040               ; 13: the chosen file, to find it again
+PRESSD  equ $C0D0               ; 1: a row was pressed and may be dragged away (TBUF ends before)
+PRX     equ $C0D1               ; word: where, from the window's corner
+PRY     equ $C0D3               ; (units)
+DNAME   equ $C0D4               ; 13: the file dragged
 WASFRONT equ $C04D              ; K_FRONT, the last answer
 FRESH   equ $C04E               ; turns until the card is looked at again, 0 none
 SRC     equ $C050               ; 13: what is opened or changed
@@ -1420,7 +1424,17 @@ key:    ld (UI_WIN),ix
         ld a,(OPT)
         or b
         ret nz
-        push bc
+        ld a,c
+        cp KEY_TRASH                    ; dropped on the Trash: asked as Delete is, if it is still the chosen one
+        jr nz,.keys
+        call chosen
+        ret c
+        ld hl,SRC
+        ld de,DNAME
+        call same12z
+        ret nz
+        jp del
+.keys:  push bc
         call layout
         ld hl,(MSGP)                    ; a key or click takes the message away
         ld a,h
@@ -1669,7 +1683,15 @@ click:  call K_MOUSE                    ; HL = x, B = y, from the window's corne
         ld hl,0
         ld (LCLICK),hl
         jp open                         ; (chosen by the first click)
-.first: pop hl
+.first: push bc                         ; held and moved, this row is dragged (tick)
+        call K_MOUSE
+        ld (PRX),hl
+        ld a,b
+        ld (PRY),a
+        ld a,1
+        ld (PRESSD),a
+        pop bc
+        pop hl
         ld (LTIME),hl
         pop hl                          ; the place
         inc hl
@@ -1805,6 +1827,9 @@ tick:   ld (UI_WIN),ix
 .drag:  ld a,(DRAGON)
         or a
         jr nz,.dragon
+        ld a,(PRESSD)
+        or a
+        jp nz,dragout
         ld a,(FRESH)                    ; never while the thumb is held or a question is up
         or a
         ret z
@@ -1865,6 +1890,78 @@ tick:   ld (UI_WIN),ix
         jp click.to
 .top:   ld hl,0
         jp click.to
+
+; a row is held: moved 8 pixels or 4 units, its file goes with the pointer (K_DRAG)
+dragout:call K_POINTER                  ; HL = x, DE = y from the window's corner
+        rra
+        jr nc,.off
+        push de
+        ld de,(PRX)
+        or a
+        sbc hl,de
+        ld de,7
+        add hl,de
+        ld de,15
+        or a
+        sbc hl,de
+        pop de
+        jr nc,.go
+        ld a,(PRY)
+        ld l,a
+        ld h,0
+        ex de,hl
+        or a
+        sbc hl,de
+        ld de,3
+        add hl,de
+        ld de,7
+        or a
+        sbc hl,de
+        ret c
+.go:    xor a
+        ld (PRESSD),a
+        ld (LCLICK),a
+        ld (LCLICK+1),a
+        ld a,(MODE)
+        ld b,a
+        ld a,(OPT)
+        or b
+        ret nz
+        call chosen
+        ret c
+        ld hl,SRC
+        ld de,DNAME
+        ld bc,13
+        ldir
+        ld hl,SRC                       ; its icon, a byte a pixel
+        call kindof
+        ld h,a
+        ld l,0
+        srl h
+        rr l
+        ld de,icons
+        add hl,de
+        ld de,DIRBUF
+        ld b,128
+.x:     ld a,(hl)
+        rrca
+        rrca
+        rrca
+        rrca
+        and 15
+        ld (de),a
+        inc de
+        ld a,(hl)
+        and 15
+        ld (de),a
+        inc de
+        inc hl
+        djnz .x
+        ld hl,DIRBUF
+        jp K_DRAG
+.off:   xor a
+        ld (PRESSD),a
+        ret
 
 ; ---- painting ----------------------------------------------------------------------------------------------------------------
 draw:   ld (UI_WIN),ix

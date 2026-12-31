@@ -49,6 +49,15 @@ a digit sends the PC sign, such as `%`), so **move windows with the pointer**.
 - Dialog boxes: Enter presses the default button (heavy border), Esc cancels. A click counts only once the box has been up
   for half a second.
 
+## Desktop icons
+Down the right side: **Card**, **Programs**, **Trash**. Click to choose, double click to open. Card opens Files; Programs
+opens "Programs". Windows may cover them; move the window to reach them. They have no keys of their own (Shift + O opens
+"Programs").
+
+**Deleting by dragging:** in Files, hold the button on a file and move it onto the Trash; let go when the Trash lights up.
+It asks first. **There is no Trash to take files back from: deleting cannot be undone.** Let go anywhere else and nothing
+happens.
+
 ## Menus
 Press on a title in the bar, then release on a row (or release on the bar and click a row). A press elsewhere, or any key,
 puts the menu away. Programs pause while a menu is open.
