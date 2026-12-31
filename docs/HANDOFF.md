@@ -6,7 +6,7 @@ kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.m
 
 ## Start here
 **Also new: "Leap > Return to board menu" (`docs/MENUS.md`), lab only, not reviewed by Opus.** It needs a bitstream with
-register `$0A` (Hardware-IDE `c947660`), not yet built as a release or checked by the owner.
+register `$0A` (Hardware-IDE `c947660`): reported written to the board's flash on 2026-12-31, not yet checked by the owner.
 
 **Newest: desktop icons and drag to Trash (API 21, `docs/DESKTOP.md`), lab only, not reviewed by Opus, not pushed.**
 

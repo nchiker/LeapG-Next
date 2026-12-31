@@ -221,9 +221,9 @@ a file of about 1 GB, might exceed it, and is then reported as "The card did not
 | D6 | Take the card out, close Files, double click Card | the line says Files cannot be opened |
 
 ### Return to board menu (register `$0A`; send the set and every `.LGP` together)
-**Needs a new bitstream from Hardware-IDE `c947660` or later. That bitstream has not been built as a release or checked on
-the board by the owner** (lab and FPGA source only, its `LEAPNEXT_CHANGES.md` row 53). On the board's present build the row
-should simply be absent.
+**Needs Hardware-IDE `c947660` or later in the board.** The Hardware-IDE session reported on 2026-12-31 that this build is
+written to the board's flash and verified; the owner has not checked the new behaviour. It is not in the public download.
+On a board without it the row is absent.
 1. With the old bitstream: open the Leap menu. It has no "Return to board menu".
 2. With the new one: the row is there. Choose it, press Enter: the box goes, nothing else happens. Again, press Esc.
 3. In Notepad type a letter, then choose the row: the box says unsaved changes will be lost and names Notepad. Cancel.
@@ -233,6 +233,6 @@ should simply be absent.
 ## Decisions waiting for the owner
 - Write shows a picture in the desktop's colours; its own palette is used in the file and on paper. Showing it in its own
   colours would recolour the whole desktop while Write is in front. Want that?
-- In Notepad and Write the arrow keys move the text cursor, not the pointer, when a mouse is there. Keep?
-- Files: read the card again by itself when its window comes to the front (a file saved by another program shows only
-  after Ctrl A). It needs a small new kernel call. Want it?
+
+Decided by the owner, 2026-12-31: the arrow keys move the text cursor in Notepad and Write when a mouse is there (as
+built); Files reads the card again when it comes to the front (built); desktop icons are Card, Programs and Trash (built).
