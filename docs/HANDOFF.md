@@ -39,8 +39,7 @@ new work, above all anything in saving to the card.
 
 `docs/GUIDE.md` is the short user guide. Waiting for the owner: the decisions at the end of `RUNBOOK.md`. The card may still hold the probe's set (`ROMS/PROBE`);
 the owner removes it in a PC (`fpga-send` cannot delete). Old agent worktrees are in `.claude/worktrees/` (ask before
-removing them). The PC IDE is a study only (`APP_IDE_STUDY.md`). Before the repo goes public: a `LICENSE`, and the font
-licences shipped with built sets.
+removing them). The PC IDE is a study only (`APP_IDE_STUDY.md`). Before the repo goes public: a `LICENSE`.
 
 ## Commands
 | Do | Command (in the repo root) |
@@ -56,7 +55,9 @@ and every `.LGP` together.
 ## Keys
 With the pointer: Alt / F1 clicks. CAPS SHIFT + `O` or `3` opens "Programs" (icons; `docs/LAUNCHER.md`); `1` `2` raise the built-ins; `x` close; CAPS SHIFT +
 `5 6 7 8` move; `o p q a` size; CAPS SHIFT + `C` desk colour; CAPS SHIFT + SPACE held stops a stuck program. A program that
-takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in front: use the pointer for those jobs.
+takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in front: use the pointer for those jobs. It also
+gets CAPS SHIFT + letters (`src/desk.asm` `keys`), so with Files, Notepad or Write in front CAPS SHIFT + `O` and `C` do not
+work: use the Leap and View menus.
 
 ## Choices made while the owner was away (change any)
 - A closed loaded program forgets its place. Loaded ones that were open come back after a restart.

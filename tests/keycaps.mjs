@@ -27,8 +27,16 @@ function open() {
 const A = [26, 72], Q = [17, 56], CAPS = [8, 88], CAPS2 = [395, 88], BRK = [357, 88], SPACE = [96, 104], ENTER = [368, 72];
 const lit = (d, list) => list.map((p) => d.lit(...p));
 
+// the opening hint ends inside the window
+const hintFits = (d) => {
+  const g = d.geom(d.w), bg = d.pixel(g.x + 3, 2 * (g.y + 157));
+  for (let l = 2 * (g.y + 153); l < 2 * (g.y + 161); l++) for (let x = g.x + g.w - 20; x < g.x + g.w - 14; x++) if (d.pixel(x, l) !== bg) return false;
+  return true;
+};
+
 sections.held = () => {
   const d = open();
+  ok(hintFits(d), 'the hint fits');
   eq(lit(d, [A, Q, CAPS, BRK, SPACE, ENTER]), Array(6).fill(false), 'nothing held, nothing lit');
   d.paintOk('opened');
   d.hold(['a']);
@@ -75,6 +83,11 @@ sections.planes = () => {
   ok(cap() !== plain, 'the capital shows');
   d.paintOk('caps plane');
   d.drop(['^']);
+  d.clickIn(100, 19);
+  // Caps Shift with 1-4 and 9 types nothing: those caps say nothing on that plane (5 says Move)
+  const blank = (x) => { const g = d.geom(d.w), bg = d.pixel(g.x + x + 4, 2 * (g.y + 40) + 6); for (let l = 2 * (g.y + 43); l < 2 * (g.y + 52); l++) for (let i = x + 4; i < x + 32; i++) if (d.pixel(g.x + i, l) !== bg) return false; return true; };
+  eq([8, 46, 84, 122, 312, 160].map(blank), [true, true, true, true, true, false], 'digits that type nothing');
+  d.clickIn(30, 19);
   eq([d.b(PLANE), cap() === plain], [0, true], 'back');
   d.hold(['$']);
   eq(d.b(PLANE), 2, 'Symbol Shift held');

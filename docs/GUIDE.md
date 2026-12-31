@@ -35,7 +35,8 @@ your work before you do this**. Anything not saved to the card is lost.
 | Esc (or Shift + Space), held about a second | stop a program that has stopped responding |
 
 A program that takes every key for itself (Calculator, Notepad, Write, Paint, Files, Key Caps) receives `1 2 3 x o p q a` while
-it is in front: use the pointer then.
+it is in front: use the pointer then. It also receives Shift with a letter, so with Files, Notepad or Write in front Shift + O
+and Shift + C do not work: use the Leap menu to open "Programs" and the View menu for the desk colour.
 
 The code also moves the front window with CAPS SHIFT + `5 6 7 8`. A USB keyboard appears unable to type those (Shift with
 a digit sends the PC sign, such as `%`), so **move windows with the pointer**.

@@ -325,7 +325,8 @@ sections.unsaved = () => {
 // ---- coming to the front: the card looked at again --------------------------------------------------------------------
 sections.front = () => {
   let dirs = 0;
-  const wrap = (x) => ({ ...x, status: () => x.status(), dir: (...a) => { dirs++; return x.dir(...a); } });
+  let silent = false;
+  const wrap = (x) => ({ ...x, status: () => x.status(), dir: (...a) => { dirs++; return silent ? PENDING : x.dir(...a); } });
   const files = {};
   for (let i = 0; i < 40; i++) files['F' + String(i).padStart(2, '0') + '.TXT'] = pattern(i + 1);
   const d = machine(files, { progs: ['FILES', 'NOTEPAD'], wrap, mouse: true });
@@ -379,6 +380,12 @@ sections.front = () => {
   d.inner.setMedia(true); behind(); raise();
   must([d.b(S.STATE), d.count() > 0], [1, true], 'the card is back');
   d.paintOk('back');
+  // a card that does not answer: waited for once, then "cannot be read"
+  silent = true; poke(S.WASFRONT, 0); d.run(1100);       // (one wait is about 13 s, two are over 1500 frames)
+  must([d.b(S.STATE), d.count()], [2, 0], 'a silent card');
+  silent = false; d.run(900); d.wait(); behind(); raise();
+  must(d.b(S.STATE), 1, 'it answers again');
+  d.paintOk('it answers again');
   d.shut('front');
   // the directory in pieces: none, 16, 17 and more than are listed, unchanged and changed at the end
   for (const n of [0, 16, 17, 400]) {

@@ -26,6 +26,7 @@ dlgopen:
         ld (DHOT),a
         ld (DHOTIN),a
         ld (DARMED),a
+        ld (FBIN),a             ; (BREAK may have left it set)
         call disarm
         ld a,(DWHO)
         call mapprog
@@ -296,9 +297,15 @@ place:  call bcount
         ret c
         ld (DXS),de
         ret
-; A = how many buttons (the file box's: 3, or 2 while it asks "Replace?")
-bcount: ld a,(DLG)
+; Z = the buttons are the list's: a file box, or a program's own list (K_FDDRAW, K_FDKEY)
+isfile: ld a,(DLG)
         cp 4
+        ret z
+        ld a,(FBIN)
+        cp 1
+        ret
+; A = how many buttons (the file box's: 3, or 2 while it asks "Replace?")
+bcount: call isfile
         jr z,.file
         call bbtns
         ld a,(hl)
@@ -310,8 +317,7 @@ bcount: ld a,(DLG)
         inc a
         ret
 ; A = the default button: the file box's is its last
-bdef:   ld a,(DLG)
-        cp 4
+bdef:   call isfile
         jr z,.file
         call bbtns
         inc hl
@@ -322,8 +328,7 @@ bdef:   ld a,(DLG)
         ret
 ; A = a button: HL = its label
 blabel: push af
-        ld a,(DLG)
-        cp 4
+        call isfile
         jr z,.file
         call bbtns
         inc hl
@@ -1279,6 +1284,7 @@ dlgstep:ld a,(DARMED)
         ret c
         cp FBOXH-18               ; a button of the bottom line acts when let go on it
         jr c,.list
+        ld ix,DREC
         call fbtn
         ld (DHOT),a
         ret
@@ -1329,6 +1335,7 @@ dlgstep:ld a,(DARMED)
         jr c,.fout
         cp FBOXH-18
         jr c,.fout
+        ld ix,DREC
         call fbtn
         ld hl,DHOT
         cp (hl)
@@ -1340,12 +1347,49 @@ dlgstep:ld a,(DARMED)
 .fout:  xor a
         ld (DHOT),a
         ret
-; the file box's buttons: where they are now
-fbplace:ld a,FBOXH-18
+; The list's buttons, in IX = its window (the file box's record, or a program's own window): the box the list would be in
+; is 6 out from the window at each side and begins 8 under its top. What a dialog that is up keeps is borrowed and put back.
+fbin:   ld hl,DHOT
+        ld de,FD_SAVE
+        ld bc,DBTY+1-DHOT
+        ldir
+        ld hl,DXS
+        ld bc,12                ; DXS, DWS
+        ldir
+        xor a
+        ld (DHOT),a
+        inc a
+        ld (FBIN),a
+        ld l,(ix+WIN_X)
+        ld h,(ix+WIN_X+1)
+        ld de,-6
+        add hl,de
+        ld (DBX),hl
+        ld a,(ix+WIN_Y)
+        add a,8
+        ld (DBY),a
+        ld l,(ix+WIN_W)
+        ld h,(ix+WIN_W+1)
+        ld de,12
+        add hl,de
+        ld (DBW),hl
+        ld a,(ix+WIN_H)
+        sub 20                  ; (FBOXH-18 in the box)
         ld (DBTY),a
         jp place
-; and drawn
-fbdraw: call fbplace
+fbout:  ld hl,FD_SAVE
+        ld de,DHOT
+        ld bc,DBTY+1-DHOT
+        ldir
+        ld de,DXS
+        ld bc,12
+        ldir
+        xor a
+        ld (FBIN),a
+        ret
+        ASSERT DWS == DXS+6 && FD_SAVE+DBTY+1-DHOT+12 <= FD_V+256
+; IX = the window: drawn
+fbdraw: call fbin
         xor a
 .b:     push af
         call btndraw
@@ -1355,18 +1399,21 @@ fbdraw: call fbplace
         inc a
         cp c
         jr c,.b
-        ret
-; HL = x in the box, A = y in it: A = the file box's button there + 1, 0 none
+        jp fbout
+; IX = the window, HL = x in the box, A = y in it: A = the list's button there + 1, 0 none
 fbtn:   push hl
         push af
-        call fbplace
+        call fbin
         pop af
         pop hl
         call btnin
         ld a,0
-        ret c
+        jr c,.out
         ld a,c
         inc a
+.out:   push af
+        call fbout
+        pop af
         ret
 ; HL = x, DE = screen line: a click in the file list's window
 fileclick:

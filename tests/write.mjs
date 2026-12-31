@@ -1232,7 +1232,8 @@ sections.s2_files = () => {
   d.ctrl('s'); d.settle(); must(unwri(d.disk.get('DOC.WRI')).s, 'first and more', 'Save writes the file itself');
   d.str(' lost'); d.pick(1, 12); d.settle(); must(d.b(S.MODE), 6, 'Revert asks'); d.paintOk('the question');
   d.press(['\n']); d.settle(); must(d.text(), 'first and more lost', 'Enter is Cancel');
-  d.pick(1, 12); d.settle(); d.dlgClick(1); d.settle(); must([d.text(), !!d.b(S.DIRTY)], ['first and more', false], 'reverted'); d.paintOk('reverted');
+  d.pick(1, 12); d.settle(); d.dlgClick(1); d.settle(); must([d.text(), d.b(S.MODE)], ['first and more lost', 0], 'the right button is Cancel');
+  d.pick(1, 12); d.settle(); d.dlgClick(0); d.settle(); must([d.text(), !!d.b(S.DIRTY)], ['first and more', false], 'reverted'); d.paintOk('reverted');
   d.pick(1, 14); d.settle(); must(d.b(S.MODE), 7, 'About'); d.paintOk('the About box'); d.press(['\n']); d.settle(); must(d.b(S.MODE), 0, 'gone');
   // another's file with that name is never written over
   d.ctrl('n'); d.str('x'); d.ctrl('s'); for (const c of 'mine.wri') d.chr(c); d.press(['\n']); d.settle();
@@ -1913,7 +1914,7 @@ sections.pic_revert = () => {                        // room only with the old t
   setClip(d, 448, 240, big);
   d.str('keep'); paste7(d); paste7(d); d.settle();
   d.ctrl('s'); d.press(['\n']); d.settle(); must(msg(d), 'Saved', 'two of the largest (14 pages of 16) saved');
-  const revert = () => { d.str('z'); d.pick(1, 12); d.settle(); d.dlgClick(1); d.settle(); d.settle(); };
+  const revert = () => { d.str('z'); d.pick(1, 12); d.settle(); d.dlgClick(0); d.settle(); d.settle(); };
   const whole = (what) => {
     must(chs(d).replace(/#\d+/g, '#'), 'keep##', what + ': the text');
     for (const i of [4, 5]) picIs(d, d.pairAt(i)[0] - 128, 448, 240, what, big);
