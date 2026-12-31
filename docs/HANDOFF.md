@@ -1,11 +1,11 @@
-# Hand-off (2026-12-31): desktop icons, Key Caps, board menu and dialog work are in; not pushed, not on the card
+# Hand-off (2026-12-31): desktop icons, Key Caps, board menu and dialog work are pushed and on the board's card
 
 Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md`. Design: `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window
 kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.md`; for program writers `PROGRAMS.md` and
 `src/api.inc` (API 21; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
-**New on 2026-12-31, all lab only, Opus reviewed, `tools/test-all.mjs` passing; committed, not pushed, not sent to the card:**
+**New on 2026-12-31, all lab only, Opus reviewed, `tools/test-all.mjs` passing; pushed and sent to the card on 2026-12-31, not yet reported on:**
 dialog buttons (one order, rounded corners, dark when held); Files and "Programs" read the card again when they come to
 the front; Key Caps (`KEYCAPS.LGP`); `docs/GUIDE.md`; desktop icons Card, Programs, Trash with drag to Trash
 (`docs/DESKTOP.md`); "Leap > Return to board menu" (`docs/MENUS.md`). API 21: send the set and every `.LGP` together.
