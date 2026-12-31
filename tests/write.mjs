@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createMemoryDisk } from '../vendor/hw-core/core/storage-part.js';
-import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PROGS, BANK, MENU, MX0, current, DBX, DBY, DBTY, DTX, DIY, DXS, BMAP, NBANK, POOL, sym } from './harness.mjs';
+import { boot, diskOf, read, ok, eq, sections, runSections, rng, root, PLANT, PROGS, BANK, MENU, MN, MX0, current, DBX, DBY, DBTY, DTX, DIY, DXS, BMAP, NBANK, POOL, sym } from './harness.mjs';
 import { docReaders, wri, unwri, plain } from './writedoc.mjs';
 
 const SEED = Number(process.env.SEED ?? 1);
@@ -1324,15 +1324,23 @@ sections.s2_asvfail = () => {                        // a card with no room
   rest(d); must(msg(d), 'Autosave failed', 'and tried again');
 };
 
-sections.s2_behind = () => {                         // nothing is written while another window is in front
+sections.s2_behind = () => {                         // the spare copy is made behind another window too
   const w = writer({ files: { 'NOTEPAD.LGP': LGP.NOTEPAD } }), { d } = w;
   d.str('abc'); d.settle();
   d.pick(0, 0); d.settle(); d.press(['k']); d.press(['\n']); d.settle();
   ok(d.order()[0] !== d.w, 'another window in front'); rest(d); rest(d);
-  must(d.disk.get('UNTITLED.ASV') ?? null, null, 'no copy from behind');
-  for (let i = 0; i < 2 && d.order()[0] !== d.w; i++) { d.closeBox(d.order()[0]); d.settle(); }
-  must(d.order()[0], d.w, 'Write in front again');
-  rest(d); must(saved(d, 'UNTITLED.ASV'), 'abc', 'and then it is kept');
+  must(saved(d, 'UNTITLED.ASV'), 'abc', 'kept from behind');
+  d.paintOk('the window in front is whole');
+};
+
+sections.s2_hidden = () => {                         // and while hidden by Return to desktop
+  const w = writer(), { d } = w;
+  d.str('abc'); d.settle();
+  d.warp(d.peek16(0x6D05) + 6, 7); d.buttonDown(); d.buttonUp();
+  d.warp(d.peek16(MX0) + 20, 2 * (10 + 8 * (d.peek(MN) - 1)) + 7); d.turn(); d.buttonDown(); d.buttonUp(); d.settle();
+  ok(!d.isOpen(), 'hidden'); rest(d);
+  must(saved(d, 'UNTITLED.ASV'), 'abc', 'kept while hidden');
+  d.paintOk('the desktop is whole');
 };
 
 sections.s2_dropp = () => {                          // a key while text is dragged

@@ -454,20 +454,16 @@ tick:   ld (WINP),ix
         inc a
         call nz,count
 .f:     FARC 0, flags
-        ld a,(IDLE)             ; the quiet counts only while my window is in front, no menu or box up
+        ld a,(IDLE)             ; (behind or hidden too; no tick runs while a menu or a box is up)
         or a
         ret z
         ld ix,(WINP)
-        ld hl,1                 ; (a band moved nowhere: nothing is copied, carry says whether it could be)
-        ld de,2
-        ld bc,$0C0D
-        ld a,12
-        call K_SCROLL
-        jr nc,.front
-        xor a
-        ld (IDLE),a
-        ret
-.front: ld a,(IDLE)             ; idle, changed since it was last kept: a copy to the card
+        ld a,(AFAIL)            ; a copy that failed is tried again only in front: not freezing another program for it
+        or a
+        jr z,.try
+        call K_FRONT
+        ret z
+.try:   ld a,(IDLE)             ; idle, changed since it was last kept: a copy to the card
         cp ASECS
         ret c
         ld a,(CHANGED)

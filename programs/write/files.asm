@@ -1957,6 +1957,8 @@ autosave:
 .go:    ld hl,PSNAME
         call writewri
         jr c,.fail
+        xor a
+        ld (AFAIL),a
         ld hl,PSNAME
         ld de,ASVNAME
         ld bc,13
@@ -1968,7 +1970,9 @@ autosave:
 .none:  xor a
         ld (CHANGED),a
         ret
-.fail:  xor a                   ; (tried again after as long again)
+.fail:  ld a,1
+        ld (AFAIL),a
+        xor a                   ; (tried again after as long again)
         ld (IDLE),a
         ld hl,m_asvfail
         ld (MSG),hl
