@@ -67,9 +67,12 @@ Press on a title in the bar, then release on a row (or release on the bar and cl
 puts the menu away. Programs pause while a menu is open.
 
 - **Leap:** Programs..., Return to board menu (see above).
-- **View:** desk colour, and the open windows (choose one to bring it to the front).
-- **File:** Close window. It is there only while a window is open. A program with menus of its own shows them between
-  Leap and View in place of this one, and "Close window" goes at the end of its first one.
+- **View:** desk colour, and the windows (choose one to bring it to the front). Hidden ones are listed under a line.
+- **File:** Close window, Return to desktop. It is there only while a window is shown. A program with menus of its own shows them between
+  Leap and View in place of this one, and "Close window" and "Return to desktop" go at the end of its first one.
+
+**Return to desktop** hides the window and leaves the program running with its work. Bring it back from View, or open it
+again (Programs, a desktop icon, its document). After a restart a hidden program is still hidden, but starts afresh.
 
 ## Programs
 "Programs" shows the card's programs as icons. Click one to choose it; double click or Enter opens it. `J` and `K` choose

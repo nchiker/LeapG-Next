@@ -131,6 +131,14 @@ sections.unsaved = () => {
   d.paintOk('the warning');
   d.press(['\n']);
   eq([d.peek(DLG), d.asked()], [0, false], 'Cancel is the default');
+  // hidden ("Return to desktop", its first menu's last row): still warned of
+  d.click(d.peek16(0x6D03 + 2) + 6, 7); d.click(...d.rowAt(d.peek(MN) - 1));
+  eq(d.order().includes(at.NOTEPAD), false, 'Notepad hidden');
+  d.choose();
+  eq(d.lines()[3], d.title(at.NOTEPAD), 'a hidden window with changes is named');
+  d.press(['\n']);
+  d.click(d.peek16(0x6D03 + 2 * (d.peek(0x6D01) - 1)) + 6, 7); d.click(...d.rowAt(d.peek(MN) - 1));   // View, its last row
+  eq(d.order()[0], at.NOTEPAD, 'brought back');
   d.click(d.peek16(0x6D03 + 2 * (d.peek(0x6D01) - 1)) + 6, 7); d.click(...d.rowAt(1 + d.order().indexOf(0)));   // View
   eq(d.order()[0], 0, 'Counter in front, Notepad behind');
   d.choose();

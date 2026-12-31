@@ -120,7 +120,7 @@ sections.rows = () => {
       eq(d.order(), [o[r], ...o.filter((n) => n !== o[r])], `${way}: View window row ${r}`); check(way + ': window row ' + r);
     }
     // File: close the front window, a built-in and a loaded one, to the last
-    d.openClick(FILE); eq(d.labels(), ['Close window'], 'the File menu'); d.away();
+    d.openClick(FILE); eq(d.labels(), ['Close window', 'Return to desktop'], 'the File menu'); d.away();
     if (!d.order().includes(at.A)) Object.assign(at, d.load(['A']));
     d.raise(at.A);
     while (d.order().length) {
@@ -326,6 +326,7 @@ function randomRun(seed, ops) {
     // put the front window somewhere, mostly under the menus
     if (!rnd(0, 2)) d.moveFront(rnd(0, 3) ? rnd(0, 200) : rnd(0, 500), rnd(0, 3) ? rnd(8, 40) : rnd(8, 170));
     const m = pick(OPEN), way = pick(WAYS), o = d.order(), t = d.peek(THEME), g = Object.fromEntries(o.map((n) => [n, d.geom(n)]));
+    d.hiddenWas = d.hidden();
     if (way === 'drag') d.openDrag(m); else d.openClick(m);
     if (d.menu() !== m) { ok(false, `seed ${seed}, visit ${i}: ${NAMES[m]} did not open`); break; }
     const { x, w, n } = d.box();
@@ -334,20 +335,23 @@ function randomRun(seed, ops) {
     const p = row < 0 ? [pick([2, 300, 500]), rnd(200, 366)] : d.rowAt(row, rnd(0, w - 1), rnd(0, 15));
     if (way === 'drag') d.chooseDrag(p); else d.chooseClick(p);
     let want = o, theme = t;
+    const gone = d.hiddenWas;                                        // View: the shown, a line, the hidden
     if (row >= 0) {
       const front = (v) => [v, ...o.filter((q) => q !== v)];
       if (m === LEAP && row === 0) want = front(2);                  // row 1 a line, row 2 the board's box
-      if (m === FILE) want = o.slice(1);
+      if (m === FILE) want = o.slice(1);                             // closed, or back to the desk
       if (m === VIEW && row === 0) theme = (t + 1) % NTHEME;
-      if (m === VIEW && row > 0) want = front(o[row - 1]);
+      if (m === VIEW && row > 0 && row <= o.length) want = front(o[row - 1]);
+      if (m === VIEW && row > o.length + 1) want = [gone[row - o.length - 2], ...o];
       chosen++;
     } else dismissed++;
-    if (row >= 0 && m === LEAP && row === 1) d.away();   // (a click on a row that does nothing may leave it open)
+    if (row >= 0 && ((m === LEAP && row === 1) || (m === VIEW && row === o.length + 1))) d.away();   // (a click on a row that does nothing may leave it open)
     if (m === LEAP && row === 2) d.press(['\n']);                  // "Return to board menu": Cancel (tests/boardmenu.mjs)
     const what = `seed ${seed}, visit ${i} (${NAMES[m]}, row ${row}, ${way})`;
     let fine = eq(d.menu(), -1, what + ': closed');
     fine = eq([d.order(), d.peek(THEME)], [want, theme], what) && fine;
     fine = eq(d.order().map((q) => (g[q] ? d.geom(q) : 0)), d.order().map((q) => g[q] ?? 0), what + ': no window moved') && fine;
+    if (m === FILE && row === 1) fine = eq(d.hidden().includes(o[0]), true, what + ': hidden') && fine;
     d.settle();
     fine = d.paintOk(what) && fine;
     if (!fine) break;

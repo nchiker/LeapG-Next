@@ -608,6 +608,19 @@ k_shut: call .hide
         pop af
         ret
 
+; "Return to desktop": the front window out of the list, its program kept (WIN_OPEN = 2): it still gets its seconds, draws
+; nothing and gets no keys. k_open brings it back, so does whatever opens it again.
+k_hide: ld a,(ZCNT)
+        or a
+        ret z
+        ld a,(ZLIST)
+        push af
+        call k_shut.hide
+        pop af
+        call winrec
+        ld (ix+WIN_OPEN),2
+        ret
+
 ; damage: what only the front window shows, its title bar and grow corner; a whole window with its shadow (IX)
 dfronttitle:
         ld a,(ZCNT)
@@ -678,8 +691,8 @@ K_INVWIN:
         add a,c
         ld c,a
         ld a,(ix+WIN_OPEN)
-        or a
-        ret z
+        dec a                   ; closed, or hidden
+        ret nz
 
 ; ---- damage -------------------------------------------------------------------------------------------------------
 ; HL = x0, DE = x1, B = y0, C = y1. A full list: joined to the first.
@@ -2308,11 +2321,15 @@ closeme:ld a,(CLOSEME)
         ld a,(ix+WIN_OPEN)
         or a
         ret z
+        dec a
+        ld a,b
+        jr nz,.raise            ; hidden: shown first
         ld a,(ZLIST)
         cp b
         ld a,b
-        call nz,k_open          ; (from tick while behind: forward first)
-        jp k_shut
+        jr z,.shut
+.raise: call k_open             ; (from tick while behind: forward first)
+.shut:  jp k_shut
 
 ; the window "Programs", and a key that says it was asked for
 openfiles:

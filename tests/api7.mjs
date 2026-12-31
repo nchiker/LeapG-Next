@@ -17,7 +17,7 @@ const CX = 0xE010, GA = 0xE000, TEXT = 0x6900;                 // free kernel RA
 const barX = (titles) => { const out = []; let x = 16; for (const t of titles) { out.push(x); x += uiw(t) + 20; } out.push(x + 4); return out; };
 const DEFAULT = ['Leap', 'File', 'View'], NONE = ['Leap', 'View'], SEVENBAR = ['Leap', 'File', 'Edit', 'Style', 'View'], OTHERBAR = ['Leap', 'Toys', 'View'];
 const ITEMS = [
-  [['New', 1, 0], ['Open...', 2, 0], ['', 0, 0], ['Save', 3, 1], ['Save As...', 4, 0], ['', 0, 0], ['Close window', 'close', 0]],
+  [['New', 1, 0], ['Open...', 2, 0], ['', 0, 0], ['Save', 3, 1], ['Save As...', 4, 0], ['', 0, 0], ['Close window', 'close', 0], ['Return to desktop', 'hide', 0]],
   [['Cut', 10, 0], ['Paste', 11, 1], ['Wrap', 12, 2]],
   [['Bold', 20, 2], ['Both ways', 21, 3], ['Italic', 255, 0]],
 ];
@@ -114,7 +114,7 @@ sections.choose = () => {
   let count = 0, last = 0;
   for (const way of ['drag', 'click']) for (let m = 0; m < 3; m++) for (let r = 0; r < ITEMS[m].length; r++) {
     const [label, code, flags] = ITEMS[m][r];
-    if (code === 'close') continue;
+    if (code === 'close' || code === 'hide') continue;
     d.pick(1 + m, r, way);
     if (label && !(flags & 1)) { count++; last = code; }
     const what = `${way} ${SEVENBAR[1 + m]} > ${label || 'divider'}`;
@@ -153,7 +153,7 @@ sections.live = () => {
 sections.off = () => {
   const d = machine(), a = d.at.A;
   d.press(['m']); eq(d.bar(), barX(PLANT ? SEVENBAR : DEFAULT), 'menus taken away: the usual bar'); d.paintOk('taken away');
-  d.openClick(1); eq(d.labels(), ['Close window'], 'the usual File'); d.away();
+  d.openClick(1); eq(d.labels(), ['Close window', 'Return to desktop'], 'the usual File'); d.away();
   d.openClick(2); eq(d.labels()[0], 'Desk colour', 'View follows File: no Edit'); d.away();
   d.press(['n']); eq(d.bar(), barX(SEVENBAR), 'given again'); d.paintOk('again');
   d.openClick(1); eq(d.labels()[0], 'New', 'its File'); d.away();
@@ -392,9 +392,9 @@ sections.limits = () => {
   d.press(['n']);
   const titles = ['Leap', 'A very long men', 'Menu1', 'Menu2', 'Menu3', 'Menu4', 'View'];
   eq(d.bar(), barX(PLANT ? DEFAULT : titles), 'five menus, titles cut to 15'); d.paintOk('five menus');
-  d.openClick(1); eq(d.box().n, 20, '18 items, a line and Close window');
-  eq(d.labels()[17], 'x'.repeat(31), 'a label cut to 31'); eq(d.labels()[19], 'Close window', 'last');
-  d.hover(d.rowAt(19)); eq(d.peek(MSEL), 19, 'can be reached'); d.away(); d.paintOk('tall menu closed');
+  d.openClick(1); eq(d.box().n, 21, '18 items, a line, Close window and Return to desktop');
+  eq(d.labels()[17], 'x'.repeat(31), 'a label cut to 31'); eq(d.labels().slice(19), ['Close window', 'Return to desktop'], 'last');
+  d.hover(d.rowAt(20)); eq(d.peek(MSEL), 20, 'can be reached'); d.away(); d.paintOk('tall menu closed');
   d.openClick(3); eq(d.labels(), ['Nothing yet'], 'a menu with no items'); d.away();
   d.openClick(4); eq(d.labels()[0], 'Item 3.0', 'the fourth'); const { x, w } = d.box(); ok(x + w + 8 <= 512, `kept on the screen: ${x}+${w}`);
   d.hover(d.rowAt(2)); d.buttonDown(); d.buttonUp(); eq(d.get(a, 0xC000, 2), [3, 1], 'its third item'); d.paintOk('after');

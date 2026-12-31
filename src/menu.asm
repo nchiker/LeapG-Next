@@ -84,6 +84,16 @@ item:   push ix
         ld (ix+3),c
         pop ix
         ret
+; a dividing line
+divide: ld a,(MN)
+        ld e,a
+        ld d,0
+        ld hl,RFLAG
+        add hl,de
+        ld (hl),4
+        ld hl,i_blank
+        ld c,0
+        jr item
 ; A = window: a row with its title
 winitem:push af
         call winrec
@@ -131,15 +141,7 @@ menuopen:
         call item
         call hasboard           ; "Return to board menu", under a line: only where the board can (src/boardmenu.asm)
         jp nz,.size
-        ld a,(MN)
-        ld e,a
-        ld d,0
-        ld hl,RFLAG
-        add hl,de
-        ld (hl),4
-        ld hl,i_blank
-        ld c,0
-        call item
+        call divide
         ld hl,i_board
         ld c,A_BOARD
         call item
@@ -159,6 +161,9 @@ menuopen:
 .file:  ld hl,i_close           ; the kernel's File: there only with a window open
         ld c,A_CLOSE
         call item
+        ld hl,i_hide
+        ld c,A_HIDE
+        call item
         jp .size
 .view:  ld hl,i_theme
         ld c,A_THEME
@@ -166,7 +171,7 @@ menuopen:
         ld b,0                  ; the open windows, front first
 .v:     ld a,(ZCNT)
         cp b
-        jr z,.size
+        jr z,.hidden
         ld hl,ZLIST
         ld e,b
         ld d,0
@@ -177,6 +182,27 @@ menuopen:
         pop bc
         inc b
         jr .v
+.hidden:ld a,(ZCNT)             ; then the hidden ones, under a line if any are shown
+        ld c,a
+        ld b,0
+.h:     ld a,b
+        call winrec
+        ld a,(ix+WIN_OPEN)
+        cp 2
+        jr nz,.hn
+        ld a,c
+        or a
+        jr z,.row
+        push bc
+        call divide
+        pop bc
+        ld c,0
+.row:   ld a,b
+        call winitem
+.hn:    inc b
+        ld a,b
+        cp NWIN
+        jr c,.h
 .size:  ld hl,0                 ; the widest label
         ld (MW),hl
         ld ix,MITEMS
@@ -731,6 +757,8 @@ menustep:
         jp z,openfiles
         cp A_CLOSE
         jp z,k_close
+        cp A_HIDE
+        jp z,k_hide
         cp A_THEME
         jp z,nexttheme
         cp A_BOARD

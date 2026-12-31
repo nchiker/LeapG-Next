@@ -33,23 +33,24 @@ boardask:
         ld c,a                  ; C = how many have changes
         ld a,(ZCNT)
         or a
-        jr z,.counted
+        jr z,.hidden
         ld b,a
         ld hl,ZLIST
 .w:     ld a,(hl)
         inc hl
         call winrec
-        ld a,(ix+WIN_ASK)
-        or a
-        jr z,.n
-        ld a,c
-        inc c
-        or a
-        jr nz,.n
-        push ix                 ; the first: its place
-        pop de
-.n:     djnz .w
-.counted:
+        call .one
+        djnz .w
+.hidden:ld b,0                  ; the hidden windows' programs have their work too
+.h:     ld a,b
+        call winrec
+        ld a,(ix+WIN_OPEN)
+        cp 2
+        call z,.one
+        inc b
+        ld a,b
+        cp NWIN
+        jr c,.h
         ld a,c
         or a
         ld hl,bm_plain
@@ -84,6 +85,17 @@ boardask:
         inc a
         ld (KBOX),a
         ld (DLG),a
+        ret
+; IX = a window: counted in C if it has changes; DE = the first such window's record
+.one:   ld a,(ix+WIN_ASK)
+        or a
+        ret z
+        ld a,c
+        inc c
+        or a
+        ret nz
+        push ix
+        pop de
         ret
 
 ; the box was answered (src/boxui.asm): button 0 goes, Cancel (1) does not

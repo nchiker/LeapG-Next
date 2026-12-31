@@ -15,9 +15,12 @@ dlgopen:
         call winrec
         ld a,(ix+WIN_OPEN)
         or a
-        jr nz,.go
+        jr nz,.open
         ld (DLG),a
         ret
+.open:  cp 2                    ; a hidden program has something to ask: its window comes back
+        ld a,(DWHO)
+        call z,k_open
 .go:    ld a,(DRAG)             ; a file held is let be, the Trash unlit before the box covers anything
         cp 5
         call z,x_dragend

@@ -43,6 +43,18 @@ stroke starts.
 `COUNTER.LGP`, `COUNTER2.LGP` and `PROBE12.LGP` are no longer shipped. A card that has them keeps them (`fpga-send`
 cannot delete): delete them in Files, or in a PC.
 
+## Menus, clean-up and Return to desktop (2026-12-31; send the set and every `.LGP` together)
+| # | Do | Good if |
+|---|---|---|
+| 1 | Start with no `LEAPG.CFG`, and with the old one | no built-in window; with none open the bar is `Leap  View`; nothing hangs |
+| 2 | Open a window with no menus (Calculator); open the menus | `Leap  File  View`, no Edit |
+| 3 | Leap menu | only "Programs..." and "Return to board menu" |
+| 4 | Programs > Harbour | the picture and bouncing balls |
+| 5 | Harbour: File > Return to desktop; wait; View > Harbour | no ball left while hidden; it comes back moving |
+| 6 | Type in Notepad, Return to desktop, open NOTEPAD from Programs | the same text is there |
+| 7 | With it hidden, Leap > Return to board menu | the box names it; Cancel |
+| 8 | Restart with a program hidden | it is hidden; View brings it |
+
 ## Paint probe (board, before Paint is built)
     cd ~/Projects/LeapG-Next && node tools/probe-paint.mjs
     cd ~/Projects/2068-Hardware-IDE
