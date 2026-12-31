@@ -5,7 +5,7 @@ kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.m
 `src/api.inc` (API 21; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
-**After that build, lab only, Opus reviewed (nothing blocking):** the kernel's Edit menu is gone; the card set has no
+**After that build, pushed and sent to the card on 2026-12-31, lab only so far, Opus reviewed (nothing blocking):** the kernel's Edit menu is gone; the card set has no
 built-in windows but "Programs" (Harbour is `HARBOUR.LGP`; Counter, Counter 2 and Probe12 are no longer shipped); every
 program's menus have "Return to desktop" (`docs/MENUS.md`; checks in `docs/RUNBOOK.md`). Left, low, from review: Write
 makes no spare copy while behind or hidden; Key Caps can misread Shift or Ctrl + digit with a letter already held.
@@ -18,7 +18,7 @@ Register `$0A` (Hardware-IDE `c947660`) is in the board's flash, and the Hardwar
 check of it worked (2026-12-31). **LeapG's own menu row has not been tried on the board.**
 Left, low, from review: the desktop's settings are not tried again after a failed save (autosave or Return to board menu); a Files delete or a save that timed out may still be running when the machine goes to the menu.
 
-Key Caps was then redesigned as the PC keyboard (owner's choice; lab only, Opus reviewed): see
+Key Caps was then redesigned as the PC keyboard (owner's choice; on the card, lab only so far, Opus reviewed): see
 `docs/GUIDE.md`; `tests/keycaps.mjs` presses keys as the FPGA's key table does.
 
 Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program
