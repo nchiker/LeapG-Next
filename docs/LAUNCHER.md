@@ -16,7 +16,8 @@ The window is painted first. Then the directory is read, and then one file a tur
 ones on show first. What has been read is kept by name and size, so asking for the window again reads only new or
 changed files; `R` reads all again. When the window comes to the front (`K_FRONT`, API 20) the directory is read again
 too, and nothing is painted if the names and sizes are the same. A file changed without a change of size needs `R`. The chosen program stays chosen when
-the list changes. A card that does not answer costs one wait (13 s), not one a program; the next asking tries again.
+the list changes. A card that does not answer costs one wait (13 s), not one a program; the next asking tries again, also for a file that
+failed to load (its plain icon is not kept).
 
 Icons are kept in pages of the launcher's own (`K_PGTAKE`), 7 to 8K, only as many as have been read: 1 page for up to 7
 programs with icons, 14 for 96. They are not given back while the desktop runs. If there is no memory for one, that

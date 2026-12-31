@@ -26,6 +26,7 @@ IDLE:   db 0                    ; seconds since a key
 ASVNAME:ds 13,0                 ; the autosave copy this document has written (none: 0 first)
 CHANGED:db 0                    ; changed since the last autosave copy
 AUTO:   db 1
+AFAIL:  db 0                    ; the last autosave copy failed
 CLICKN: db 0                    ; clicks in one place
 DPOS:   dw 0                    ; where dragged text was taken, and from where on the screen
 DPX:    dw 0

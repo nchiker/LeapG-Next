@@ -88,12 +88,12 @@ if the text would pass 32,000, nothing is changed and a box says so. (At 30,000 
 matches of a 9-letter word, or 900 of a 2-letter one.)
 
 **Revert to Saved** asks, then reads the file again. **Autosave copy** (ticked at the start, not remembered; after a good Save the copy this document wrote is made empty, and an empty copy counts as none): after about
-15 seconds without a key, with Write in front and no menu or box up, a changed text is written beside the file as
+15 seconds without a key, with no menu or box up (Write in front, behind or hidden), a changed text is written beside the file as
 `NAME.ASV` (`UNTITLED.ASV` with no name). A copy that is there already is never written over unless this document wrote
 it itself, since it was opened or named: otherwise the next free of `NAME.AS2` to `.AS9` is taken. Opening a file with a
 copy that is not empty beside it says so ("Opened. Copy kept: NAME.ASV", the last of them). No copy is removed (an empty one stays on the card): after nine full ones it says
-"Autosave off: delete old .AS copies". A failed copy says "Autosave failed" and is tried again. Keys pressed while the
-card is writing the copy are lost. A copy opens like any document; Save then asks for a `.WRI` name.
+"Autosave off: delete old .AS copies". A failed copy says "Autosave failed" and is tried again (only while Write is in front). Typing keys pressed while the
+card is writing are kept and follow (`card.asm`, `kpoll`: 12 at most, not arrows or Ctrl shortcuts). A copy opens like any document; Save then asks for a `.WRI` name.
 
 **Sample:** `build/lgp/WELCOME.WRI` (`tools/sample-doc.mjs`, built with the desktop); send it to the card with the rest. Title: the file
 name, ` *` when changed; New, Open and closing ask. The clipboard gets plain text; styles are kept within one Write.

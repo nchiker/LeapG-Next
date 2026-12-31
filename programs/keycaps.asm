@@ -28,7 +28,7 @@ TLEN    equ $C024
 WINP    equ $C025               ; word
 CAP     equ $C027               ; word: the cap being drawn
 RECT    equ $C029               ; x (word), y, w, h: from the window's corner
-HELD1   equ $C02E               ; the modifier held by itself last: 0 none, 1 Shift, 2 left Ctrl
+HELDM   equ $C02E               ; the modifiers seen going down by themselves: bit 0 Shift, bit 1 left Ctrl
 STYLE   equ $C02F               ; the cap being painted: 0 plain, 1 lit, 2 grey
 PB      equ $C030               ; the screen being painted: y from, y to (units), x from, x to
 PC1     equ $C031
@@ -38,6 +38,7 @@ LBL     equ $C036               ; word: a label
 CAPTAB  equ $C038               ; word: the table of caps (for the tests)
 TYPED   equ $C040               ; "Typed: " and TMAX characters and the caret
 STAT    equ $C080               ; the last line
+PREV    equ $C0F0               ; 8 half rows: as read at the last look, before cook
 
         org $8000
         jp init
@@ -93,8 +94,10 @@ scan:   ld hl,NOW
         inc c
         djnz .new
 ; fall into: what the PC held, from what the 2068 sees. A shifted digit presses SYMBOL SHIFT and its key, as left Ctrl
-; and a key do: the modifier that was down by itself before tells them apart.
-cook:   ld hl,NOW+1             ; any key besides the two shifts?
+; and a key do: which modifier was seen to go down on its own tells them apart, with other keys held too. (One that
+; arrives in the same look as its key cannot be told: it is read as Shift. H or B already held while Shift + another
+; digit is pressed reads as 6 or 7: the machine gets the same for both.)
+cook:   ld hl,NOW+1             ; C = any key down besides the two shifts
         ld a,(NOW)
         and $1E
         ld b,6
@@ -105,20 +108,78 @@ cook:   ld hl,NOW+1             ; any key besides the two shifts?
         ld a,(hl)               ; row 7
         and $1D
         or c
-        jr nz,.held
+        ld c,a
+        ld a,(PREV)             ; B = any of those gone down since the last look; E = the shifts gone down (bit 0, 1)
+        cpl
+        ld b,a
+        ld a,(NOW)
+        and b
+        ld e,a
+        and $1E
+        ld b,a
+        ld a,e
+        and 1
+        ld e,a
+        ld hl,NOW+1
+        ld ix,PREV+1
+        ld d,6
+.up:    ld a,(ix+0)
+        cpl
+        and (hl)
+        or b
+        ld b,a
+        inc hl
+        inc ix
+        dec d
+        jr nz,.up
+        ld a,(ix+0)
+        cpl
+        and (hl)
+        ld d,a
+        and $1D
+        or b
+        ld b,a
+        ld a,d
+        and 2
+        or e
+        ld e,a
+        push bc
+        push de
+        ld hl,NOW
+        ld de,PREV
+        ld bc,8
+        ldir
+        pop de
+        pop bc
+        ld a,(NOW+7)            ; D = the shifts down now
+        and 2
+        ld d,a
         ld a,(NOW)
         and 1
-        jr nz,.mod              ; 1: Shift
-        ld a,(NOW+7)
-        and 2                   ; 2: Ctrl, or 0: nothing
-.mod:   ld (HELD1),a
-.held:  ld c,0                  ; C = V_*
-        ld a,(NOW)
+        or d
+        ld d,a
+        ld a,c
+        or a
+        ld a,d                  ; no other key: just what is down
+        jr z,.set
+        ld a,(HELDM)
+        inc b
+        dec b
+        jr nz,.gone             ; a key arrived: what it presses is not a modifier going down
+        or e
+.gone:  bit 1,d                 ; SYMBOL SHIFT up: left Ctrl is not held; both up: neither
+        jr nz,.set
         and 1
+        inc d
+        dec d
+        jr nz,.set
+        xor a
+.set:   ld (HELDM),a
+        ld c,0                  ; C = V_*
+        bit 0,d
         jr z,.nocs
-        ld a,(HELD1)
-        cp 1
-        jr z,.shift
+        bit 0,a
+        jr nz,.first
         ld hl,NOW+4             ; CAPS SHIFT + 0 with no Shift held first: Delete
         bit 0,(hl)
         jr z,.nodel
@@ -132,18 +193,34 @@ cook:   ld hl,NOW+1             ; any key besides the two shifts?
         ld c,V_ESC
         jr .sym
 .shift: ld c,V_SHIFT
-.sym:   ld a,(NOW+7)
-        and 2
+.sym:   bit 1,d
         jr z,.done
         set 1,c
         jr .done
-.nocs:  ld a,(NOW+7)
-        and 2
+.first: ld c,V_SHIFT            ; Shift, and SYMBOL SHIFT with it: a shifted digit (another key keeps CAPS SHIFT down)
+        bit 1,d
         jr z,.done
-        ld a,(HELD1)
-        cp 2
+        bit 1,a
+        jr nz,.both
+        call chords
+        jr nz,.done
+.both:  set 1,c
+        jr .done
+.nocs:  bit 1,d
+        jr z,.done
+        bit 1,a
+        jr nz,.ctrl
+        call chords
         jr z,.ctrl
-        ld hl,NOW+4             ; the chords of Shift + 1-5, 6 (H), 7 (6), 8 (B), 9 (8), 0 (9)
+        ld c,V_SHIFT
+        jr .done
+.ctrl:  ld c,V_CTRL
+.done:  ld a,c
+        ld (NOW+VROW),a
+        ret
+; The chords of Shift + 1-5, 6 (H), 7 (6), 8 (B), 9 (8), 0 (9): NZ = there is one, and NOW has the digit keys as they
+; are on the PC in their place. Keeps C.
+chords: ld hl,NOW+4
         ld a,(hl)
         and $16
         ld b,a
@@ -157,8 +234,7 @@ cook:   ld hl,NOW+1             ; any key besides the two shifts?
         ld a,(NOW+7)
         and $10
         or b
-        jr z,.ctrl
-        ld c,V_SHIFT            ; the digit keys as they are on the PC
+        ret z
         ld b,0
         bit 4,(hl)
         jr z,.n7
@@ -178,14 +254,11 @@ cook:   ld hl,NOW+1             ; any key besides the two shifts?
         ld (NOW+6),a
 .n6:    ld a,(NOW+7)
         bit 4,a
-        jr z,.done
+        jr z,.yes
         set 2,(hl)
         and $EF
         ld (NOW+7),a
-        jr .done
-.ctrl:  ld c,V_CTRL
-.done:  ld a,c
-        ld (NOW+VROW),a
+.yes:   or 1
         ret
 
 tick:   ld (WINP),ix

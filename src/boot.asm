@@ -12,6 +12,9 @@ start:  di
         ld bc,$FF
         ld (hl),a
         ldir
+        ld a,CWCARD
+        ld (CWLIM),a
+        xor a
         ld hl,WINS              ; and those in the other pages of slot 7
         ld de,WINS+1
         ld bc,$3FF

@@ -1,7 +1,7 @@
 // Key Caps (programs/keycaps.asm): the PC keyboard. Keys are pressed as the board presses them from a USB keyboard's
 // report (the FPGA's key table with the desktop's $24 = 1), so what each cap says is checked against what arrives.
 //   node tools/build-desk.mjs && node tests/keycaps.mjs
-// Environment: ONLY=legends,held,shifted,typed,planes,window  PLANT=1: every section must fail.  SHOT=1: build/keycaps.png
+// Environment: ONLY=legends,held,shifted,letterheld,typed,planes,window  PLANT=1: every section must fail.  SHOT=1: build/keycaps.png
 import { writeFileSync } from 'node:fs';
 import { BLOCK } from '../tools/lgp.mjs';
 import { deflateSync, crc32 } from 'node:zlib';
@@ -167,6 +167,23 @@ sections.shifted = () => {
   d.drop();
   d.hold('lshift', 'lctrl');
   eq([d.b(PLANE), d.litNames()], [1, ['Shift', 'Shift', 'Ctrl']], 'Shift and Ctrl');
+  d.drop();
+};
+
+// with a letter already held, the digit is still Shift's or Ctrl's as pressed
+sections.letterheld = () => {
+  const d = open();
+  for (const letter of ['a', 'q']) for (const [mod, plane, lit] of [['lshift', 1, ['Shift', 'Shift']], ['lctrl', 2, ['Ctrl']]]) for (const n of '1234567890') {
+    d.hold(letter, mod, n);
+    eq([d.b(PLANE), d.litNames().sort()], [PLANT ? 0 : plane, [...lit, n, letter].sort()], `${letter} held, then ${mod} ${n}`);
+    d.drop();
+  }
+  // a Ctrl let go while the letter stays is not remembered
+  d.hold('a', 'lctrl');
+  eq(d.litNames().sort(), ['Ctrl', 'a'], 'a, Ctrl');
+  d.drop();
+  d.hold('a'); d.hold('a', 'lshift', '2');
+  eq([d.b(PLANE), d.litNames().sort()], [1, ['2', 'Shift', 'Shift', 'a']], 'then Shift + 2');
   d.drop();
 };
 

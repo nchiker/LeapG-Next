@@ -19,7 +19,7 @@ PERPAGE equ 7                   ; icons in a page of 8K
 KEY     equ 1                   ; the icons' see-through colour
 SLOTSZ  equ 32                  ; a slot: name (8), size (2), state, used, icon, 3 spare, the name shown (16)
 S_SIZE  equ 8
-S_STATE equ 10                  ; 0 not read, 1 its icon is kept, 2 it has none
+S_STATE equ 10                  ; 0 not read, 1 its icon is kept, 2 it has none, 3 it failed (read at the next asking)
 S_USED  equ 11
 S_ICON  equ 12                  ; its icon's number + 1, once it has had one (kept when the slot changes hands)
 S_DNAME equ 16
@@ -516,7 +516,16 @@ slotat: ld l,a
         ret
 
 ; ---- reading the card -------------------------------------------------------------------------------------------------
-ask:    ld a,2                  ; (the window is painted first, with what is known)
+ask:    ld hl,LIST+S_STATE      ; what failed is tried again
+        ld de,SLOTSZ
+        ld b,NAMES
+.f:     ld a,(hl)
+        cp 3
+        jr nz,.n
+        ld (hl),0
+.n:     add hl,de
+        djnz .f
+        ld a,2                  ; (the window is painted first, with what is known)
         ld (SCAN),a
         ld a,1
         ld (BUSY),a
@@ -668,11 +677,11 @@ load:   ld a,(SLOT)             ; shown by the file's name until the block says 
         ldir
         ld hl,NAMEBUF
         call K_ROPEN
-        jp c,none
+        jp c,failed
         ld de,HEAD
         ld bc,57
         call exact
-        jp c,.no
+        jp c,.bad
         ld a,(HEAD+12)
         cp "L"
         jp nz,.no
@@ -682,7 +691,7 @@ load:   ld a,(SLOT)             ; shown by the file's name until the block says 
         ld de,HEAD
         ld bc,20
         call exact
-        jp c,.no
+        jp c,.bad
         ld hl,(HEAD)
         ld de,"C"*256+"I"
         or a
@@ -701,7 +710,7 @@ load:   ld a,(SLOT)             ; shown by the file's name until the block says 
         ld de,ICBUF
         ld bc,ICBYTES
         call exact
-        jp c,.no
+        jp c,.bad
         call K_RCLOSE
         ld a,(HEAD+4)           ; its name, if it has one
         or a
@@ -738,7 +747,7 @@ load:   ld a,(SLOT)             ; shown by the file's name until the block says 
         ld a,1
         call K_PGTAKE
         pop bc
-        jp c,none               ; no memory: the generic icon
+        jp c,failed             ; no memory: the generic icon
         ld hl,NPAGES
         inc (hl)
         jr .pg
@@ -752,8 +761,12 @@ load:   ld a,(SLOT)             ; shown by the file's name until the block says 
         call K_BANK
         ld c,1
         jr state
+.bad:   call K_RCLOSE
+        jr failed
 .no:    call K_RCLOSE
 none:   ld c,2
+        jr state
+failed: ld c,3
 ; C = the state of SLOT
 state:  ld a,(SLOT)
         call slotat

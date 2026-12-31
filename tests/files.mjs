@@ -544,12 +544,12 @@ sections.failures = () => {
   d.arm(); d.down(['\n']); d.run(8); d.up(['\n']); d.run(900); mute = false; d.run(60); d.wait();
   must([d.line(0), d.line(1), d.str_(d.wd(S.ml3))], ['Copied to B.BIN', 'It may or may not be done: see the list.', 'The card did not answer.'], 'no answer to the delete');
   ok(same(d.inner.get('B.BIN'), big), 'the new one is whole');
-  // a card that stops answering in the copy: the outcome is not known, the source is not deleted
+  // a card that stops answering in the copy (a minute's wait): the outcome is not known, the source is not deleted
   let hang = false;
   d = machine({ 'A.BIN': big }, { wrap: (x) => ({ ...x, status: () => x.status(), write: (...a) => (hang ? PENDING : x.write(...a)) }) });
   d.wait();
   d.go('A.BIN'); d.ctl('r'); d.wipe(); d.type('b.bin'); hang = true;
-  d.arm(); d.down(['\n']); d.run(8); d.up(['\n']); d.run(900); hang = false; d.run(60); d.wait();
+  d.arm(); d.down(['\n']); d.run(8); d.up(['\n']); d.run(3900); hang = false; d.run(60); d.wait();
   must([d.asked(), d.line(1), d.str_(d.wd(S.ml3))], [true, 'It may or may not be done: see the list.', 'The card did not answer.'], 'no answer');
   ok(same(d.inner.get('A.BIN'), big), 'the source was not deleted');
 };

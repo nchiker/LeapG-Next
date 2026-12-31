@@ -144,7 +144,7 @@ Good: every program opens, both pictures are whole, Revert works.
 | 34 | Ctrl+Y, then q a o p t, Delete, Enter | the same by keys |
 | 35 | Ctrl+J, Style > Double space, Ctrl+M | justified; spaced; marks show |
 | 36 | Triple click a paragraph, drag it elsewhere, Ctrl+Z | it moves and comes back |
-| 37 | Type in a long document, then leave it 20 s; note how long the card is busy | "Autosaved copy (.ASV)". Keys pressed while the card writes are lost (known): say how long that is |
+| 37 | Type in a long document, then leave it 20 s; note how long the card is busy | "Autosaved copy (.ASV)". What is typed while the card writes follows afterwards: say how long it is busy |
 | 38 | Change, then File > Revert to Saved | the saved text is back |
 
 ### Stage 3 (pages, API 15; send the set and every `.LGP` together)
@@ -185,9 +185,21 @@ Good: every program opens, both pictures are whole, Revert works.
 
 Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set it to 4:3.
 
-**Known, small (Opus review, lab):** if the card takes more than about 13 s over a save, it says "Not saved" and the next
-card action says "No card" once. In Write, a mouse button held while Ctrl+S is pressed can leave a selection after the
+**Known, small (Opus review, lab):** In Write, a mouse button held while Ctrl+S is pressed can leave a selection after the
 list (Undo restores what a letter then replaces).
+
+### The card takes its time (send the set and every `.LGP` together; lab only)
+| # | Do | Good if |
+|---|---|---|
+| W1 | In WRITE type, pause 15 s and go on typing steadily through the "Autosaved copy" | nothing typed is missing (note anything that is) |
+| W2 | The same with capitals, Enter, Backspace, punctuation | the same |
+| W3 | Type in WRITE, at once click NOTEPAD and type in it for 30 s | one short pause; the typing is all there; WRITE's `.ASV` is on the card |
+| W4 | The same with Return to desktop instead of NOTEPAD | the `.ASV` is there |
+| W5 | In PAINT select something, press the PC's Delete key | it is cleared |
+| W6 | Key Caps: hold a letter, then Shift + a digit, then left Ctrl + a digit | the digit and the right modifier light |
+
+A save is now waited for 60 s before "Not saved" (reading: 13 s as before). A card that stops answering in a save holds
+the machine that long (CAPS SHIFT + SPACE still closes a program).
 
 ### Files and Programs look at the card again (API 20; send the set and every `.LGP` together)
 1. Open Files and Notepad. In Notepad save a new file; click Files: it is listed, the chosen file as before.
@@ -220,7 +232,7 @@ files you do not mind losing.** Open `FILES` from "Programs" (CAPS SHIFT + `O`).
 | F7 | Arrows, Page Up / Down, the scroll bar (drag it), Ctrl N, K, S | rows move cleanly, nothing left behind |
 | F8 | Take the card out; Ctrl A. Put it back; Ctrl A | "The card cannot be read", not an empty list; then the list |
 
-Note: the 13 s limit on waiting for the card is per command. A nearly full card of 32 GB or more (free space), or erasing
+Note: the 13 s limit on waiting for the card (60 s for a file being written) is per command. A nearly full card of 32 GB or more (free space), or erasing
 a file of about 1 GB, might exceed it, and is then reported as "The card did not answer". Not measured.
 
 ### Desktop icons and the Trash (API 21; send the set and every `.LGP` together)

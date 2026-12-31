@@ -148,7 +148,7 @@ own code and data, whatever `$A000` shows). Overlapping copies are right. Carry 
 **The card calls.** After carry, A says why: `CARD_REFUSED` 0 (the kernel said no: a file of yours is open, from = to, no
 storage, or the file came short or long), `CARD_NONE` 1, `CARD_NOFILE` 2, `CARD_BADNAME` 3, `CARD_FULL` 4 (also the
 board's answer for a source over 16 MB), `CARD_READONLY` 5, `CARD_FAILED` 6, `CARD_STATE` 10 (the part's "wrong state"),
-`CARD_STOPPED` 128, `CARD_NOANSWER` 129. 129 means the card did not answer for 13 s and **the outcome is not known**: the
+`CARD_STOPPED` 128, `CARD_NOANSWER` 129. 129 means the card did not answer for 13 s (60 s while a file is being written) and **the outcome is not known**: the
 command may still be done. Say so, and look with `K_DIR` before saying more. They wait for the card and change every
 register.
 

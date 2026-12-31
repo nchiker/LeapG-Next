@@ -172,23 +172,24 @@ sections.close = () => {
 };
 
 // a card that stops answering: every wait gives up after 768 frames, once a call, and says it does not know
-const once = (r, what) => ok(r.frames >= 760 && r.frames < 900, `${what}: gave up after one wait, ${r.frames} frames`);
+// (a wait while a file is written is a minute, not 13 s: src/card.asm, CWLIM)
+const once = (r, what, writing) => { const min = writing ? 3576 : 760; ok(r.frames >= min && r.frames < min + 150, `${what}: gave up after one wait, ${r.frames} frames`); };
 const unknown = (r, what) => eq([r.carry, r.a], [true, NOANSWER], what);
 
 sections.silent = () => {
   const src = pattern(3000, 4), old = pattern(50);
   const card = () => { const w = watched(createMemoryDisk({ 'FROM.BIN': src, 'TO.BIN': old, 'A.TXT': pattern(9) })); return w; };
   // the copy, stuck at each of its calls
-  for (const [what, hang] of [
-    ['the source\'s open', (k, a) => k === 'open' && a[0] === 'FROM.BIN'], ['a read', (k) => k === 'read'],
-    ['the new file\'s open', (k, a) => k === 'open' && a[0] === 'TO.BIN'], ['a write', (k) => k === 'write'],
-    ['the new file\'s close', (k, a) => k === 'close' && a[0]?.name === 'TO.BIN'],
+  for (const [what, hang, writing] of [
+    ['the source\'s open', (k, a) => k === 'open' && a[0] === 'FROM.BIN', false], ['a read', (k) => k === 'read', false],
+    ['the new file\'s open', (k, a) => k === 'open' && a[0] === 'TO.BIN', true], ['a write', (k) => k === 'write', true],
+    ['the new file\'s close', (k, a) => k === 'close' && a[0]?.name === 'TO.BIN', true],
   ]) {
     const disk = card(), d = machine(disk);
     disk.hang = hang;
     const r = d.timed(() => d.copy('FROM.BIN', 'TO.BIN'));
     unknown(r, what);
-    once(r, what);
+    once(r, what, writing);
     eq([d.peek(FOPEN), d.peek(FOPEN2)], [0, 0], what + ': nothing open for the kernel');
     disk.hang = null; d.run(30);
     eq([d.peek(OWED), disk.openFiles], [0, 0], what + ': given up by the desktop itself, once the card answers');
@@ -214,14 +215,14 @@ sections.silent = () => {
     shut(d, disk, what);
   }
   // the older calls: no handle is left behind
-  for (const [what, hang, go] of [
-    ['K_SAVE, its open', (k) => k === 'open', (d) => d.save('S.BIN')], ['K_SAVE, a write', (k) => k === 'write', (d) => d.save('S.BIN', 600)],
+  for (const [what, hang, go, writing] of [
+    ['K_SAVE, its open', (k) => k === 'open', (d) => d.save('S.BIN'), true], ['K_SAVE, a write', (k) => k === 'write', (d) => d.save('S.BIN', 600), true],
     ['K_LOAD, its open', (k) => k === 'open', (d) => d.load_('A.TXT')], ['K_LOAD, a read', (k) => k === 'read', (d) => d.load_('A.TXT')],
   ]) {
     const disk = card(), d = machine(disk);
     disk.hang = hang;
     const r = d.timed(() => go(d));
-    ok(r.carry, what + ': failed'); once(r, what);
+    ok(r.carry, what + ': failed'); once(r, what, writing);
     unknown(d.timed(() => d.del('A.TXT')), what + ': and the card still dead');
     disk.hang = null; d.run(30);
     ok(!d.save('T.BIN').carry && !d.del('T.BIN').carry, what + ': back: save and delete');
@@ -304,8 +305,8 @@ sections.dead = () => {
     const src = pattern(3000, 4), old = pattern(50);
     const disk = watched(createMemoryDisk({ 'FROM.BIN': src, 'TO.BIN': old }));
     const d = machine(disk);
-    const t = d.frames();
-    disk.hang = (k) => k === method && ((d.frames() - t) & 0xFFFF) < 2000;
+    const t = d.frames(), dead = what === 'writing' ? 5000 : 2000;       // past the give-up: a minute for a file being written
+    disk.hang = (k) => k === method && ((d.frames() - t) & 0xFFFF) < dead;
     unknown(d.copy('FROM.BIN', 'TO.BIN'), what);
     ok(d.peek(OWED) !== 0, what + ': a DISCARD is owed');
     d.run(1500);
