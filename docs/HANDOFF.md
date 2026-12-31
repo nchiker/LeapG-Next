@@ -56,7 +56,7 @@ Paint probe** (all passed); the owner's board tests in `RUNBOOK.md` are still to
 new work, above all anything in saving to the card.
 
 `docs/GUIDE.md` is the short user guide. Waiting for the owner: the decisions at the end of `RUNBOOK.md`. The card may still hold the probe's set (`ROMS/PROBE`);
-the owner removes it in a PC (`fpga-send` cannot delete). The PC IDE is a study only (`APP_IDE_STUDY.md`). Before the repo goes public: a `LICENSE`.
+the owner removes it in a PC (`fpga-send` cannot delete). The PC IDE is a study only (`APP_IDE_STUDY.md`). `LICENSE` is MIT (owner, 2026-12-31); the fonts keep their own (`fonts/`, `FONTLIC.TXT` in the set).
 
 ## Commands
 | Do | Command (in the repo root) |
