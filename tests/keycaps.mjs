@@ -99,8 +99,8 @@ sections.pckeys = () => {
   eq([d.ptr(), d.status()], [p, 'Last key: Left  (code 16)'], 'it does not move the pointer, and is named');
   drop();
   eq(d.lit(232, 135), false, 'let go');
-  hold(1, 4);                                   // Delete
-  eq(d.lit(322, 119), true, 'Delete');
+  hold(1, 4);                                   // Backspace
+  eq(d.lit(322, 119), true, 'Backspace');
   drop();
   hold(2, 4);                                   // the - key
   eq(d.lit(8, 135), true, 'the - key');

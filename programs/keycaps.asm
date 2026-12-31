@@ -720,7 +720,7 @@ caps:
         CAPK 190,119,42,15, 9,3, lock,lock,lock
         CAPK 234,119,42,15, 9,4, pgup,pgup,pgup
         CAPK 278,119,42,15, 9,5, pgdn,pgdn,pgdn
-        CAPK 322,119,38,15, 9,2, del,del,del
+        CAPK 322,119,38,15, 9,2, bksp,bksp,bksp
         CAPK 362,119,38,15, 9,6, win,win,win
         CAPK 8,135,20,15, 10,2, minus,under,minus
         CAPK 30,135,20,15, 10,3, equals,plus,equals
@@ -764,7 +764,7 @@ none:   db 0
         STR apos,"'"
         STR enter,"Enter" : STR cs,"Caps" : STR ss,"Sym" : STR brk,"Brk" : STR space,"Space"
         STR f1,"F1" : STR f2,"F2" : STR f3,"F3" : STR f4,"F4" : STR f5,"F5"
-        STR tab,"Tab" : STR lock,"Lock" : STR pgup,"PgUp" : STR pgdn,"PgDn" : STR del,"Del" : STR win,"Win"
+        STR tab,"Tab" : STR lock,"Lock" : STR pgup,"PgUp" : STR pgdn,"PgDn" : STR del,"Del" : STR bksp,"Bksp" : STR win,"Win"
         STR al,"<" : STR ar,">" : STR au,"^" : STR ad,"v"
         STR alt,"Alt" : STR ctrl,"Ctrl"
 
