@@ -4,7 +4,7 @@
 import { boot, diskOf, createMemoryDisk, read, ok, eq, sections, runSections, PLANT, MENU, MN, MX0, DLG, DANS, THEME } from './harness.mjs';
 
 const NOTEPAD = read('build/lgp/NOTEPAD.LGP');
-const LABEL = 'Return to board menu', ROW = 4, FOPEN = 0xF076, DBLK = 0xE522, BREAKKEYS = ['^', ' '];
+const LABEL = 'Return to board menu', ROW = 2, FOPEN = 0xF076, DBLK = 0xE522, BREAKKEYS = ['^', ' '];
 
 function machine(disk = diskOf({}), { reads = null } = {}) {
   const d = boot(disk), regs = d.m.added.hwregs;
@@ -30,7 +30,7 @@ const config = (d) => { const b = d.disk.get('LEAPG.CFG'); return b ? b[3] : nul
 sections.item = () => {
   const d = machine();
   d.openLeap();
-  eq(d.labels(), ['Programs...', 'Counter', PLANT ? 'x' : 'Second Counter', '', LABEL], 'the Leap menu: under a line');
+  eq(d.labels(), ['Programs...', PLANT ? 'x' : '', LABEL], 'the Leap menu: under a line');
   d.press(['x']);
   eq(d.peek(MENU), 0, 'closed');
   d.paintOk('menu opened and put away');
@@ -40,7 +40,7 @@ sections.older = () => {
   for (const reads of [0, 0xFF]) {
     const d = machine(diskOf({}), { reads: PLANT ? 1 : reads });
     d.openLeap();
-    eq(d.labels(), ['Programs...', 'Counter', 'Second Counter'], `$0A reads ${reads}: the menu as before`);
+    eq(d.labels(), ['Programs...'], `$0A reads ${reads}: the menu as before`);
     d.press(['x']);
   }
 };
@@ -115,7 +115,8 @@ sections.kept = () => {
   leave(createMemoryDisk({ 'LEAPG.CFG': good }), 'a program is missing');
 };
 
-// (Notepad takes the plain keys, so windows are raised and "Programs" opened by the Leap menu; load() leaves the list)
+// (Notepad takes the plain keys, so windows are raised by the View menu and "Programs" opened by the Leap menu; load()
+// leaves the list)
 const leap = (d, row) => { d.openLeap(); d.warp(...d.rowAt(row)); d.buttonDown(); d.buttonUp(); };
 
 sections.unsaved = () => {
@@ -130,13 +131,21 @@ sections.unsaved = () => {
   d.paintOk('the warning');
   d.press(['\n']);
   eq([d.peek(DLG), d.asked()], [0, false], 'Cancel is the default');
-  leap(d, 1);
+  // hidden ("Return to desktop", its first menu's last row): still warned of
+  d.click(d.peek16(0x6D03 + 2) + 6, 7); d.click(...d.rowAt(d.peek(MN) - 1));
+  eq(d.order().includes(at.NOTEPAD), false, 'Notepad hidden');
+  d.choose();
+  eq(d.lines()[3], d.title(at.NOTEPAD), 'a hidden window with changes is named');
+  d.press(['\n']);
+  d.click(d.peek16(0x6D03 + 2 * (d.peek(0x6D01) - 1)) + 6, 7); d.click(...d.rowAt(d.peek(MN) - 1));   // View, its last row
+  eq(d.order()[0], at.NOTEPAD, 'brought back');
+  d.click(d.peek16(0x6D03 + 2 * (d.peek(0x6D01) - 1)) + 6, 7); d.click(...d.rowAt(1 + d.order().indexOf(0)));   // View
   eq(d.order()[0], 0, 'Counter in front, Notepad behind');
   d.choose();
   eq(d.lines()[3], d.title(at.NOTEPAD), 'found behind another window');
   d.press(['\n']);
   // Notepad's own box after ours is still answered to Notepad, not taken for ours
-  d.click(163 + 6, 7);                                   // View, and Notepad's row
+  d.click(114 + 6, 7);                                   // View, and Notepad's row
   d.click(...d.rowAt(1 + d.order().indexOf(at.NOTEPAD)));
   eq(d.order()[0], at.NOTEPAD, 'Notepad in front');
   const g = d.geom(at.NOTEPAD);

@@ -552,7 +552,13 @@ zfront: push af
         ret
 
 ; A = window: open it (or raise it); what changes is damaged
-k_open: call sprites_off
+k_open: push af
+        call winrec
+        ld a,(ix+WIN_H)         ; an empty built-in's place (boot.asm): no window
+        or a
+        jr z,.none
+        pop af
+        call sprites_off
         push af
         call dfronttitle        ; the window losing the front
         pop af
@@ -563,6 +569,8 @@ k_open: call sprites_off
         call zfront
         call dirty
         jp dwindow
+.none:  pop af
+        ret
 
 ; the front window is to close: a program that asked to be asked gets key 4 instead
 k_close:ld a,(ZCNT)
@@ -598,6 +606,19 @@ k_shut: call .hide
         ld d,0
         inc d                   ; not Z, whatever A is
         pop af
+        ret
+
+; "Return to desktop": the front window out of the list, its program kept (WIN_OPEN = 2): it still gets its seconds, draws
+; nothing and gets no keys. k_open brings it back, so does whatever opens it again.
+k_hide: ld a,(ZCNT)
+        or a
+        ret z
+        ld a,(ZLIST)
+        push af
+        call k_shut.hide
+        pop af
+        call winrec
+        ld (ix+WIN_OPEN),2
         ret
 
 ; damage: what only the front window shows, its title bar and grow corner; a whole window with its shadow (IX)
@@ -670,8 +691,8 @@ K_INVWIN:
         add a,c
         ld c,a
         ld a,(ix+WIN_OPEN)
-        or a
-        ret z
+        dec a                   ; closed, or hidden
+        ret nz
 
 ; ---- damage -------------------------------------------------------------------------------------------------------
 ; HL = x0, DE = x1, B = y0, C = y1. A full list: joined to the first.
@@ -2300,11 +2321,15 @@ closeme:ld a,(CLOSEME)
         ld a,(ix+WIN_OPEN)
         or a
         ret z
+        dec a
+        ld a,b
+        jr nz,.raise            ; hidden: shown first
         ld a,(ZLIST)
         cp b
         ld a,b
-        call nz,k_open          ; (from tick while behind: forward first)
-        jp k_shut
+        jr z,.shut
+.raise: call k_open             ; (from tick while behind: forward first)
+.shut:  jp k_shut
 
 ; the window "Programs", and a key that says it was asked for
 openfiles:

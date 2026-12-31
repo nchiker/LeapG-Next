@@ -10,19 +10,26 @@ const STATIC = assemble('STATIC', 'tests/fixtures/static.asm');
 const LONG = assemble('LONG', 'tests/fixtures/static.asm', ['-DLONG']);
 const CLICKS = assemble('CLICKS', 'tests/fixtures/clicks.asm');
 const BALLS = assemble('BALLS', 'tests/fixtures/balls.asm');
-const COUNTER = read('build/lgp/COUNTER.LGP');
+const COUNTER = read('build/testlgp/COUNTER.LGP');
 
-// ---- where things are (src/menu.asm): titles' letters at these x; a box from 8 before its title; row r from unit 10 + 8r
-const TITLEX = [16, 68, 114, 163, 216], LEAP = 0, FILE = 1, EDIT = 2, VIEW = 3, NAMES = ['Leap', 'File', 'Edit', 'View'];
+// ---- where things are (src/menu.asm): each title 20 after the one before ends; a box from 8 before its title; row r
+// from unit 10 + 8r. With no window the bar is "Leap View": there is no File.
+const UI = read('build/font.bin');                                  // the bar's face: 96 advances first
+const uiw = (s) => [...s].reduce((a, c) => a + UI[c.charCodeAt(0) - 32], 0);
+const LEAP = 0, FILE = 1, VIEW = 2, NAMES = ['Leap', 'File', 'View'], OPEN = [LEAP, FILE, VIEW], EMPTY = [LEAP, VIEW];
+// the x of each title's letters, and the end of the last one's space
+const barX = (bar) => { const out = []; let x = 16; for (const m of bar) { out.push(x); x += uiw(NAMES[m]) + 20; } out.push(x + 4); return out; };
 const NTHEME = 4;
 
 function machine(disk, opts) {
   const d = boot(disk, opts);
-  const menu = () => d.peek(MENU) - 1;                              // -1: none
+  const bar = () => (d.order().length ? OPEN : EMPTY);
+  const tx = (m) => barX(bar())[bar().indexOf(m)];
+  const menu = () => (d.peek(MENU) ? bar()[d.peek(MENU) - 1] : -1);  // which one is open; -1: none
   const box = () => ({ x: d.peek16(MX0), w: d.peek16(MW), n: d.peek(MN) });
   const rowAt = (r, x = 20, line = 7) => [box().x + x, 2 * (10 + 8 * r) + line];
   const labels = () => Array.from({ length: d.peek(MN) }, (_, r) => { const a = 0xF080 + 4 * r; return String.fromCharCode(...d.bytes(d.peek16(a), d.peek(a + 2))); });
-  const openDrag = (m) => { d.warp(TITLEX[m] + 6, 7); d.buttonDown(); };
+  const openDrag = (m) => { d.warp(tx(m) + 6, 7); d.buttonDown(); };
   const openClick = (m) => { openDrag(m); d.buttonUp(); };
   const hover = (p) => { d.warp(...p); d.turn(); d.turn(); };
   // the second half of each way of choosing
@@ -37,7 +44,7 @@ function machine(disk, opts) {
   const raise = (n) => { if (d.order()[0] !== n) { openClick(VIEW); chooseClick(rowAt(1 + d.order().indexOf(n))); } };
   // the front window dragged by its title to x, unit y
   const moveFront = (x, y) => { const g = d.geom(front()); d.drag(g.x + 60, 2 * g.y + 4, x + 60, 2 * y + 4); };
-  return Object.assign(d, { menu, box, rowAt, labels, openDrag, openClick, hover, chooseDrag, chooseClick, pick, state, away, front, raise, moveFront });
+  return Object.assign(d, { bar, tx, menu, box, rowAt, labels, openDrag, openClick, hover, chooseDrag, chooseClick, pick, state, away, front, raise, moveFront });
 }
 const WAYS = ['drag', 'click'];
 
@@ -60,19 +67,30 @@ sections.looks = () => {
 // ---- the bar ------------------------------------------------------------------------------------------------------
 sections.titles = () => {
   const d = machine();
-  for (let m = 0; m < 4; m++) for (const [x, line] of [[TITLEX[m] - 8, 0], [TITLEX[m + 1] - 9, 15], [TITLEX[m] + 6, 8]]) {
-    d.warp(x, line); d.buttonDown();
-    eq(d.menu(), PLANT && m === 1 ? 3 : m, `a press at ${x},${line} opens ${NAMES[m]}`);
-    d.buttonUp();
-    eq(d.menu(), m, `${NAMES[m]} stays open when let go on the bar`);
-    d.away(); eq(d.menu(), -1, 'closed again'); d.paintOk(NAMES[m] + ' opened and closed');
-  }
-  const s = d.state();
-  for (const [x, line] of [[0, 4], [7, 15], [208, 4], [300, 8], [511, 0]]) {
-    d.click(x, line);
-    eq(d.menu(), -1, `the bar at ${x},${line} has no menu`);
-  }
-  eq(d.state(), s, 'and nothing else happens there');
+  const ink = (from) => { for (let x = from; x < 512; x++) for (let l = 0; l < 15; l++) if (d.pixel(x, l) !== d.pixel(511, l)) return x; return 'none'; };
+  const check = (bar, what) => {
+    d.settle(); d.paintOk(what + ': the bar');
+    eq(d.bar(), bar, what + ': the titles');
+    const xs = barX(bar);
+    eq(ink(xs.at(-1) - 12), 'none', what + ': nothing drawn past the last title');
+    for (const [k, m] of bar.entries()) for (const [x, line] of [[xs[k] - 8, 0], [xs[k + 1] - 9, 15], [xs[k] + 6, 8]]) {
+      d.warp(x, line); d.buttonDown();
+      eq(d.menu(), PLANT && m === FILE ? VIEW : m, `${what}: a press at ${x},${line} opens ${NAMES[m]}`);
+      d.buttonUp();
+      eq(d.menu(), m, `${NAMES[m]} stays open when let go on the bar`);
+      d.away(); eq(d.menu(), -1, 'closed again'); d.paintOk(NAMES[m] + ' opened and closed');
+    }
+    const s = d.state();
+    for (const [x, line] of [[0, 4], [7, 15], [xs.at(-1) - 8, 4], [300, 8], [511, 0]]) {
+      d.click(x, line);
+      eq(d.peek(MENU), 0, `${what}: the bar at ${x},${line} has no menu`);
+    }
+    eq(d.state(), s, 'and nothing else happens there');
+  };
+  check(OPEN, 'two windows');
+  d.press(['x']); check(OPEN, 'one window');
+  d.press(['x']); check(EMPTY, 'no window');
+  d.press(['1']); check(OPEN, 'a window again');
 };
 
 // ---- every row of every menu, both ways of choosing --------------------------------------------------------------
@@ -85,15 +103,9 @@ sections.rows = () => {
   const check = (what) => { eq(d.menu(), -1, what + ': the menu is gone'); d.paintOk(what); };
   for (const way of WAYS) {
     // Leap
-    d.openClick(LEAP); eq(d.labels(), ['Programs...', 'Counter', 'Second Counter', '', 'Return to board menu'], 'the Leap menu'); d.away();
+    d.openClick(LEAP); eq(d.labels(), ['Programs...', '', 'Return to board menu'], 'the Leap menu'); d.away();
     d.pick(LEAP, 0, way);
     eq(d.front(), 2, way + ': Leap > Programs'); check(way + ': Programs');
-    for (const [row, n] of [[1, 0], [2, 1]]) {
-      d.pick(LEAP, row, way); eq(d.front(), n, `${way}: Leap row ${row} raises`); check(way + ': raise ' + n);
-      d.pick(LEAP, row, way); eq(d.front(), n, `${way}: Leap row ${row}, already in front`); check(way + ': in front ' + n);
-      d.press(['x']); ok(!d.order().includes(n), 'closed for the next check');
-      d.pick(LEAP, row, way); eq(d.front(), n, `${way}: Leap row ${row} opens it again`); check(way + ': reopen ' + n);
-    }
     // View: the colour, and each window
     d.openClick(VIEW); eq(d.labels(), ['Desk colour', ...d.order().map((n) => d.title(n))], 'the View menu: front first'); d.away();
     for (let i = 0; i < NTHEME; i++) {
@@ -107,13 +119,8 @@ sections.rows = () => {
       d.pick(VIEW, 1 + r, way);
       eq(d.order(), [o[r], ...o.filter((n) => n !== o[r])], `${way}: View window row ${r}`); check(way + ': window row ' + r);
     }
-    // Edit: its one row does nothing
-    const s = d.state();
-    d.openClick(EDIT); eq(d.labels(), ['Nothing yet'], 'the Edit menu'); d.away();
-    d.pick(EDIT, 0, way);
-    eq(d.state(), s, way + ': Edit changes nothing'); d.away(); check(way + ': Edit');
     // File: close the front window, a built-in and a loaded one, to the last
-    d.openClick(FILE); eq(d.labels(), ['Close window'], 'the File menu'); d.away();
+    d.openClick(FILE); eq(d.labels(), ['Close window', 'Return to desktop'], 'the File menu'); d.away();
     if (!d.order().includes(at.A)) Object.assign(at, d.load(['A']));
     d.raise(at.A);
     while (d.order().length) {
@@ -123,10 +130,10 @@ sections.rows = () => {
       if (o[0] >= 3) eq(d.bytes(BMAP + POOL, NBANK - POOL).some(Boolean), false, way + ': a loaded window closed this way gives its banks back');
       if (o.length === d.order().length) break;
     }
-    // with nothing open the row does nothing
-    const e = d.state();
-    d.pick(FILE, 0, way); eq(d.state(), e, way + ': Close window with no window'); d.away(); check(way + ': nothing to close');
-    for (const r of [1, 2, 0]) d.pick(LEAP, r, way);
+    // with nothing open there is no File, and View stands in its place
+    eq([d.order().length, d.bar()], [0, EMPTY], way + ': all closed');
+    d.openClick(VIEW); eq([d.labels(), d.box().x], [['Desk colour'], barX(EMPTY)[1] - 8], way + ': View with no window'); d.away(); check(way + ': no window');
+    d.press(['1']); d.press(['2']); d.pick(LEAP, 0, way);
     Object.assign(at, d.load(['A']));
     under();
   }
@@ -150,21 +157,21 @@ sections.edges = () => {
 // ---- the highlight ------------------------------------------------------------------------------------------------
 sections.highlight = () => {
   const d = machine();
-  const barTitle = (m) => { const out = []; for (let x = TITLEX[m]; x < TITLEX[m] + 24; x++) for (let l = 0; l < 15; l++) out.push(d.pixel(x, l)); return out.join(); };
+  const barTitle = (m) => { const out = []; for (let x = d.tx(m); x < d.tx(m) + 24; x++) for (let l = 0; l < 15; l++) out.push(d.pixel(x, l)); return out.join(); };
   const paper = (n, x) => Array.from({ length: n }, (_, r) => d.pixel(x + 4, 2 * (10 + 8 * r) + 1));
-  for (let m = 0; m < 4; m++) for (const held of [true, false]) {
-    const closed = [0, 1, 2, 3].map(barTitle);
+  const each = () => { for (const m of d.bar()) for (const held of [true, false]) {
+    const closed = d.bar().map(barTitle);
     if (held) d.openDrag(m); else d.openClick(m);
     const { x, w, n } = d.box();
-    const open = [0, 1, 2, 3].map(barTitle);
-    eq(open.map((v, i) => v !== closed[i]), [0, 1, 2, 3].map((i) => i === m), NAMES[m] + ': its title, and no other, is marked in the bar');
+    const open = d.bar().map(barTitle);
+    eq(open.map((v, i) => v !== closed[i]), d.bar().map((v) => v === m), NAMES[m] + ': its title, and no other, is marked in the bar');
     eq(paper(n, x), Array(n).fill(15), NAMES[m] + ': no row marked at first');
     for (const r of [...Array(n).keys(), 0, n - 1]) {
       d.hover(d.rowAt(r, w - 12));
       const want = Array(n).fill(15);
-      const dead = m === EDIT || (m === LEAP && r === 3);           // Edit's row and Leap's line do nothing
+      const dead = m === LEAP && r === 1;                           // Leap's line does nothing
       if (!dead) want[r] = 6;
-      eq(paper(n, x), PLANT && m === LEAP && r === 1 ? [] : want, `${NAMES[m]} ${held ? 'held' : 'clicked'}: the pointer on row ${r}`);
+      eq(paper(n, x), PLANT && m === LEAP && r === 0 ? [] : want, `${NAMES[m]} ${held ? 'held' : 'clicked'}: the pointer on row ${r}`);
       eq(d.peek(MSEL), dead ? 255 : r, NAMES[m] + ': the row chosen');
     }
     for (const p of [[x + w + 20, 27], [x + 20, 2 * (10 + 8 * n) + 1], [x + 20, 17], [400, 300]]) {
@@ -173,11 +180,11 @@ sections.highlight = () => {
     }
     if (held) { d.warp(400, 300); d.buttonUp(); }
     d.away(); d.paintOk(NAMES[m] + ' closed');
-  }
-  // File with nothing to close
-  d.press(['x']); d.press(['x']); d.openClick(FILE); d.hover(d.rowAt(0, 60));
-  eq(paper(1, d.box().x), [15], 'File with no window: the row is not marked');
-  d.away(); d.paintOk('File with no window');
+  } };
+  each();
+  d.press(['x']); d.press(['x']);                                   // and the bar with no window
+  eq(d.bar(), EMPTY, 'no window');
+  each();
 };
 
 // ---- putting a menu away ------------------------------------------------------------------------------------------
@@ -201,7 +208,7 @@ sections.dismiss = () => {
     d.paintOk(what);
     s = full(); p = d.picture();                                   // one difference is not counted again at every check after it
   };
-  for (let m = 0; m < 4; m++) {
+  for (const m of OPEN) {
     const elsewhere = () => [
       ['the desk', [2, 366]], ['a window', [g.x + 150, 2 * (g.y + 60)]], ['its close box', [g.x + 20, 2 * (g.y + 5)]], ['a window behind', [a.x + 2, 2 * (a.y + a.h - 3)]],
       ['beside the menu', [d.box().x + d.box().w + 2, 27]], ['under its last row', [d.box().x + 20, 2 * (10 + 8 * d.box().n) + 3]], ['the bar past the titles', [400, 7]],
@@ -229,23 +236,23 @@ sections.dismiss = () => {
 sections.switch = () => {
   const { d } = quiet();
   d.openDrag(LEAP);
-  for (const m of [FILE, EDIT, VIEW, LEAP, VIEW, FILE]) {
-    d.hover([TITLEX[m] + 6, 7]);
-    eq(d.menu(), PLANT && m === EDIT ? 0 : m, 'held, moved to ' + NAMES[m]);
+  for (const m of [FILE, VIEW, FILE, LEAP, VIEW, FILE]) {
+    d.hover([d.tx(m) + 6, 7]);
+    eq(d.menu(), PLANT && m === VIEW ? 0 : m, 'held, moved to ' + NAMES[m]);
     d.paintDiff();
   }
   d.hover(d.rowAt(0)); eq(d.peek(MSEL), 0, 'a row of the menu moved to is marked');
   const o = d.order(); d.buttonUp(); eq(d.order(), o.slice(1), 'and can be chosen (File > Close window)'); d.paintOk('chosen after changing menus');
   // moving over another title without the button leaves the menu that is open
-  d.openClick(LEAP); d.hover([TITLEX[VIEW] + 6, 7]); eq(d.menu(), LEAP, 'button up: the menu does not change'); d.away();
+  d.openClick(LEAP); d.hover([d.tx(VIEW) + 6, 7]); eq(d.menu(), LEAP, 'button up: the menu does not change'); d.away();
   // "a press on a title opens its menu", with another one open too
   for (const [from, to] of [[LEAP, FILE], [VIEW, LEAP]]) {
-    d.openClick(from); d.click(TITLEX[to] + 6, 7);
+    d.openClick(from); d.click(d.tx(to) + 6, 7);
     eq(d.menu(), to, `with ${NAMES[from]} open, a press on ${NAMES[to]} opens it`);
     d.away(); d.paintOk('closed');
   }
   // a press on the open menu's own title puts it away (or leaves it): nothing is chosen
-  const s = d.state(); d.openClick(VIEW); d.click(TITLEX[VIEW] + 6, 7); d.away(); eq(d.state(), s, 'its own title again');
+  const s = d.state(); d.openClick(VIEW); d.click(d.tx(VIEW) + 6, 7); d.away(); eq(d.state(), s, 'its own title again');
 };
 
 // ---- nothing runs and nothing is painted while a menu is open -----------------------------------------------------
@@ -256,7 +263,7 @@ sections.modal = () => {
   d.raise(at.BALLS); d.moveFront(20, 14);
   const secs = () => [d.word(0, 2), d.word(1, 2), d.word(at.COUNTER, 2)];
   const sprites = () => Array.from({ length: 16 }, (_, i) => Array.from(d.video.sprite(2 + i, true)));
-  for (let m = 0; m < 4; m++) {
+  for (const m of OPEN) {
     d.run(130); d.settle();
     const before = d.picture();
     d.openClick(m);
@@ -318,7 +325,8 @@ function randomRun(seed, ops) {
     if (d.order().length < 3) { d.press([pick(['1', '2', '3'])]); continue; }
     // put the front window somewhere, mostly under the menus
     if (!rnd(0, 2)) d.moveFront(rnd(0, 3) ? rnd(0, 200) : rnd(0, 500), rnd(0, 3) ? rnd(8, 40) : rnd(8, 170));
-    const m = rnd(0, 3), way = pick(WAYS), o = d.order(), t = d.peek(THEME), g = Object.fromEntries(o.map((n) => [n, d.geom(n)]));
+    const m = pick(OPEN), way = pick(WAYS), o = d.order(), t = d.peek(THEME), g = Object.fromEntries(o.map((n) => [n, d.geom(n)]));
+    d.hiddenWas = d.hidden();
     if (way === 'drag') d.openDrag(m); else d.openClick(m);
     if (d.menu() !== m) { ok(false, `seed ${seed}, visit ${i}: ${NAMES[m]} did not open`); break; }
     const { x, w, n } = d.box();
@@ -327,20 +335,23 @@ function randomRun(seed, ops) {
     const p = row < 0 ? [pick([2, 300, 500]), rnd(200, 366)] : d.rowAt(row, rnd(0, w - 1), rnd(0, 15));
     if (way === 'drag') d.chooseDrag(p); else d.chooseClick(p);
     let want = o, theme = t;
+    const gone = d.hiddenWas;                                        // View: the shown, a line, the hidden
     if (row >= 0) {
       const front = (v) => [v, ...o.filter((q) => q !== v)];
-      if (m === LEAP && row < 3) want = front([2, 0, 1][row]);      // row 3 a line, row 4 the board's box
-      if (m === FILE) want = o.slice(1);
+      if (m === LEAP && row === 0) want = front(2);                  // row 1 a line, row 2 the board's box
+      if (m === FILE) want = o.slice(1);                             // closed, or back to the desk
       if (m === VIEW && row === 0) theme = (t + 1) % NTHEME;
-      if (m === VIEW && row > 0) want = front(o[row - 1]);
+      if (m === VIEW && row > 0 && row <= o.length) want = front(o[row - 1]);
+      if (m === VIEW && row > o.length + 1) want = [gone[row - o.length - 2], ...o];
       chosen++;
     } else dismissed++;
-    if (row >= 0 && (m === EDIT || (m === LEAP && row === 3))) d.away();   // (a click on a row that does nothing may leave it open)
-    if (m === LEAP && row === 4) d.press(['\n']);                  // "Return to board menu": Cancel (tests/boardmenu.mjs)
+    if (row >= 0 && ((m === LEAP && row === 1) || (m === VIEW && row === o.length + 1))) d.away();   // (a click on a row that does nothing may leave it open)
+    if (m === LEAP && row === 2) d.press(['\n']);                  // "Return to board menu": Cancel (tests/boardmenu.mjs)
     const what = `seed ${seed}, visit ${i} (${NAMES[m]}, row ${row}, ${way})`;
     let fine = eq(d.menu(), -1, what + ': closed');
     fine = eq([d.order(), d.peek(THEME)], [want, theme], what) && fine;
     fine = eq(d.order().map((q) => (g[q] ? d.geom(q) : 0)), d.order().map((q) => g[q] ?? 0), what + ': no window moved') && fine;
+    if (m === FILE && row === 1) fine = eq(d.hidden().includes(o[0]), true, what + ': hidden') && fine;
     d.settle();
     fine = d.paintOk(what) && fine;
     if (!fine) break;

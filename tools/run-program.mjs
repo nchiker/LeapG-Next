@@ -1,5 +1,5 @@
 // Run my program: node tools/run-program.mjs prog.asm [keys]
-// Builds it against src/api.inc, boots the desktop in the lab with it in the front window (the counter in the other),
+// Builds it against src/api.inc, boots the desktop in the lab with it in the front window,
 // types the keys, waits two seconds and saves build/program.png. It must end as programs/counter.asm does (SAVEBIN OUT).
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';

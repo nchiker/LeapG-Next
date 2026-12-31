@@ -32,7 +32,6 @@ nothing: **save your work before you do this**. Either way, anything not saved t
 | Keys | Does |
 |---|---|
 | Shift + O, or `3` | open "Programs" |
-| `1`, `2` | bring Counter or Harbour (the two built-ins) to the front, reopening it if closed |
 | `x` | close the front window |
 | `o` / `p` | narrower / wider |
 | `q` / `a` | shorter / taller |
@@ -67,10 +66,13 @@ happens.
 Press on a title in the bar, then release on a row (or release on the bar and click a row). A press elsewhere, or any key,
 puts the menu away. Programs pause while a menu is open.
 
-- **Leap:** Programs..., Counter, Harbour, Return to board menu (see above).
-- **View:** desk colour, and the open windows (choose one to bring it to the front).
-- **File:** Close window. **Edit:** nothing yet. A program with menus of its own shows them between Leap and View in
-  place of these two, and "Close window" goes at the end of its first one.
+- **Leap:** Programs..., Return to board menu (see above).
+- **View:** desk colour, and the windows (choose one to bring it to the front). Hidden ones are listed under a line.
+- **File:** Close window, Return to desktop. It is there only while a window is shown. A program with menus of its own shows them between
+  Leap and View in place of this one, and "Close window" and "Return to desktop" go at the end of its first one.
+
+**Return to desktop** hides the window and leaves the program running with its work. Bring it back from View, or open it
+again (Programs, a desktop icon, its document). After a restart a hidden program is still hidden, but starts afresh.
 
 ## Programs
 "Programs" shows the card's programs as icons. Click one to choose it; double click or Enter opens it. `J` and `K` choose
@@ -86,7 +88,7 @@ make the window bigger or use its scroll bar. A message at the bottom of the scr
 | **Paint** | 16 colours: tools, patterns, FatBits, fill, selection, mirror drawing. Files `NAME.PNT`; Print writes a `.PS` file. Undo is one step. |
 | **Files** | Every file on the card: open, duplicate, rename, delete, sort, free space. |
 | **Key Caps** | Your PC keyboard (US layout): what each key gives here. See below. |
-| **Counter**, **Counter 2** | Small test programs: they count keys and seconds. |
+| **Harbour** | A picture with bouncing balls. |
 
 **Key Caps.** Keys you hold light up, a line shows what you type and another names the last key. Hold Shift or the left
 Ctrl (or click Plain, Shift or Left Ctrl) to see what the keys give then. Close it with the pointer.
@@ -101,7 +103,7 @@ Ctrl (or click Plain, Shift or Left Ctrl) to see what the keys give then. Close 
   the two you pressed first, so pressed at the very same moment they may be taken for each other.
 - Without a mouse the arrows move the pointer (and still light).
 
-**Harbour**, already open at first, is a picture with bouncing balls.
+The desktop starts with no window open.
 
 In Notepad and Write, when a mouse is there the arrow keys move the text cursor instead of the pointer. Shift with a move
 selects.

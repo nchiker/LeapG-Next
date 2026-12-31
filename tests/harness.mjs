@@ -77,8 +77,9 @@ export function runSections() {
 // ---- a machine
 const ROWS = ['^zxcv', 'asdfg', 'qwert', '12345', '09876', 'poiuy', '\nlkjh', ' $mnb'];
 export const ARROW = { left: 1, right: 2, up: 4, down: 8 };
-export function boot(disk = createMemoryDisk(), { seed = 1, memory: fitted = SLOTS.memory } = {}) {
-  const m = machineFor({ ...SLOTS, memory: fitted }, ROM, { storageHost: disk });
+export function boot(disk = createMemoryDisk(), { seed = 1, memory: fitted = SLOTS.memory, card = false } = {}) {
+  // card: the set as the card gets it (no built-in windows but "Programs"), in place of the tests' own with two counters
+  const m = machineFor({ ...SLOTS, memory: fitted }, card ? { ...ROM, commands: read('build/desk/CARD.BIN') } : ROM, { storageHost: disk });
   const video = m.added.video, memory = m.added.memory, state = m.cpu.state, R = m.memory.ram, nk = m.keyboard.newKeys;
   const noise = mulberry(seed ^ 0x5EED);
   for (const [ram, from] of [[memory.ram, 0], [video.ram, 0], [R, 0x4000]]) for (let i = from; i < ram.length; i++) ram[i] = noise() >>> 11;
@@ -123,6 +124,7 @@ export function boot(disk = createMemoryDisk(), { seed = 1, memory: fitted = SLO
   const geom = (w) => { const a = WINS + 16 * w; return { x: peek16(a), y: peek(a + 2), h: peek(a + 3), w: peek16(a + 4) }; };
   const order = () => Array.from({ length: peek(ZCNT) }, (_, i) => peek(ZLIST + i));
   const wins = () => order().map((w) => ({ n: w, ...geom(w) }));
+  const hidden = () => Array.from({ length: NWIN }, (_, w) => w).filter((w) => peek(WINS + 16 * w + 9) === 2);   // "Return to desktop"
   const bytes = (a, n) => Array.from({ length: n }, (_, i) => peek(a + i));
   const data = (w, n = 8) => { const at = peek(PROGS + 16 * w + 2) * BANK; return memory.ram.slice(at, at + n); };
   const word = (w, at) => { const d = data(w, at + 2); return d[at] | (d[at + 1] << 8); };
@@ -203,5 +205,5 @@ export function boot(disk = createMemoryDisk(), { seed = 1, memory: fitted = SLO
   const boxH = () => peek(DREC + 3), boxW = () => peek16(DREC + 4);
 
   return { dlg, arm, dlgClick, boxClick, boxH, boxW, m, R, video, memory, state, nk, disk, peek, peek16, poke, poke16, run, turn, settle, down, up, press, ptr, warp, buttonDown, buttonUp, click, drag, whileBusy,
-    geom, order, wins, bytes, data, word, title, picture, pixel, paintDiff, paintOk, load };
+    geom, order, hidden, wins, bytes, data, word, title, picture, pixel, paintDiff, paintOk, load };
 }

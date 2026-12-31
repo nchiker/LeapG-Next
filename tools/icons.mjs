@@ -31,6 +31,8 @@ const BIG = {
   paint: () => { disc(22, 28, 19, 0); disc(22, 28, 17, 4); [[13, 21, 9], [25, 18, 12], [11, 33, 8], [21, 40, 10], [33, 36, 11]].forEach(([x, y, c]) => { disc(x, y, 4, 0); disc(x, y, 3, c); }); disc(31, 28, 4, 0); disc(31, 28, 2, 15); line(46, 3, 32, 21, 0, 5); line(45, 4, 34, 18, 12, 2); disc(31, 23, 3, 9); },
   puzzle: () => { box(3, 3, 42, 42, 7); [9, 12, 13, 10, 5, 11, 9, 12, 13, 10, 5, 11, 9, 12, 13].forEach((col, i) => box(6 + (i % 4) * 9, 6 + (i / 4 | 0) * 9, 9, 9, col)); },
   write: () => { sheet(); lines(17, [20, 22, 18, 22, 10], 7); pencil(2, 6, 13); },
+  // Harbour: the showpiece's scene, a sunset over water with a lighthouse
+  harbour: () => { box(2, 6, 44, 36, 8); fill(4, 8, 40, 7, 5); fill(4, 15, 40, 5, 11); fill(4, 20, 40, 5, 9); fill(4, 25, 40, 4, 12); disc(30, 25, 6, 13); fill(4, 29, 40, 11, 5); [31, 34, 37].forEach((y, k) => fill(24 + k * 2, y, 13 - k * 4, 1, 13)); fill(4, 30, 14, 10, 10); [0, 1, 2, 3].forEach((k) => fill(9, 17 + k * 4, 5, 4, k % 2 ? 4 : 9)); fill(9, 13, 5, 4, 13); fill(8, 11, 7, 2, 0); },
   // Files: a folder with a sheet standing in it
   files: () => { box(4, 8, 20, 10, 12); box(4, 13, 40, 31, 12); box(10, 4, 28, 30, 15); lines(10, [18, 22, 14, 20], 7); box(3, 22, 42, 23, 13); fill(8, 27, 16, 6, 0); fill(9, 28, 14, 4, 15); },
   // Key Caps: a keyboard, one key lit

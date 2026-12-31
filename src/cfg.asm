@@ -26,9 +26,12 @@ savecfg:xor a
 .shut:  xor a                   ; the closed built-ins keep their places
 .c:     push af
         call winrec
-        ld a,(ix+WIN_OPEN)
+        ld a,(ix+WIN_H)         ; an empty built-in's place has no entry
         or a
-        jr nz,.cn
+        jr z,.cn
+        ld a,(ix+WIN_OPEN)
+        dec a                   ; a hidden built-in is kept as a closed one
+        jr z,.cn
         pop af
         push af
         call putent
@@ -38,6 +41,22 @@ savecfg:xor a
         inc a
         cp NPROG
         jr c,.c
+        ld c,NPROG              ; and after them the hidden loaded programs: a name past the open ones is hidden
+.h:     ld a,c
+        call winrec
+        ld a,(ix+WIN_OPEN)
+        cp 2
+        jr nz,.hn
+        push bc
+        ld a,c
+        call putent
+        pop bc
+        ld hl,CFG+5
+        inc (hl)
+.hn:    inc c
+        ld a,c
+        cp NWIN
+        jr c,.h
         ex de,hl
         ld de,CFG
         or a
@@ -243,6 +262,11 @@ loadcfg:ld hl,cfgname
         ld de,8
         add hl,de
         call winrec
+        ld c,a
+        ld a,(ix+WIN_H)         ; a built-in this set no longer has (an older file): passed over
+        or a
+        jr z,.gone
+        ld a,c
         push ix
         pop de
         ld bc,6
@@ -260,14 +284,9 @@ loadcfg:ld hl,cfgname
         pop af
         call zfront
         jr .next
-.lname: pop af
-        push af
-        ld de,CFG+4             ; only open ones are loaded
-        ex de,hl
-        cp (hl)
-        ex de,hl
-        jr nc,.next
-        ld de,PNAME
+.gone:  pop af
+        jr .next
+.lname: ld de,PNAME
         ld bc,8
         ldir
         push hl
@@ -281,6 +300,11 @@ loadcfg:ld hl,cfgname
         pop de
         ld bc,6
         ldir
+        pop af                  ; past the open ones: it was hidden
+        push af
+        ld hl,CFG+4
+        cp (hl)
+        call nc,k_hide
 .next:  pop af
         jr .e
 

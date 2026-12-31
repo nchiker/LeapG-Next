@@ -5,6 +5,10 @@ kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.m
 `src/api.inc` (API 21; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
+**After that build, lab only, not yet reviewed, not pushed or sent:** the kernel's Edit menu is gone; the card set has no
+built-in windows but "Programs" (Harbour is `HARBOUR.LGP`; Counter, Counter 2 and Probe12 are no longer shipped); every
+program's menus have "Return to desktop" (`docs/MENUS.md`; checks in `docs/RUNBOOK.md`).
+
 **New on 2026-12-31, all lab only, Opus reviewed, `tools/test-all.mjs` passing; pushed and sent to the card on 2026-12-31, not yet reported on:**
 dialog buttons (one order, rounded corners, dark when held); Files and "Programs" read the card again when they come to
 the front; Key Caps (`KEYCAPS.LGP`); `docs/GUIDE.md`; desktop icons Card, Programs, Trash with drag to Trash
@@ -63,7 +67,7 @@ Sending to the card: `RUNBOOK.md`, "Send a build to the card". The card needs `R
 and every `.LGP` together.
 
 ## Keys
-With the pointer: Alt / F1 clicks. CAPS SHIFT + `O` or `3` opens "Programs" (icons; `docs/LAUNCHER.md`); `1` `2` raise the built-ins; `x` close; CAPS SHIFT +
+With the pointer: Alt / F1 clicks. CAPS SHIFT + `O` or `3` opens "Programs" (icons; `docs/LAUNCHER.md`); `1` `2` raise the tests' two counters (nothing on the card); `x` close; CAPS SHIFT +
 `5 6 7 8` move; `o p q a` size; CAPS SHIFT + `C` desk colour; CAPS SHIFT + SPACE held stops a stuck program. A program that
 takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in front: use the pointer for those jobs. It also
 gets CAPS SHIFT + letters (`src/desk.asm` `keys`), so with Files, Notepad or Write in front CAPS SHIFT + `O` and `C` do not

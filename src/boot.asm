@@ -79,16 +79,22 @@ start:  di
 .p:     push af
         call mapprog
         pop af
+        ld hl,($800C)           ; a built-in's place may be empty (the card set has only "Programs"): its record stays
+        ld de,"G"*256+"L"       ; zeros, height 0, and k_open does nothing with it
+        or a
+        sbc hl,de
+        jr nz,.empty
         push af
         call header
         pop af
         push af
         call startprog
         pop af
+.empty:
         inc a
         cp NPROG
         jr c,.p
-        ld a,1                  ; both windows open, the first in front
+        ld a,1                  ; the built-ins there are open, the first in front
         call k_open
         xor a
         call k_open

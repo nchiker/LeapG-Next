@@ -18,13 +18,13 @@ SWALLOW equ $E7EA               ; the key that put a menu away is still down
 MX0     equ $E7E6               ; word
 MW      equ $E7E8               ; word
 MITEMS  equ $F080               ; NROWS x 4: the label's address, its length, what it does
-NROWS   equ 20
+NROWS   equ 22
         ASSERT MITEMS+NROWS*4 <= $F0E0 && 1+NWIN <= NROWS
-NMENU   equ 4                   ; the kernel's own titles; a program with menus has up to 4 between Leap and View
 A_PROG  equ 4                   ; a program's item: its code is in RCODE
 A_OPEN  equ 1
 A_CLOSE equ 2
 A_THEME equ 3
+A_HIDE  equ 6                   ; "Return to desktop"
 A_WIN   equ $10                 ; + window: raise or open it
 
 NTITLE  equ KV+1                ; titles in the bar
@@ -36,7 +36,7 @@ BARNEW  equ KV+32               ; the front program has given menus: paint the b
 MENUSEL equ KV+33
 CLIPLEN equ KV+34               ; word
 RFLAG   equ KV+36               ; NROWS: bit 0 greyed, 1 ticked, 2 a dividing line
-RCODE   equ KV+56               ; NROWS: a program's item codes
+RCODE   equ KV+60               ; NROWS: a program's item codes
 TBUF    equ KV+272              ; NPMENU x (TMAX + 1): the program's titles
 OLDWHO  equ KV+140
 FSTYLE  equ KV+144
@@ -75,7 +75,7 @@ FPEN0   equ KV+189              ; word: the pen before the letter
 GBUF    equ KV+192              ; 64: a glyph's rows
         ASSERT RCODE+NROWS <= OLDWHO && RFLAG+NROWS <= RCODE && GBUF+64 <= BARS && BARS+2*(NPMENU+2) <= TBUF && TBUF+NPMENU*(TMAX+1) <= KV+512
         ASSERT MBUF+NITEMS*32 <= KV && KV+512 <= $7000
-        ASSERT NITEMS+2 <= NROWS
+        ASSERT NITEMS+3 <= NROWS         ; a line, Close window, Return to desktop
 
 ; ---- the calls ----
 ; IX = window record, HL = the menu block, 0 = none
@@ -106,8 +106,8 @@ K_TITLE:
         jr c,.c
 .end:   ld (ix+WIN_LEN),b
         ld a,(ix+WIN_OPEN)
-        or a
-        ret z
+        dec a                   ; closed, or hidden
+        ret nz
         ld l,(ix+WIN_X)
         ld h,(ix+WIN_X+1)
         ld e,(ix+WIN_W)
@@ -124,14 +124,12 @@ K_TITLE:
 
 ; ---- the bar ----
 ; the words of the bar and the menus: resident, as pointers to them are kept (BARS, MITEMS)
-titlex: dw 16, 68, 114, 163, 216        ; where each title starts, and the end of the last
-titles: dw t_leap, t_file, t_edit, t_view
 t_leap: db 4,"Leap"
 t_file: db 4,"File"
-t_edit: db 4,"Edit"
 t_view: db 4,"View"
 i_open: db 11,"Programs..."
 i_close:db 12,"Close window"
+i_hide: db 17,"Return to desktop"
 i_none: db 11,"Nothing yet"
 i_theme:db 11,"Desk colour"
 
@@ -161,9 +159,12 @@ frontmenu:
 barcheck:
         call frontmenu
         jr nc,.has
-        xor a
-        ld l,a
-        ld h,a
+        ld a,(ZCNT)             ; the kernel's own bar: B = 0, HL = 1 with a window open (it has File), else 0
+        or a
+        ld hl,0
+        jr z,.nw
+        inc l
+.nw:    xor a
         jr .cmp
 .has:   inc a
 .cmp:   ld b,a
@@ -260,21 +261,22 @@ barbuild:
         call barback
         jr .x
 .none:  call barback
-.std:   ld a,NMENU
+.std:   ld ix,BARS              ; the kernel's own: Leap, File with a window open, View
+        ld de,t_leap
+        call .put
+        ld a,(ZCNT)
+        or a
+        ld a,2
+        jr z,.nofile
+        ld de,t_file
+        call .put
+        ld a,3
+.nofile:ld de,t_view
+        call .put
         ld (NTITLE),a
         xor a
         ld (BARPROG),a
-        ld hl,titlex
-        ld de,BARX
-        ld bc,2*(NMENU+1)
-        ldir
-        ld hl,titles
-        ld de,BARS
-        ld bc,2*NMENU
-        ldir
-        pop ix
-        ret
-; the program's titles, as many as leave View on the screen (its space ends 12 after its letters)
+; where each title goes: of a program's, as many as leave View on the screen (its space ends 12 after its letters)
 .x:     ld de,t_view
         call .width
         ld de,512-12
@@ -498,7 +500,7 @@ progrows:
 .done:  call barback
         pop af
         or a
-        jr nz,.any              ; the first menu: Close window, under a line
+        jr nz,.any              ; the first menu: Close window and Return to desktop, under a line
         ld a,(MN)
         or a
         jr z,.close
@@ -512,6 +514,9 @@ progrows:
         call x_item
 .close: ld hl,i_close
         ld c,A_CLOSE
+        call x_item
+        ld hl,i_hide
+        ld c,A_HIDE
         jp x_item
 .any:   ld a,(MN)
         or a
