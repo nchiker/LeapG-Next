@@ -63,8 +63,12 @@ savecfg:xor a
         sbc hl,de
         ld b,h
         ld c,l                  ; the length
+        ld a,CWCARD
+        ld (CWW),a
         ld hl,cfgname
         call K_SAVE
+        ld a,CWSAVE             ; (keeps the carry)
+        ld (CWW),a
         ret nc
         ld a,(DEAD)             ; a card that does not answer is not asked again (each try holds everything up); one that
         or a                    ; says it cannot (none in, full) is tried again in a minute, or at the next change

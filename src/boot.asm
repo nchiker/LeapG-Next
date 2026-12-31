@@ -25,6 +25,9 @@ start:  di
         ld bc,$FF
         ld (hl),a
         ldir
+        ld a,CWSAVE
+        ld (CWW),a
+        xor a
         ld hl,DLG               ; the dialog's, the zoom's
         ld de,DLG+1
         ld bc,$E600-DLG-1

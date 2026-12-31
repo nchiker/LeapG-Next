@@ -14,7 +14,13 @@ program's menus have "Return to desktop" (`docs/MENUS.md`; checks in `docs/RUNBO
 **Small faults fixed after that (lab only, not yet reviewed, not sent to the card):** Write copies while behind or hidden;
 typing during a card write is kept (`kpoll`, `src/card.asm`); a save is waited for 60 s; Paint's Clear answers Delete; a
 failed icon is read again at the next asking; failed settings are tried again after 60 s; Key Caps with a letter held.
-Checks W1-W6 in `RUNBOOK.md`. Resident part 1 has about 110 bytes free.
+Checks W1-W6 in `RUNBOOK.md`.
+
+**Then, from the Opus review of those (lab only, not yet reviewed, not sent):** a chord given up in a card wait leaves
+nothing typed (`src/held.asm`); BREAK in a program behind fails its card call instead of unloading it (4 s still
+unloads); the settings are waited for 13 s; a refused write puts the limit back; Write tries its copy again after a good
+Save, New or Open, and not while the button is down (`V_BUTTON`, `api.inc`: send the set and every `.LGP` together).
+Checks W7-W8. Resident part 1 has about 100 bytes free, part 2 about 300.
 
 **New on 2026-12-31, all lab only, Opus reviewed, `tools/test-all.mjs` passing; pushed and sent to the card on 2026-12-31, not yet reported on:**
 dialog buttons (one order, rounded corners, dark when held); Files and "Programs" read the card again when they come to
@@ -34,7 +40,7 @@ kernel calls, editors, launcher and Files, and the findings are fixed. Opus also
 reviewed the last two fix commits (`a8c0b07`, `ee5381e`): nothing blocks a push. Two small faults it
 left in "Programs" (a late error from one program file stopped the icons of those after it; a failed card read could lose
 the chosen program) are **fixed, Opus reviewed, lab only**; sent to the board's card on 2026-12-30, not yet reported on. Stage 8 and these fixes are pushed. Left, low, from that
-review: slow waits that add to 768 frames within one program still look like a silent card; review: slow waits that add to 768 frames within one program still look like a silent card; `tests/launcher.mjs` `late` would also pass with a
+review: slow waits that add to 768 frames within one program still look like a silent card; `tests/launcher.mjs` `late` would also pass with a
 512-frame limit.
 Sent to the
 board's card on 2026-12-30; the owner looked and said "everything looks good". Which checks of `RUNBOOK.md` (launcher,

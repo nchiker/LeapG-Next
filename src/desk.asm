@@ -99,6 +99,9 @@ RIDX    equ $E71D               ; the entry of the settings being put back
 RAWK    equ $E724               ; the key scan found, whatever the modifiers: 0 none
 RAWWAS  equ $E725               ; RAWK and the code, as they last were
 CODEWAS equ $E726
+KREJ    equ $E727               ; RAWK of a chord not kept in a card wait, until all is up
+BCARD   equ $E728               ; this call of a program: 1 it has waited for the card, 2 BREAK has given its waits up
+CWW     equ $E729               ; how long a file being written is waited for: CWSAVE; CWCARD while the settings are
 CFG     equ $EE00               ; the settings file, to $EEFF
         ASSERT (WINS&255) == 0 && NWIN*16 <= ZLIST-WINS && NWIN <= PROGS-ZLIST && NWIN*16 <= TITLES-PROGS && NWIN*32 <= $1E0
 WIN_X   equ 0
@@ -172,7 +175,7 @@ isr:    push af
         inc (hl)
         ld a,(hl)
         cp 60
-        jp nc,recover           ; the interrupted call is dropped, stack and all
+        call nc,bghold          ; recover: the interrupted call is dropped, stack and all
         jr .out
 .free:  xor a
         ld (BRKN),a
@@ -350,7 +353,9 @@ progrec:add a,a
 ; Every call into a program goes through here: HL = the entry; A and IX pass through
 callprog:
         push af
-        ld a,1
+        xor a
+        ld (BCARD),a
+        inc a
         ld (INPROG),a
         pop af
         call .go
@@ -362,6 +367,7 @@ callprog:
         call nz,fdrop
         xor a
         ld (INPROG),a
+        ld (BCARD),a
         ret
 .go:    jp (hl)
 
@@ -2207,6 +2213,8 @@ keys:   call edmode
         call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         call edkey
         ld c,a
+        call krej
+        ret z
         ld a,(RAWK)             ; the same key still down with another code: CAPS SHIFT or Ctrl was let go (or
         or a                    ; pressed). Not a new press, and nothing happens until the key is up
         jr z,.new
@@ -2771,6 +2779,7 @@ K_PAINTING:
         INCLUDE "overlay.asm"
         INCLUDE "api7.asm"
         INCLUDE "boardmenu.asm"
+        INCLUDE "held.asm"
         ASSERT $ <= PRBUF
         DISPLAY "resident 2: ", /D, PRBUF-$, " bytes free"
 

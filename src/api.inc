@@ -241,3 +241,5 @@ K_DRAG     equ $0211            ; HL = 256 bytes, 16 x 16, a byte a pixel, colou
                                 ; a menu or box up). Let go on the Trash (not under a window) I get KEY_TRASH, to ask and
                                 ; delete; anywhere else, nothing. Any new key gives the drag up.
 KEY_TRASH  equ 7
+; A byte of the kernel's a program may read: not 0 while the pointer's button is down, wherever the pointer is.
+V_BUTTON  equ $E735

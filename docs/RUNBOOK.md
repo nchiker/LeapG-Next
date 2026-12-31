@@ -197,9 +197,13 @@ list (Undo restores what a letter then replaces).
 | W4 | The same with Return to desktop instead of NOTEPAD | the `.ASV` is there |
 | W5 | In PAINT select something, press the PC's Delete key | it is cleared |
 | W6 | Key Caps: hold a letter, then Shift + a digit, then left Ctrl + a digit | the digit and the right modifier light |
+| W7 | In WRITE, Ctrl+A, type on, and at the "Autosaved copy" press Ctrl+C letting Ctrl go first | the text is not replaced by a "c" |
+| W8 | Change WRITE, click NOTEPAD, drag a window for 30 s, let go | the drag never stops dead; the copy is made after |
 
-A save is now waited for 60 s before "Not saved" (reading: 13 s as before). A card that stops answering in a save holds
-the machine that long (CAPS SHIFT + SPACE still closes a program).
+A save is now waited for 60 s before "Not saved" (reading, and saving the desktop's settings: 13 s). A card that stops
+answering in a save holds the machine that long. CAPS SHIFT + SPACE held a second stops the front program (it is closed,
+its unsaved work lost); in a program behind (Write's copy) it gives up the card call instead and the program stays, unless
+held 4 s. It does nothing while the settings are saved.
 
 ### Files and Programs look at the card again (API 20; send the set and every `.LGP` together)
 1. Open Files and Notepad. In Notepad save a new file; click Files: it is listed, the chosen file as before.

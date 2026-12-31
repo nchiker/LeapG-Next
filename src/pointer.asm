@@ -5,6 +5,7 @@ PX      equ $E730               ; word, pixels
 PY      equ $E732               ; word, screen lines
 HELD    equ $E734               ; frames an arrow has been held
 BTN     equ $E735               ; the button is down
+        ASSERT BTN == api.V_BUTTON
 CLICK   equ $E736               ; it has gone down, at CX, CY
 CX      equ $E737
 CY      equ $E739
