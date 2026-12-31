@@ -74,4 +74,4 @@ writing and deleting as tried there. Try them first on a spare card or on copies
 - Without a mouse the arrows move the pointer, as everywhere: letters and Page Up / Down still move in the list.
 
 ## Not in this stage
-Icons on the desktop and a trash can (a later stage if wanted), several files selected at once, drag and drop, `m:`, folders.
+Several files selected at once, `m:`, folders. (Desktop icons and drag to the Trash came later: `DESKTOP.md`.)

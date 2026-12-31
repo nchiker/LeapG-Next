@@ -98,6 +98,13 @@ x_free:         OVER ov_sys, sys.K_FREE
 x_fcopy:        OVER ov_sys, sys.K_FCOPY
 x_rundoc:       OVER ov_sys, sys.K_RUNDOC
 x_docget:       OVER ov_sys, sys.K_DOCGET
+x_deskicons:    OVER ov_sys, sys.deskicons
+x_deskpress:    OVER ov_sys, sys.deskpress
+x_deskoff:      OVER ov_sys, sys.deskoff
+x_drag:         OVER ov_sys, sys.K_DRAG
+x_dragfile:     OVER ov_sys, sys.dragfile
+x_dragkey:      OVER ov_sys, sys.dragkey
+x_dragend:      OVER ov_sys, sys.dragend
 x_noprint:      xor a                   ; K_PRINT (API 9-14) is gone: it fails
         scf
         ret

@@ -35,6 +35,10 @@ const BIG = {
   files: () => { box(4, 8, 20, 10, 12); box(4, 13, 40, 31, 12); box(10, 4, 28, 30, 15); lines(10, [18, 22, 14, 20], 7); box(3, 22, 42, 23, 13); fill(8, 27, 16, 6, 0); fill(9, 28, 14, 4, 15); },
   // Key Caps: a keyboard, one key lit
   keycaps: () => { box(1, 10, 46, 30, 14); for (let r = 0; r < 3; r++) for (let c = 0; c < 6 - (r === 2); c++) box(4 + c * 7 + r * 2, 13 + r * 7, 6, 6, r === 1 && c === 2 ? 13 : 15); box(12, 33, 24, 5, 15); },
+  // the desktop's three (src/deskicon.asm)
+  card: () => { box(9, 2, 31, 44, 14); fill(9, 2, 9, 9, CLEAR); line(17, 2, 9, 10, 0, 2); [21, 27, 33].forEach((x) => { fill(x, 5, 4, 9, 0); fill(x + 1, 6, 2, 7, 13); }); box(14, 20, 21, 17, 15); fill(17, 24, 15, 3, 5); fill(17, 30, 11, 2, 7); },
+  programs: () => { box(3, 4, 42, 40, 15); fill(5, 6, 38, 7, 5); [[8, 16, 9], [27, 16, 10], [8, 30, 12], [27, 30, 11]].forEach(([x, y, c]) => box(x, y, 13, 11, c)); },
+  trash: () => { box(18, 2, 12, 7, 14); box(7, 7, 34, 7, 14); box(10, 13, 28, 33, 14); [16, 23, 30].forEach((x) => { fill(x, 18, 3, 23, 0); fill(x + 1, 19, 1, 21, 15); }); },
   // a program without one of its own
   generic: () => { box(5, 8, 38, 32, 15); fill(7, 10, 34, 7, 5); fill(9, 12, 3, 3, 15); fill(10, 23, 22, 2, 7); fill(10, 28, 26, 2, 7); fill(10, 33, 16, 2, 7); },
   // documents, by the file's ending: for Files
@@ -67,6 +71,7 @@ export function writeIcons() {
   for (const n of Object.keys(BIG)) writeFileSync(new URL(n + '.bin', dir), icon(n));
   for (const n of Object.keys(SMALL)) writeFileSync(new URL(n + '-16.bin', dir), smallIcon(n));
   // Files' tables: the five document icons in DOCS' order
+  writeFileSync(new URL('desk.bin', dir), Buffer.concat(['card', 'programs', 'trash'].map((n) => icon(n))));
   writeFileSync(new URL('docs.bin', dir), Buffer.concat(DOCS.map((n) => icon(n))));
   writeFileSync(new URL('docs-16.bin', dir), Buffer.concat(DOCS.map((n) => smallIcon(n))));
 }

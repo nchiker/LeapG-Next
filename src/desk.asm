@@ -279,6 +279,7 @@ isr:    push af
         ENTRY api.G_IMAGEK, G_IMAGEK
         ENTRY api.K_FRAMES, K_FRAMES
         ENTRY api.K_FRONT, K_FRONT
+        ENTRY api.K_DRAG, x_drag
 
 K_VERSION:
         ld a,api.API_VER
@@ -1468,6 +1469,7 @@ deskdraw:
         ld hl,184               ; to the last line
         ld (GA+6),hl
         call G_DESK
+        call x_deskicons        ; under every window (src/deskicon.asm)
         ld hl,(CY0)
         ld de,16
         or a
@@ -2166,7 +2168,10 @@ keys:   call edmode
         cp b
         ret z
         jp x_dlgkeys
-.nodlg: ld a,c
+.nodlg: ld a,(DRAG)             ; a file held: a key gives the drag up
+        cp 5
+        jp z,x_dragkey
+        ld a,c
         cp b
         call nz,msgclear
         ld c,a
@@ -2707,6 +2712,7 @@ K_PAINTING:
         INCLUDE "cfg.asm"
         INCLUDE "menu.asm"
         INCLUDE "files.asm"
+        INCLUDE "deskicon.asm"
         ENDMODULE
         ASSERT $ <= $6000
         DISPLAY "overlay SYS: ", /D, $6000-$, " bytes free"

@@ -15,7 +15,10 @@ dlgopen:
         jr nz,.go
         ld (DLG),a
         ret
-.go:    call msgclear
+.go:    ld a,(DRAG)             ; a file held is let be, the Trash unlit before the box covers anything
+        cp 5
+        call z,x_dragend
+        call msgclear
         call flush
         call sprites_off
         call G_NOCLIP

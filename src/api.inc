@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 20
+API_VER equ 21
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md). It may carry the icon and
 ; name "Programs" shows, in a block the loader leaves out (docs/LAUNCHER.md)
@@ -235,3 +235,9 @@ K_FRAMES   equ $020B            ; HL = the frame counter (60 a second), for timi
 ; version 20 (docs/PROGRAMS.md): is my window the front one
 K_FRONT    equ $020E            ; A = 1 (and NZ): my window is in front; 0 (Z): it is not. A menu or a box does not change
                                 ; it. To notice coming to the front, keep the last answer and compare it in tick.
+; version 21 (docs/DESKTOP.md): a file dragged to the desktop's Trash.
+K_DRAG     equ $0211            ; HL = 256 bytes, 16 x 16, a byte a pixel, colour 1 see-through: it follows the pointer while
+                                ; the button that went down inside my front window stays held. Carry = refused (not so, or
+                                ; a menu or box up). Let go on the Trash (not under a window) I get KEY_TRASH, to ask and
+                                ; delete; anywhere else, nothing. Any new key gives the drag up.
+KEY_TRASH  equ 7

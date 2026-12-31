@@ -323,6 +323,8 @@ dragstep:
         call winrec
         call heldat
         ld a,(DRAG)
+        cp 5
+        jp z,x_dragfile
         dec a
         jr z,.move
         dec a
@@ -466,8 +468,8 @@ press:  ld hl,(CY)
 .win:   ld b,0                  ; the place in the list
 .w:     ld a,(ZCNT)
         cp b
-        ret z
-        ret c
+        jp z,x_deskpress        ; no window there: the desk's icons
+        jp c,x_deskpress
         ld hl,ZLIST
         ld e,b
         ld d,0
@@ -494,7 +496,8 @@ press:  ld hl,(CY)
 .n:     pop af
         inc b
         jr .w
-.hit:   pop af                  ; A = window, B = its place
+.hit:   call x_deskoff          ; no icon stays chosen
+        pop af                  ; A = window, B = its place
         push bc
         push af
         ld a,b

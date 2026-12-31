@@ -2,9 +2,11 @@
 
 Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md`. Design: `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window
 kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.md`; for program writers `PROGRAMS.md` and
-`src/api.inc` (API 20; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
+`src/api.inc` (API 21; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
+**Newest: desktop icons and drag to Trash (API 21, `docs/DESKTOP.md`), lab only, not reviewed by Opus, not pushed.**
+
 Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program
 (`programs/files-mgr.asm` to `FILES.LGP`, `tests/files.mjs`; `programs/files.asm` is the other thing, the built-in
 "Programs"). Opus reviewed the
@@ -66,6 +68,8 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 - The border takes the desk's colour.
 
 ## Traps
+- SYS overlay room is short since the desktop icons' art (about 1,000 bytes free). Resident part 3: about 100.
+- Video memory: picture 1 lines 272-303 hold `G_ICON`'s icons (x 0-159) and the desktop's (x 160-447).
 - Drawing calls change IX and IY. Slot 4 is both program code and the window onto video memory.
 - `G_FTEXT` shows a command bank over slot 1 while it copies a glyph: that code is below `$2000`, and the interrupt puts the
   bank away while it runs (it saves and restores register `$32`). Never call into slot 1 while a bank is shown.
@@ -80,4 +84,4 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 - A directory name of 12 characters has no zero after it.
 
 ## Later, not asked for yet
-Desktop icons and a trash can; `DESIGN.md`'s phase 6.
+`DESIGN.md`'s phase 6.
