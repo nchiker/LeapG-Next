@@ -61,6 +61,15 @@ DOCBUF  equ $E5E8               ; 13: the document's name, zero ended
 RNAME   equ $E5F5               ; 8: the program K_RUN asked for, zero filled
 OWED    equ $E5FD               ; bit n: handle n is still to be DISCARDed (src/card.asm)
 DEAD    equ $E5FE               ; not 0: the card's last wait gave up
+KQN     equ $F0F0               ; keys put by while the card was waited for (kpoll, src/card.asm): how many
+KSEEN   equ $F0F1               ; FRAMES' low byte at kpoll's last look
+KQWIN   equ $F0F2               ; the window they were typed to
+CWLIM   equ $F0F3               ; how long the card is waited for, in 256 frames: CWCARD, CWSAVE while a file is written
+KQ      equ $F0F4               ; KQMAX codes, the oldest first
+KQMAX   equ 12
+        ASSERT KQ+KQMAX <= $F100
+CWCARD  equ 3                   ; 13 s
+CWSAVE  equ 14                  ; 60 s
 CPBUF   equ $6900               ; 256: K_FCOPY's piece (between the printing's variables and the menus' labels)
         ASSERT PEXT+1 <= CPBUF && CPBUF+256 <= MBUF
         ASSERT DOCBUF+13 <= RNAME && RNAME+8 <= OWED && DEAD < $E600
@@ -386,7 +395,10 @@ recover:ld sp,$FF00
         ld (DCNT),a
         ld (DRAG),a
         ld (CLICK),a
-        inc a
+        ld (KQN),a
+        ld a,CWCARD
+        ld (CWLIM),a
+        ld a,1
         ld (DBWAIT),a           ; this hold of BREAK is spent (dbreak)
         ld a,(PWHO)             ; a box it had asked for goes; another program's stays
         ld hl,DWHO
@@ -2151,8 +2163,47 @@ sizeto: ld a,(ZCNT)
         ld hl,(OLDX)
         jp damage
 
+; carry = a key put by (kpoll) was looked after this turn. They go to the window they were typed to, while it is in front
+; with no menu or box; else they are forgotten.
+kqtake: ld a,(KQN)
+        or a
+        ret z
+        call kpoll              ; (what is down now goes in behind them)
+        ld a,(MENU)
+        ld hl,DLG
+        or (hl)
+        ld hl,DRAG
+        or (hl)
+        jr nz,.drop
+        ld a,(ZCNT)
+        or a
+        jr z,.drop
+        ld a,(ZLIST)
+        ld hl,KQWIN
+        cp (hl)
+        jr nz,.drop
+        ld a,(KQ)
+        push af
+        ld hl,KQ+1
+        ld de,KQ
+        ld bc,KQMAX-1
+        ldir
+        ld hl,KQN
+        dec (hl)
+        call msgclear
+        pop af
+        ld c,a
+        call tokey
+        scf
+        ret
+.drop:  xor a
+        ld (KQN),a
+        ret
+
 ; ---- keys (2a: the stock ports) ----------------------------------------------------------------------------------
 keys:   call edmode
+        call kqtake             ; typed while the card was waited for: those first, one a turn
+        ret c
         call scan               ; A = code, +128 with CAPS SHIFT, 0 = none
         call edkey
         ld c,a

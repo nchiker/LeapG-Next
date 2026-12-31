@@ -64,7 +64,15 @@ savecfg:xor a
         ld b,h
         ld c,l                  ; the length
         ld hl,cfgname
-        jp K_SAVE               ; a failure (no card) is let be
+        call K_SAVE
+        ret nc
+        ld a,(DEAD)             ; a card that does not answer is not asked again (each try holds everything up); one that
+        or a                    ; says it cannot (none in, full) is tried again in a minute, or at the next change
+        ret nz
+        ld a,60
+        ld (DIRTY),a
+        scf
+        ret
 
 ; A = window: its entry to DE
 putent: push af

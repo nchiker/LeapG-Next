@@ -1,5 +1,6 @@
 ; Whole files on the card, through the storage part (Hardware-IDE docs/STORAGE.md), handle 0 (K_FCOPY: and 1, FOPEN2). Interrupts stay on: the
-; interrupt never touches the part or the register selector. A wait gives up after 768 frames (13 s) and sets DEAD: what
+; interrupt never touches the part or the register selector. A wait gives up after 768 frames (13 s; a file being
+; written: 3584, a minute, CWLIM) and sets DEAD: what
 ; is then given up is not waited for again (fdrop). A part that runs a command ignores another, and the board's storage
 ; program looks at the chosen handle ($C4) only when it gets to the command: so no command is given and $C4 is not changed
 ; before cidle says the chosen handle is not BUSY. A DISCARD that cannot be given, or has not finished, stays owed (OWED,
@@ -17,7 +18,8 @@ creg:   out (SELECT),a
 cwait:  push de
         push hl
         ld de,(FRAMES)
-.l:     ld a,$C1
+.l:     call kpoll
+        ld a,$C1
         call creg
         bit 0,a
         jr z,.done
@@ -25,7 +27,8 @@ cwait:  push de
         or a
         sbc hl,de
         ld a,h
-        cp 3                    ; 768 frames
+        ld hl,CWLIM
+        cp (hl)                 ; CWLIM * 256 frames
         jr c,.l
         ld a,1
         ld (DEAD),a
@@ -72,7 +75,13 @@ fopen:  ld a,(FOPEN)
         scf
         ret
 ; HL = name, E = command, for the chosen handle, which is idle: the name sent, the command given and waited for
-fsend:  ld a,$C7
+fsend:  ld a,e
+        cp 2                    ; to be written: saving takes what it takes (a full card, a slow one)
+        ld a,CWSAVE
+        jr z,.lim
+        ld a,CWCARD
+.lim:   ld (CWLIM),a
+        ld a,$C7
         out (SELECT),a
 .n:     ld a,(hl)
         out (DATA),a
@@ -97,6 +106,8 @@ fdrop:  ld a,(FOPEN2)
         xor a
         ld (FOPEN),a
         ld (FOPEN2),a
+        ld a,CWCARD
+        ld (CWLIM),a
 ; give the DISCARDs owed, handle 1's first; a bit is cleared once its handle is seen closed with nothing running. Carry =
 ; some are still owed, and $C4 is as the unfinished command needs it. (BREAK may have cut in on a command still running.)
 fpay:   ld a,(OWED)
@@ -171,7 +182,111 @@ fclose: REG $C2,4
         push af
         xor a
         ld (FOPEN),a
+        ld a,CWCARD
+        ld (CWLIM),a
         pop af
+        ret
+
+; Typing goes on while the card is waited for (an autosave, say): the desktop's loop is not looking, so a wait looks at
+; the keys once a frame, and a new press of a typing key is put by in KQ (up to KQMAX) for the loop (kqtake, desk.asm).
+; Only for a front program that has the plain keys, with no menu or box; not chords (right Ctrl, CAPS SHIFT + a digit
+; or SPACE: BREAK stops a copy), not arrows. Keeps BC, DE, HL, IX.
+kpoll:  push hl
+        ld a,(FRAMES)
+        ld hl,KSEEN
+        cp (hl)
+        jr z,.hl
+        ld (hl),a
+        ld a,(BOOTING)
+        or a
+        jr nz,.hl
+        push bc
+        push de
+        push ix
+        call .look
+        pop ix
+        pop de
+        pop bc
+.hl:    pop hl
+        ret
+.look:  call scan
+        ld c,a
+        or a
+        jr nz,.down
+        ld (LASTKEY),a          ; all up: the same key again is a new press
+        ld (RAWWAS),a
+        ld (SWALLOW),a
+        ret
+.down:  ld hl,LASTKEY
+        cp (hl)
+        ret z
+        ld a,(RAWK)             ; the same key with another code (keys): not a new press
+        or a
+        jr z,.new
+        ld hl,RAWWAS
+        cp (hl)
+        jr nz,.new
+        ld a,(CODEWAS)
+        cp c
+        ret nz
+.new:   ld a,(SWALLOW)
+        or a
+        ret nz
+        ld a,c
+        cp 176                  ; the PC's Delete
+        jr z,.key
+        cp 12
+        jr z,.key
+        cp 13
+        jr z,.key
+        cp 32
+        ret c
+        cp 127
+        jr c,.key
+        cp "a"+128
+        ret c
+        cp "z"+128+1
+        ret nc
+.key:   ld a,(HASKEYS)
+        or a
+        jr z,.ours
+        ld a,$22
+        call creg
+        and 2                   ; right Ctrl: a shortcut, not typing
+        ret nz
+.ours:  ld a,(MENU)
+        ld hl,DLG
+        or (hl)
+        ret nz
+        ld a,(ZCNT)
+        or a
+        ret z
+        ld a,(ZLIST)
+        call winrec
+        ld a,(ix+WIN_GRAB)
+        call plaingrab
+        ret z
+        ld a,(ZLIST)
+        ld hl,KQWIN
+        cp (hl)
+        jr z,.same
+        ld (hl),a               ; typed to another window: forgotten
+        xor a
+        ld (KQN),a
+.same:  ld a,(KQN)
+        cp KQMAX
+        ret nc
+        inc a
+        ld (KQN),a
+        add a,KQ-1-$F000
+        ld l,a
+        ld h,$F0
+        ld (hl),c
+        ld a,c
+        ld (LASTKEY),a
+        ld (CODEWAS),a
+        ld a,(RAWK)
+        ld (RAWWAS),a
         ret
 
 ; HL = name, DE = buffer, BC = its size: the whole file into it. BC = length, carry = failed (absent, or too big).
