@@ -37,7 +37,8 @@ mkdirSync(at('build/lgp'), { recursive: true });
 // each with the name and icon "Programs" shows (tools/icons.mjs)
 for (const [name, file, flags, shown, art] of [['COUNTER', 'counter', [], 'Counter', 'counter'], ['COUNTER2', 'counter', ['-DSECOND'], 'Counter 2', 'counter2'],
   ['CALC', 'calc', [], 'Calculator', 'calc'], ['PUZZLE', 'puzzle', [], 'Puzzle', 'puzzle'], ['NOTEPAD', 'notepad', [], 'Notepad', 'notepad'], ['WRITE', 'write', [], 'Write', 'write'],
-  ['PAINT', 'paint', [], 'Paint', 'paint'], ['FILES', 'files-mgr', [], 'Files', 'files']]) {
+  ['PAINT', 'paint', [], 'Paint', 'paint'], ['FILES', 'files-mgr', [], 'Files', 'files'],
+  ['KEYCAPS', 'keycaps', [], 'Key Caps', 'keycaps']]) {
   // a program with pages ("LX", docs/LOADING.md) saves its base image and each code page apart: here put together
   const pages = [1, 2, 3, 4].map((n) => `build/lgp/${name}.p${n}`);
   asm(['-Isrc', '-Iprograms', ...flags, `-DOUT="build/lgp/${name}.LGP"`, ...pages.map((p, i) => `-DOUT${i + 1}="${p}"`), `programs/${file}.asm`]);

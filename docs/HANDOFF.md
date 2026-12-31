@@ -80,4 +80,4 @@ takes every key (Calculator, Notepad) gets `1 2 3 x o p q a` itself while in fro
 - A directory name of 12 characters has no zero after it.
 
 ## Later, not asked for yet
-Key Caps; desktop icons and a trash can; `DESIGN.md`'s phase 6.
+Desktop icons and a trash can; `DESIGN.md`'s phase 6.

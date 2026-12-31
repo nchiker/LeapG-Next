@@ -33,6 +33,8 @@ const BIG = {
   write: () => { sheet(); lines(17, [20, 22, 18, 22, 10], 7); pencil(2, 6, 13); },
   // Files: a folder with a sheet standing in it
   files: () => { box(4, 8, 20, 10, 12); box(4, 13, 40, 31, 12); box(10, 4, 28, 30, 15); lines(10, [18, 22, 14, 20], 7); box(3, 22, 42, 23, 13); fill(8, 27, 16, 6, 0); fill(9, 28, 14, 4, 15); },
+  // Key Caps: a keyboard, one key lit
+  keycaps: () => { box(1, 10, 46, 30, 14); for (let r = 0; r < 3; r++) for (let c = 0; c < 6 - (r === 2); c++) box(4 + c * 7 + r * 2, 13 + r * 7, 6, 6, r === 1 && c === 2 ? 13 : 15); box(12, 33, 24, 5, 15); },
   // a program without one of its own
   generic: () => { box(5, 8, 38, 32, 15); fill(7, 10, 34, 7, 5); fill(9, 12, 3, 3, 15); fill(10, 23, 22, 2, 7); fill(10, 28, 26, 2, 7); fill(10, 33, 16, 2, 7); },
   // documents, by the file's ending: for Files

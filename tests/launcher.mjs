@@ -7,7 +7,7 @@ import { withIcon, HEAD, BLOCK, ICON_BYTES } from '../tools/lgp.mjs';
 import { icon } from '../tools/icons.mjs';
 
 const BUILT = { COUNTER: ['Counter', 'counter'], COUNTER2: ['Counter 2', 'counter2'], CALC: ['Calculator', 'calc'], PUZZLE: ['Puzzle', 'puzzle'],
-  NOTEPAD: ['Notepad', 'notepad'], WRITE: ['Write', 'write'], PAINT: ['Paint', 'paint'] };
+  NOTEPAD: ['Notepad', 'notepad'], WRITE: ['Write', 'write'], PAINT: ['Paint', 'paint'], KEYCAPS: ['Key Caps', 'keycaps'] };
 const lgp = (n) => read(`build/lgp/${n}.LGP`);
 const STATIC = assemble('STATIC', 'tests/fixtures/static.asm');
 const MULTI = assemble('MULTI', 'tests/fixtures/multi.asm');
@@ -111,7 +111,8 @@ sections.refusals = () => {
 };
 
 sections.grid = () => {
-  const files = Object.fromEntries(Object.keys(BUILT).map((n) => [n, lgp(n)]));
+  // (not Key Caps: with it there would be a third row, and these are checked all on show)
+  const files = Object.fromEntries(Object.keys(BUILT).filter((n) => n !== 'KEYCAPS').map((n) => [n, lgp(n)]));
   files.PLAIN = STATIC;
   const d = boot(disk(files));
   only(d);
