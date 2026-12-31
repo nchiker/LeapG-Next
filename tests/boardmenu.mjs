@@ -136,7 +136,7 @@ sections.unsaved = () => {
   eq(d.lines()[3], d.title(at.NOTEPAD), 'found behind another window');
   d.press(['\n']);
   // Notepad's own box after ours is still answered to Notepad, not taken for ours
-  d.click(163 + 6, 7);                                   // View, and Notepad's row
+  d.click(114 + 6, 7);                                   // View, and Notepad's row
   d.click(...d.rowAt(1 + d.order().indexOf(at.NOTEPAD)));
   eq(d.order()[0], at.NOTEPAD, 'Notepad in front');
   const g = d.geom(at.NOTEPAD);

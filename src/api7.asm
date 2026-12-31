@@ -20,7 +20,6 @@ MW      equ $E7E8               ; word
 MITEMS  equ $F080               ; NROWS x 4: the label's address, its length, what it does
 NROWS   equ 20
         ASSERT MITEMS+NROWS*4 <= $F0E0 && 1+NWIN <= NROWS
-NMENU   equ 4                   ; the kernel's own titles; a program with menus has up to 4 between Leap and View
 A_PROG  equ 4                   ; a program's item: its code is in RCODE
 A_OPEN  equ 1
 A_CLOSE equ 2
@@ -124,11 +123,8 @@ K_TITLE:
 
 ; ---- the bar ----
 ; the words of the bar and the menus: resident, as pointers to them are kept (BARS, MITEMS)
-titlex: dw 16, 68, 114, 163, 216        ; where each title starts, and the end of the last
-titles: dw t_leap, t_file, t_edit, t_view
 t_leap: db 4,"Leap"
 t_file: db 4,"File"
-t_edit: db 4,"Edit"
 t_view: db 4,"View"
 i_open: db 11,"Programs..."
 i_close:db 12,"Close window"
@@ -161,9 +157,12 @@ frontmenu:
 barcheck:
         call frontmenu
         jr nc,.has
-        xor a
-        ld l,a
-        ld h,a
+        ld a,(ZCNT)             ; the kernel's own bar: B = 0, HL = 1 with a window open (it has File), else 0
+        or a
+        ld hl,0
+        jr z,.nw
+        inc l
+.nw:    xor a
         jr .cmp
 .has:   inc a
 .cmp:   ld b,a
@@ -260,21 +259,22 @@ barbuild:
         call barback
         jr .x
 .none:  call barback
-.std:   ld a,NMENU
+.std:   ld ix,BARS              ; the kernel's own: Leap, File with a window open, View
+        ld de,t_leap
+        call .put
+        ld a,(ZCNT)
+        or a
+        ld a,2
+        jr z,.nofile
+        ld de,t_file
+        call .put
+        ld a,3
+.nofile:ld de,t_view
+        call .put
         ld (NTITLE),a
         xor a
         ld (BARPROG),a
-        ld hl,titlex
-        ld de,BARX
-        ld bc,2*(NMENU+1)
-        ldir
-        ld hl,titles
-        ld de,BARS
-        ld bc,2*NMENU
-        ldir
-        pop ix
-        ret
-; the program's titles, as many as leave View on the screen (its space ends 12 after its letters)
+; where each title goes: of a program's, as many as leave View on the screen (its space ends 12 after its letters)
 .x:     ld de,t_view
         call .width
         ld de,512-12

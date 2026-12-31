@@ -210,15 +210,15 @@ sections.busy = () => {
   // a menu row, the button held from the title
   const row = () => [d.peek16(MX0) + 20, 28];
   let theme = d.peek(THEME);
-  d.warp(170, 8); d.run(2); hold(); d.turn(); d.turn();
-  eq(d.peek(MENU), 4, 'View open');
+  d.warp(120, 8); d.run(2); hold(); d.turn(); d.turn();
+  eq(d.peek(MENU), 3, 'View open');
   let p = row(); p = [p[0] & ~1, p[1]];
   d.whileBusy(() => { to(...p); letGo(); to(2, 366); });
   eq([d.peek(MENU), d.peek(THEME)], [0, (theme + (PLANT ? 2 : 1)) % 4], 'the row it was let go over is chosen');
   // and a row clicked, press and release both unseen
   theme = d.peek(THEME);
-  d.warp(170, 8); d.run(2); hold(); d.turn(); d.turn(); letGo(); d.turn(); d.turn();
-  eq(d.peek(MENU), 4, 'View stays open');
+  d.warp(120, 8); d.run(2); hold(); d.turn(); d.turn(); letGo(); d.turn(); d.turn();
+  eq(d.peek(MENU), 3, 'View stays open');
   to(...p); d.turn(); d.turn();
   d.whileBusy(() => { hold(); letGo(); to(2, 366); });
   eq([d.peek(MENU), d.peek(THEME)], [0, (theme + 1) % 4], 'a row clicked while busy is chosen');

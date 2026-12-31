@@ -15,7 +15,7 @@ const IDLE = sym.get('IDLE'), NTITLE = 0x6D01, BARX = 0x6D03, CLIPLEN = 0x6D22, 
 const bank = (d) => d.m.added.commands.read(0x32);                  // the command bank over slot 1, $FF = none
 const CX = 0xE010, GA = 0xE000, TEXT = 0x6900;                 // free kernel RAM, between the printing buffer and the menus' labels
 const barX = (titles) => { const out = []; let x = 16; for (const t of titles) { out.push(x); x += uiw(t) + 20; } out.push(x + 4); return out; };
-const DEFAULT = ['Leap', 'File', 'Edit', 'View'], SEVENBAR = ['Leap', 'File', 'Edit', 'Style', 'View'], OTHERBAR = ['Leap', 'Toys', 'View'];
+const DEFAULT = ['Leap', 'File', 'View'], NONE = ['Leap', 'View'], SEVENBAR = ['Leap', 'File', 'Edit', 'Style', 'View'], OTHERBAR = ['Leap', 'Toys', 'View'];
 const ITEMS = [
   [['New', 1, 0], ['Open...', 2, 0], ['', 0, 0], ['Save', 3, 1], ['Save As...', 4, 0], ['', 0, 0], ['Close window', 'close', 0]],
   [['Cut', 10, 0], ['Paste', 11, 1], ['Wrap', 12, 2]],
@@ -71,7 +71,9 @@ sections.bar = () => {
   // by pressing on a window, by the keyboard, and by closing: the bar follows at once
   d.raise(at.C); d.press(['x']); eq(d.bar(), barX(SEVENBAR), 'closing the front one: the next one\'s bar'); d.paintOk('after x');
   d.press(['x']); eq(d.bar(), barX(OTHERBAR), 'and the next'); d.paintOk('after x, x');
-  d.press(['x']); eq(d.bar(), barX(DEFAULT), 'no window: the usual bar'); d.paintOk('no window');
+  d.press(['x']); eq(d.bar(), barX(NONE), 'no window: no File'); d.paintOk('no window');
+  ok(strip() !== usual, 'and it looks different');
+  d.press(['1']); eq(d.bar(), barX(DEFAULT), 'a window again: the usual bar'); d.paintOk('a window again');
   eq(strip(), usual, 'as it was');
 };
 
@@ -152,7 +154,7 @@ sections.off = () => {
   const d = machine(), a = d.at.A;
   d.press(['m']); eq(d.bar(), barX(PLANT ? SEVENBAR : DEFAULT), 'menus taken away: the usual bar'); d.paintOk('taken away');
   d.openClick(1); eq(d.labels(), ['Close window'], 'the usual File'); d.away();
-  d.openClick(2); eq(d.labels(), ['Nothing yet'], 'the usual Edit'); d.away();
+  d.openClick(2); eq(d.labels()[0], 'Desk colour', 'View follows File: no Edit'); d.away();
   d.press(['n']); eq(d.bar(), barX(SEVENBAR), 'given again'); d.paintOk('again');
   d.openClick(1); eq(d.labels()[0], 'New', 'its File'); d.away();
 };

@@ -149,32 +149,19 @@ menuopen:
         call item
         jp .size
 .other: ld b,a
-        ld a,(BARPROG)
-        or a
-        jr z,.std
-        ld a,(NTITLE)           ; View is last; between it and Leap, the program's own
+        ld a,(NTITLE)           ; View is last
         dec a
         cp b
         jr z,.view
-        ld a,b
+        ld a,(BARPROG)
+        or a
+        jr z,.file
+        ld a,b                  ; between Leap and View, the program's own
         dec a
         call progrows
         jp .size
-.std:   ld a,b
-        cp 1
-        jr nz,.edit
-        ld hl,i_close
+.file:  ld hl,i_close           ; the kernel's File: there only with a window open
         ld c,A_CLOSE
-        ld a,(ZCNT)
-        or a
-        jr nz,.f
-        ld c,0
-.f:     call item
-        jp .size
-.edit:  cp 2
-        jr nz,.view
-        ld hl,i_none
-        ld c,0
         call item
         jp .size
 .view:  ld hl,i_theme

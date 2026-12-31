@@ -69,8 +69,8 @@ puts the menu away. Programs pause while a menu is open.
 
 - **Leap:** Programs..., Counter, Harbour, Return to board menu (see above).
 - **View:** desk colour, and the open windows (choose one to bring it to the front).
-- **File:** Close window. **Edit:** nothing yet. A program with menus of its own shows them between Leap and View in
-  place of these two, and "Close window" goes at the end of its first one.
+- **File:** Close window. It is there only while a window is open. A program with menus of its own shows them between
+  Leap and View in place of this one, and "Close window" goes at the end of its first one.
 
 ## Programs
 "Programs" shows the card's programs as icons. Click one to choose it; double click or Enter opens it. `J` and `K` choose
