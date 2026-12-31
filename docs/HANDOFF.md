@@ -11,7 +11,7 @@ the front; Key Caps (`KEYCAPS.LGP`); `docs/GUIDE.md`; desktop icons Card, Progra
 (`docs/DESKTOP.md`); "Leap > Return to board menu" (`docs/MENUS.md`). API 21: send the set and every `.LGP` together.
 Register `$0A` (Hardware-IDE `c947660`) is in the board's flash, and the Hardware-IDE session reports that the owner's
 check of it worked (2026-12-31). **LeapG's own menu row has not been tried on the board.**
-Left, low, from review: a Files delete or a save that timed out may still be running when the machine goes to the menu.
+Left, low, from review: the desktop's settings are not tried again after a failed save (autosave or Return to board menu); a Files delete or a save that timed out may still be running when the machine goes to the menu.
 
 Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program
 (`programs/files-mgr.asm` to `FILES.LGP`, `tests/files.mjs`; `programs/files.asm` is the other thing, the built-in

@@ -16,7 +16,8 @@ The desktop comes back as you left it: desk colour, window places, and the progr
 
 ## Returning to the board's menu
 **Leap > Return to board menu** asks first, with Cancel as the default, and says when a window has changes not saved (save
-them first: it does not ask for each program). It saves any change to the desktop not yet saved and leaves. The row shows only on a board whose
+them first: it does not ask for each program). It saves any change to the desktop not yet saved and leaves (a change
+whose earlier save failed, with the card out say, is not tried again). The row shows only on a board whose
 FPGA build has this feature (Hardware-IDE `c947660` or later; **tried in the lab only**, and the lab just resets).
 
 Holding the board's button **S1 for 2 seconds** also leaves, on any build. (A short press resets the machine.) The button asks
