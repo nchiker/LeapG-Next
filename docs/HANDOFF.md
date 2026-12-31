@@ -5,6 +5,8 @@ kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.m
 `src/api.inc` (API 21; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
+Owner, 2026-12-31, after trying the last build sent to the card: "everything seems to work". Which checks of `RUNBOOK.md` were done was not said, so none is marked passed.
+
 **After that build, pushed and sent to the card on 2026-12-31, lab only so far, Opus reviewed (nothing blocking):** the kernel's Edit menu is gone; the card set has no
 built-in windows but "Programs" (Harbour is `HARBOUR.LGP`; Counter, Counter 2 and Probe12 are no longer shipped); every
 program's menus have "Return to desktop" (`docs/MENUS.md`; checks in `docs/RUNBOOK.md`). Left, low, from review: Write
