@@ -301,8 +301,10 @@ place:  call bcount
 isfile: ld a,(DLG)
         cp 4
         ret z
-        ld a,(FBIN)
-        cp 1
+        ld a,(FBIN)             ; 1 or 2
+        dec a
+        ret z
+        dec a
         ret
 ; A = how many buttons (the file box's: 3, or 2 while it asks "Replace?")
 bcount: call isfile
@@ -1348,8 +1350,16 @@ dlgstep:ld a,(DARMED)
         ld (DHOT),a
         ret
 ; The list's buttons, in IX = its window (the file box's record, or a program's own window): the box the list would be in
-; is 6 out from the window at each side and begins 8 under its top. What a dialog that is up keeps is borrowed and put back.
-fbin:   ld hl,DHOT
+; is 6 out from the window at each side and begins 8 under its top. For a program's own window the dialog's state is
+; borrowed and put back (a box may be up); the file box's record is its own state, and is left as worked out (FBIN 2).
+fbin:   push ix
+        pop hl
+        ld de,DREC
+        or a
+        sbc hl,de
+        ld a,2
+        jr z,.own
+        ld hl,DHOT
         ld de,FD_SAVE
         ld bc,DBTY+1-DHOT
         ldir
@@ -1359,7 +1369,7 @@ fbin:   ld hl,DHOT
         xor a
         ld (DHOT),a
         inc a
-        ld (FBIN),a
+.own:   ld (FBIN),a
         ld l,(ix+WIN_X)
         ld h,(ix+WIN_X+1)
         ld de,-6
@@ -1377,14 +1387,17 @@ fbin:   ld hl,DHOT
         sub 20                  ; (FBOXH-18 in the box)
         ld (DBTY),a
         jp place
-fbout:  ld hl,FD_SAVE
+fbout:  ld a,(FBIN)
+        dec a
+        jr nz,.kept
+        ld hl,FD_SAVE
         ld de,DHOT
         ld bc,DBTY+1-DHOT
         ldir
         ld de,DXS
         ld bc,12
         ldir
-        xor a
+.kept:  xor a
         ld (FBIN),a
         ret
         ASSERT DWS == DXS+6 && FD_SAVE+DBTY+1-DHOT+12 <= FD_V+256

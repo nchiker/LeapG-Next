@@ -1930,7 +1930,7 @@ sections.pic_revert = () => {                        // room only with the old t
   // both on the clipboard: they stay, so there is no room, and the text is left
   d.ctrl('a'); d.ctrl('c'); d.esc(); d.settle();
   d.str('z'); const before = chs(d);
-  d.pick(1, 12); d.settle(); d.dlgClick(1); d.settle(); d.settle();
+  d.pick(1, 12); d.settle(); d.dlgClick(0); d.settle(); d.settle();
   must([chs(d), msg(d)], [before, 'Not enough memory for the picture'], 'refused: the clipboard holds them too'); boxGone(d); d.paintOk('left as it was');
   // a small one on the clipboard is kept through it
   d.ctrl('n'); d.arm(); d.press(['d']); d.settle();
