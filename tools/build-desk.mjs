@@ -72,5 +72,8 @@ writeFileSync(card + 'BANKS.BIN', set);
 writeFileSync(card + 'NAME.TXT', 'LeapG desktop\n');
 writeFileSync(card + 'NEEDS.TXT', '512K SCLD2 DMA SPEED STORAGE\n');
 writeFileSync(card + 'SPEED.TXT', '8\n');
+// the licences of the fonts built into the set (the glyphs in BANKS.BIN), word for word
+writeFileSync(card + 'FONTLIC.TXT', [['Terminus Font (the system face)', 'fonts/terminus/OFL.TXT'], ['Adobe Times, Helvetica and Courier bitmaps (the serif, sans and typewriter faces)', 'fonts/adobe/COPYING']]
+  .map(([what, file]) => `==== ${what}\n\n${readFileSync(at(file), 'utf8').trimEnd()}\n`).join('\n'));
 run('node', ['tools/sample-doc.mjs']);
 console.log('built', card);

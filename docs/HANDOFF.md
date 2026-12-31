@@ -37,7 +37,7 @@ pictures), Paint, API 17, all 1,792K. All suites passed on the last code. **From
 Paint probe** (all passed); the owner's board tests in `RUNBOOK.md` are still to report. A fault found there comes before
 new work, above all anything in saving to the card.
 
-Waiting for the owner: the decisions at the end of `RUNBOOK.md`. The card may still hold the probe's set (`ROMS/PROBE`);
+`docs/GUIDE.md` is the short user guide. Waiting for the owner: the decisions at the end of `RUNBOOK.md`. The card may still hold the probe's set (`ROMS/PROBE`);
 the owner removes it in a PC (`fpga-send` cannot delete). Old agent worktrees are in `.claude/worktrees/` (ask before
 removing them). The PC IDE is a study only (`APP_IDE_STUDY.md`). Before the repo goes public: a `LICENSE`, and the font
 licences shipped with built sets.
