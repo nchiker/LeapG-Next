@@ -13,7 +13,7 @@
 ;       db "LG", API_VER
 ;       dw x : db y, h : dw w                           ; its window at first
 ;       db length, "Title"                              ; up to 31 characters
-API_VER equ 19
+API_VER equ 20
 
 ; a program may also be a file NAME.LGP on the card: the image as at $8000 (docs/LOADING.md). It may carry the icon and
 ; name "Programs" shows, in a block the loader leaves out (docs/LAUNCHER.md)
@@ -232,3 +232,6 @@ G_IMAGEK   equ $0208            ; as G_IMAGE (GA x, y, w even, h SCREEN LINES up
                                 ; the DMA cannot take them (elsewhere) they are drawn as G_IMAGE does, colour A too
 K_FRAMES   equ $020B            ; HL = the frame counter (60 a second), for timing a double click
 ; K_GRAB with A = 3 (API 19): the arrows (with a mouse) and Page Up / Down are mine; the plain keys stay the desktop's.
+; version 20 (docs/PROGRAMS.md): is my window the front one
+K_FRONT    equ $020E            ; A = 1 (and NZ): my window is in front; 0 (Z): it is not. A menu or a box does not change
+                                ; it. To notice coming to the front, keep the last answer and compare it in tick.

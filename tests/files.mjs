@@ -1,9 +1,9 @@
 // The Files program (FILES.LGP, programs/files-mgr.asm; docs/FILES.md). Build first: node tools/build-desk.mjs
-//   node tests/files.mjs        ONLY=list,sort,keys,mouse,open,unsaved,delete,duplicate,rename,names,failures,break   PLANT=1
+//   node tests/files.mjs        ONLY=list,sort,keys,mouse,open,unsaved,delete,duplicate,rename,names,failures,break,front   PLANT=1
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { boot, createMemoryDisk, read, ok, eq, sections, runSections, root, sym, Stop, PLANT, current, PROGS, BANK, DLG, PEND, WINS, ARROW } from './harness.mjs';
+import { boot, createMemoryDisk, read, ok, eq, sections, runSections, root, sym, Stop, PLANT, current, PROGS, BANK, DLG, PEND, WINS, ARROW, MENU } from './harness.mjs';
 import { smallIcon } from '../tools/icons.mjs';
 const { createFailingDisk, createSlowDisk, PENDING } = await import('../vendor/hw-core/core/storage-part.js');
 
@@ -320,6 +320,82 @@ sections.unsaved = () => {
   d.arm(); d.press(['^', ' ']); d.run(100); d.settle();
   must(d.title(note), 'N.TXT *', 'Cancel keeps them');
   d.paintOk('kept');
+};
+
+// ---- coming to the front: the card looked at again --------------------------------------------------------------------
+sections.front = () => {
+  let dirs = 0;
+  const wrap = (x) => ({ ...x, status: () => x.status(), dir: (...a) => { dirs++; return x.dir(...a); } });
+  const files = {};
+  for (let i = 0; i < 40; i++) files['F' + String(i).padStart(2, '0') + '.TXT'] = pattern(i + 1);
+  const d = machine(files, { progs: ['FILES', 'NOTEPAD'], wrap, mouse: true });
+  const turns = () => { for (let i = 0; i < 6; i++) d.turn(); d.wait(); };
+  const behind = () => { d.call('NOTEPAD', ''); turns(); must(d.front() !== d.w, true, 'Files is behind'); };
+  const raise = () => { dirs = 0; d.call('FILES', ''); turns(); };
+  // a dot painted over the list and one over the status line: they stay while nothing there is painted again
+  const marks = () => { const g = d.geom(d.w); return [(2 * (g.y + 26)) * 256 + ((g.x + 180) >> 1), (2 * (g.y + g.h - 6)) * 256 + ((g.x + 250) >> 1)]; };
+  const mark = () => marks().forEach((a) => { d.video.ram[a] = 0x11; });
+  const marked = () => marks().map((a) => d.video.ram[a] === 0x11);
+  const poke = (a, v) => { d.memory.ram[d.peek(PROGS + 16 * d.w + 2) * BANK + a - 0xC000] = v; };
+  // the same look as on coming to the front, with no window painted by the raising
+  const look = () => { dirs = 0; mark(); poke(S.WASFRONT, 0); turns(); };
+  d.run(900); behind(); d.run(900); raise();            // (LEAPG.CFG is on the card by now)
+  must(dirs > 0, true, 'raised: the directory is looked at');
+  for (let i = 0; i < 20; i++) d.key('down');
+  d.key('down'); d.key('up'); d.key('up'); const chosen = d.chosen(), top = d.top(), sel = d.sel();
+  look();
+  must([dirs > 0, marked(), d.sel(), d.top()], [true, [true, true], sel, top], 'nothing changed: nothing painted');
+  // a menu, and Files' own question: not looked at
+  dirs = 0; d.press(['^', 'e'], 1); d.settle();
+  d.key('del'); must(d.asked(), true, 'asked'); d.esc(); turns();
+  must(dirs, 0, 'a box of its own reads nothing');
+  const g = d.geom(d.w);
+  d.click(30, 6); must(d.peek(MENU) > 0, true, 'a menu is open'); d.press(['^', ' ']); turns();
+  must(dirs, 0, 'nor does a menu');
+  // a file saved by another program
+  behind(); d.inner.put('AAA.TXT', pattern(3)); raise();
+  must([d.names().includes('AAA.TXT'), d.chosen(), d.top()], [true, chosen, top], 'it is listed; the chosen one and the place are kept');
+  d.paintOk('one more');
+  // a size alone, and the free space
+  behind(); d.inner.put(chosen, pattern(999)); raise();
+  must([d.wd(d.wd(S.ORDER + 2 * d.sel()) + 12), d.chosen()], [999, chosen], 'a new size');
+  d.paintOk('new size');
+  // the view moved away from the chosen one with the bar stays there
+  d.click(g.x + g.w - 6, 2 * (g.y + g.h - 13)); d.click(g.x + g.w - 6, 2 * (g.y + g.h - 13));
+  const away = d.top(); ok(d.sel() < away, 'scrolled away: ' + away);
+  behind(); d.inner.put('ZZZ.TXT', pattern(3)); raise();
+  must([d.top(), d.chosen()], [away, chosen], 'the view stays');
+  d.paintOk('view kept');
+  // the chosen one gone
+  behind(); d.inner.erase(chosen); raise();
+  must([d.names().includes(chosen), d.count() > 0 && d.sel() < d.count()], [false, true], 'gone: another is chosen');
+  d.paintOk('gone');
+  // no card, as Ctrl A; still none: nothing painted; back
+  behind(); d.inner.setMedia(false); raise();
+  must([d.b(S.STATE), d.count()], [2, 0], 'no card');
+  d.paintOk('no card');
+  look();
+  must(marked()[0], true, 'still none: not painted again');
+  d.inner.setMedia(true); behind(); raise();
+  must([d.b(S.STATE), d.count() > 0], [1, true], 'the card is back');
+  d.paintOk('back');
+  d.shut('front');
+  // the directory in pieces: none, 16, 17 and more than are listed, unchanged and changed at the end
+  for (const n of [0, 16, 17, 400]) {
+    const many = {};
+    for (let i = 0; i < n; i++) many['M' + String(i).padStart(3, '0') + '.TXT'] = pattern(1);
+    const e = machine(many, { wrap, progs: ['FILES'] });
+    if (!n) { for (const x of e.inner.names()) e.inner.erase(x); e.ctl('a'); e.wait(); }
+    else if (n < 100) { e.inner.erase('FILES.LGP'); e.ctl('a'); e.wait(); }
+    const again = () => { dirs = 0; e.memory.ram[e.peek(PROGS + 16 * e.w + 2) * BANK + S.WASFRONT - 0xC000] = 0; for (let i = 0; i < 6; i++) e.turn(); e.wait(); };
+    const g2 = e.geom(e.w), at = (2 * (g2.y + g2.h - 6)) * 256 + ((g2.x + 250) >> 1);
+    e.video.ram[at] = 0x11;
+    again();
+    must([dirs > 0, e.video.ram[at], e.count()], [true, 0x11, Math.min(n, 384)], n + ' files, unchanged');
+    if (n === 16) { e.inner.put('ZZ.TXT', pattern(1)); again(); must(e.count(), 17, '16 to 17'); }
+    if (n === 17) { e.inner.erase('M016.TXT'); again(); must(e.count(), 16, '17 to 16'); }
+    if (n === 0) { e.inner.put('A.TXT', pattern(1)); again(); must(e.count(), 1, '0 to 1'); }
+  }
 };
 
 // ---- changing the card -----------------------------------------------------------------------------------------------------

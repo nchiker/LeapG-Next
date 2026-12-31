@@ -64,8 +64,11 @@ writing and deleting as tried there. Try them first on a spare card or on copies
 - The sort menu is called **Sort** (the desktop already has a "View"). By size is largest first. The column heads sort too
   (the icons' column: by kind).
 - Up to 384 files; more are counted out in the status line. The scroll bar drags; rows move by the chip (`K_SCROLL`).
-- The card is read when the window opens, after every change, and on "Read card again" (not when the window comes back to
-  the front).
+- The card is read when the window opens, after every change, and on "Read card again".
+- When the window comes to the front (API 20, `K_FRONT`; lab only) the directory is compared with what is listed. The
+  same: nothing is painted (a changed free space paints the status line). Different: it is read again; the chosen file and
+  the place in the list are kept (if the chosen one showed, it still does). Not on closing a menu or a box of its own, nor
+  while something is being done. A card gone says so, as Ctrl A does; it is looked for again the next time.
 - Duplicate offers the first free name (`NOTE.TXT`: `NOTE2.TXT`). A copy stopped with BREAK says so on the status line.
 - `.AS2`-`.AS9` count as `.ASV`.
 - Without a mouse the arrows move the pointer, as everywhere: letters and Page Up / Down still move in the list.

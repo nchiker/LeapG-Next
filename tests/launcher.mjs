@@ -1,6 +1,6 @@
 // "Programs" and the .LGP icon block (docs/LAUNCHER.md).
 //   node tools/build-desk.mjs && node tests/launcher.mjs
-// Environment: ONLY=format,loads,refusals,grid,clicks,keys,reads,line,silent,late,chosen,cardout,entered,edges,leak (default all); PLANT=1: every section must fail.
+// Environment: ONLY=format,loads,refusals,grid,clicks,keys,reads,line,silent,late,chosen,cardout,entered,edges,leak,front (default all); PLANT=1: every section must fail.
 import { readFileSync } from 'node:fs';
 import { boot, sections, runSections, createMemoryDisk, assemble, read, sym, ok, eq, PLANT, PROGS, ZLIST, BANK, ARROW } from './harness.mjs';
 import { withIcon, HEAD, BLOCK, ICON_BYTES } from '../tools/lgp.mjs';
@@ -380,6 +380,28 @@ sections.leak = () => {
   eq([d.order().includes(L), bmapOf(d, L + 1)], [false, PLANT ? 1 : 0], 'closed, and the bank is free');
   d.press(['3']);
   eq([bmapOf(d, L + 1), lv(d, NPAGES), lslot(d, 0).state], [1, 1, 1], 'opened again: one bank, and the icon');
+};
+
+// coming to the front without being asked for (the window above closed): the directory read again, painted only if it changed
+sections.front = () => {
+  const c = disk({ A: lgp('COUNTER'), B: lgp('PUZZLE') });
+  let dirs = 0;
+  const dir = c.dir.bind(c); c.dir = (...a) => { dirs++; return dir(...a); };
+  const d = boot(c);
+  only(d);
+  d.press(['j'], 1);
+  const behind = () => { d.press(['1']); d.run(10); ok(d.order()[0] !== L, 'behind'); dirs = 0; };
+  const front = () => { d.press(['x']); d.run(30); d.settle(); eq(d.order()[0], L, 'in front'); };
+  behind(); c.put('0NEW.LGP', STATIC); front();
+  eq([dirs > 0, lv(d, COUNT), lv(d, SEL)], [true, 3, PLANT ? 1 : 2], 'the new one is there, B still chosen');
+  d.paintOk('raised');
+  // unchanged: looked at, nothing painted
+  const g = d.geom(L), at = (2 * (g.y + 50)) * 256 + ((g.x + 340) >> 1);
+  d.video.ram[at] = 0x11; dirs = 0;
+  d.memory.ram[d.peek(PROGS + 16 * L + 2) * BANK + 0x4D] = 0;       // (WASFRONT: as if it had been behind)
+  for (let i = 0; i < 8; i++) d.turn();
+  d.settle();
+  eq([dirs > 0, d.video.ram[at]], [true, 0x11], 'the same list: nothing painted');
 };
 
 runSections();

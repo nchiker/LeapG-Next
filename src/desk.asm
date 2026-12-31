@@ -278,6 +278,7 @@ isr:    push af
         ENTRY api.K_DOCGET, x_docget
         ENTRY api.G_IMAGEK, G_IMAGEK
         ENTRY api.K_FRAMES, K_FRAMES
+        ENTRY api.K_FRONT, K_FRONT
 
 K_VERSION:
         ld a,api.API_VER
@@ -2306,6 +2307,19 @@ openfiles:
         call k_open
         ld c,1
         jr tokey
+
+; a program's call: A = 1, my window is in front; 0, it is not (Z as A)
+K_FRONT:ld a,(ZCNT)
+        or a
+        ret z
+        ld a,(ZLIST)
+        ld hl,PWHO
+        cp (hl)
+        ld a,1
+        jr z,.yes
+        dec a
+.yes:   or a
+        ret
 
 ; A = the key held: a character, +128 with CAPS SHIFT; with SYMBOL SHIFT the sign printed on the key; the PC keys the
 ; 2068 does not have (punctuation, Delete = 12) from the new-keys registers. 0 = none.

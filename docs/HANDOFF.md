@@ -2,7 +2,7 @@
 
 Read this, then `CLAUDE.md`, then `docs/RUNBOOK.md`. Design: `docs/DESIGN.md`. Contracts: `docs/CONTEXTS.md` (window
 kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.md`; for program writers `PROGRAMS.md` and
-`src/api.inc` (API 19; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
+`src/api.inc` (API 20; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
 Stage 8 is built, lab only: the kernel's calls (API 18), the editors taking documents, and the program

@@ -174,6 +174,11 @@ Also untried: unplugging the mouse; a Pi 400. The monitor looked stretched: set 
 card action says "No card" once. In Write, a mouse button held while Ctrl+S is pressed can leave a selection after the
 list (Undo restores what a letter then replaces).
 
+### Files and Programs look at the card again (API 20; send the set and every `.LGP` together)
+1. Open Files and Notepad. In Notepad save a new file; click Files: it is listed, the chosen file as before.
+2. Bring Files to the front with nothing saved: note any flash, and how long it is busy.
+3. Open and close a menu in Files: the card is not read.
+
 ### The icon launcher (API 19; send the set and every `.LGP` together: all the files changed)
 1. CAPS SHIFT + `O`: a window "Programs" with icons and names (Calculator, Counter, Counter 2, Notepad, Paint, Puzzle,
    Write). Note how long until the window shows, and how long until the last icon is in.

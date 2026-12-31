@@ -1,5 +1,6 @@
 ; "Programs": the card's *.LGP files as a grid of icons with their names (docs/LAUNCHER.md). A click selects, a double
-; click or ENTER opens; J and K (and, with a mouse, the arrows) move; Page Up / Down; R reads the card again. A built-in;
+; click or ENTER opens; J and K (and, with a mouse, the arrows) move; Page Up / Down; R reads the card again, and so does
+; coming to the front (nothing is painted if the list is the same). A built-in;
 ; it uses api.inc only. The kernel sends it key 1 when its window is asked for.
 ;
 ; The card is read a file at a time, from tick, after the window is on the screen: names first (the directory), then each
@@ -48,6 +49,7 @@ CX      equ $C019               ; word
 CY      equ $C01B
 SLOT    equ $C01C
 NICONS  equ $C01D               ; icon numbers given out
+WASFRONT equ $C04D              ; K_FRONT, the last answer
 NAMEZ   equ $C020               ; 9 bytes
 NAMEBUF equ $C030               ; 24 bytes: a file name, or the name being drawn
 SELNAME equ $C050               ; 8: the chosen file's name, over a reading of the directory
@@ -529,6 +531,14 @@ reread: ld hl,LIST+S_STATE      ; everything again: generic icons at once, then 
         jp redraw
 
 tick:   ld (WINP),ix
+        call K_FRONT            ; come to the front: the directory again
+        ld hl,WASFRONT
+        cp (hl)
+        ld (hl),a
+        jr z,.sized
+        or a
+        call nz,ask
+.sized: ld ix,(WINP)
         ld a,(LASTH)            ; the grid follows the size, which the kernel does not repaint whole
         cp (ix+WIN_H)
         jr nz,.size
@@ -816,6 +826,8 @@ scan:   xor a
         ld (FIRST),hl
         jr .page
 .fail:  call keep               ; before COUNT goes (it does nothing once nothing is listed)
+        ld a,(STATE)
+        push af
         ld a,2
         ld (STATE),a
         xor a
@@ -823,9 +835,14 @@ scan:   xor a
         ld (BUSY),a
         ld (SEL),a
         ld (TOP),a
+        pop af
+        cp 2                    ; it said so already
+        ret z
         jp redraw
 .read:  call keep
         call sort
+        call differs            ; the same names and sizes: nothing to paint (BUSY stays, for what is still to be read)
+        ret z
         call assign
         ld a,(NC)
         ld (COUNT),a
@@ -844,6 +861,40 @@ scan:   xor a
 .ok:    call layout
         call ensure
         jp redraw
+
+; Z = the card was read before and TEMP is the list as it stands
+differs:ld a,(STATE)
+        cp 1
+        ret nz
+        ld a,(NC)
+        ld hl,COUNT
+        cp (hl)
+        ret nz
+        or a
+        ret z
+        ld b,a
+        ld c,0
+.e:     ld a,c
+        call tempat
+        push hl
+        ld a,c
+        call slotof
+        call slotat
+        pop de
+        push bc
+        ld b,10                 ; name and size
+.c:     ld a,(de)
+        cp (hl)
+        jr nz,.no
+        inc hl
+        inc de
+        djnz .c
+.no:    pop bc
+        ret nz
+        inc c
+        djnz .e
+        xor a
+        ret
 
 ; the chosen file's name put by (the last one, while nothing is listed)
 keep:   ld a,(COUNT)

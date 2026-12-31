@@ -4,6 +4,7 @@
 ;   right (Home / End) move; a letter or digit goes to the next name that begins with it. Delete deletes.
 ; - With right Ctrl: O open, D duplicate, R rename, A read the card again, N / K / S sort by name, kind, size.
 ;   A click on the column heads sorts too.
+; - When the window comes to the front the card is looked at again (check); only a difference is painted.
 ; - The card is read from tick, after the window is painted. Duplicate and Rename are K_FCOPY; Rename deletes the old
 ;   file only when the copy gave no carry. Whatever changes the card is followed by reading it again.
 ; - Every question has the harmless button as its default.
@@ -65,6 +66,8 @@ THH     equ $C034               ; the thumb's height, its place
 THP     equ $C035
 VAL     equ $C036               ; 4: a number being written
 SELNAME equ $C040               ; 13: the chosen file, to find it again
+WASFRONT equ $C04D              ; K_FRONT, the last answer
+FRESH   equ $C04E               ; turns until the card is looked at again, 0 none
 SRC     equ $C050               ; 13: what is opened or changed
 DST     equ $C060               ; 13: the new name
 FIELD   equ $C070               ; 13: the dialog's field
@@ -658,6 +661,7 @@ ask:    ld a,2                          ; (the window is painted first)
 scan:   xor a
         ld (MORE),a
         ld (SCAN),a
+        ld (FRESH),a
         ld (DRAGON),a
         ld (LCLICK),a
         ld (LCLICK+1),a
@@ -733,6 +737,132 @@ scan:   xor a
         call ensure
         call greys
         jp redraw
+
+; the card looked at again without touching the list: ENT is in the directory's order, so it is compared with that. Only a
+; difference reads it again (scan); the free space alone paints the status line.
+check:  ld a,(STATE)
+        or a
+        ret z
+        cp 2
+        jp z,.gone
+        ld hl,0
+        ld (FIRST),hl
+.page:  ld hl,(FIRST)
+        ld de,DIRBUF
+        call K_DIR
+        jp c,.changed
+        or a
+        jr z,.end
+        ld c,a
+        ld hl,(FIRST)
+        ld de,NMAX
+        or a
+        sbc hl,de
+        jr c,.listed
+        ld a,(MORE)                     ; past what is listed: there were more, and there are
+        or a
+        jp z,.changed
+        jr .same
+.listed:ld hl,(FIRST)
+        ld b,0
+        add hl,bc
+        ld (LO),hl                      ; how many seen
+        ex de,hl
+        ld hl,(COUNT)
+        or a
+        sbc hl,de
+        jp c,.changed
+        ld a,c
+        ld hl,(FIRST)
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,ENT
+        add hl,de
+        add a,a
+        add a,a
+        add a,a
+        add a,a                         ; bytes, 0 = 256
+        ld b,a
+        ld de,DIRBUF
+.c:     ld a,(de)
+        cp (hl)
+        jp nz,.changed
+        inc de
+        inc hl
+        djnz .c
+        ld a,c
+        cp 16
+        jr c,.short
+        ld hl,(LO)
+        ld (FIRST),hl
+        call K_BUSY                     ; (it ends: NMAX)
+        jr .page
+.end:   ld hl,(FIRST)                   ; nothing from here on
+        ld (LO),hl
+.short: ld a,(MORE)
+        or a
+        jp nz,.changed
+        ld hl,(LO)
+        ld de,(COUNT)
+        or a
+        sbc hl,de
+        jp nz,.changed
+.same:  call K_FREE
+        ret c
+        ld a,(FREEOK)
+        or a
+        jr z,.free
+        ld bc,(FREE)
+        sbc hl,bc                       ; (carry is clear)
+        add hl,bc
+        jr nz,.free
+        ex de,hl
+        ld bc,(FREE+2)
+        or a
+        sbc hl,bc
+        add hl,bc
+        ex de,hl
+        ret z
+.free:  ld (FREE),hl
+        ld (FREE+2),de
+        ld a,1
+        ld (FREEOK),a
+        jp invstat
+.gone:  ld hl,0                         ; "cannot be read": as it was, unless it can be now
+        ld de,DIRBUF
+        call K_DIR
+        ret c
+; read again. The chosen file is found by its name; a view scrolled away from it stays where it was
+.changed:
+        call layout
+        ld hl,(SEL)
+        ld de,(TOP)
+        push de
+        or a
+        sbc hl,de
+        ld a,0                          ; 0 = the chosen one did not show
+        jr c,.v
+        ld a,h
+        or a
+        ld a,0
+        jr nz,.v
+        ld a,(FIT)
+        ld e,a
+        ld a,l
+        cp e
+        ld a,0
+        jr nc,.v
+        inc a
+.v:     push af
+        call scan
+        pop af
+        pop hl
+        or a
+        ret nz
+        ld (TOP),hl
+        jp clamp
 
 ; DST (12, zero filled) on the card now, asked afresh: carry = the card cannot be read; else Z = it is there
 exists: ld hl,0
@@ -1621,6 +1751,16 @@ thumb:  push bc
 
 ; ---- tick ------------------------------------------------------------------------------------------------------------------
 tick:   ld (UI_WIN),ix
+        call K_FRONT                    ; come to the front: the card is looked at, the window painted first
+        ld hl,WASFRONT
+        cp (hl)
+        ld (hl),a
+        jr z,.sized
+        or a
+        jr z,.sized
+        ld a,2
+        ld (FRESH),a
+.sized: call win
         ld a,(LASTH)                    ; the list follows the size, which the kernel does not repaint whole
         cp (ix+WIN_H)
         jr nz,.size
@@ -1655,8 +1795,20 @@ tick:   ld (UI_WIN),ix
         jp doit
 .drag:  ld a,(DRAGON)
         or a
+        jr nz,.dragon
+        ld a,(FRESH)                    ; never while the thumb is held or a question is up
+        or a
         ret z
-        call K_POINTER                  ; DE = y from the window's corner
+        dec a
+        jr z,.look
+        ld (FRESH),a
+        ret
+.look:  ld a,(MODE)
+        or a
+        ret nz
+        ld (FRESH),a
+        jp check
+.dragon:call K_POINTER                  ; DE = y from the window's corner
         rra
         jr c,.held
         xor a

@@ -188,6 +188,11 @@ Notepad ("Not a text file") and a `.PNT` by Write ("Not a Write file"): saved as
 An empty autosave copy (`.ASV`, `.AS2`-`.AS9`) is not loaded by Write, as a document or by Open: it says "That copy is
 empty: text kept". This is what Save leaves of the copy when that copy was the document waiting.
 
+## Coming to the front (API 20)
+`K_FRONT` gives A = 1 while your window is the front one, 0 (Z) while it is not; a menu or a box does not change it. To
+notice coming to the front, call it every `tick` and compare with the last answer. Files and "Programs" look at the card
+again then (`programs/files-mgr.asm`, `check`: the list is painted only if something differs).
+
 ## The file list (`programs/filedlg.inc`)
 Open / Save As inside your window, for any editor: `fd_open`, `fd_draw`, `fd_key`, `fd_find`; the head of the file says how.
 Since **API 10** the code is in the kernel (`src/filedlg.asm`), so it costs your program no room. It uses the 2K of your
