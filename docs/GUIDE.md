@@ -100,8 +100,8 @@ Ctrl (or click Plain, Shift or Left Ctrl) to see what the keys give then. Close 
   click where the pointer is.
 - What cannot be told apart: the two Shifts (both light), the two Win keys (both light). Esc is the same as Shift + Space,
   and Delete as Shift + Delete. Shift + a digit reaches the machine as left Ctrl with a key: Key Caps goes by which of
-  the two you pressed first, so pressed at the very same moment they may be taken for each other. A letter already held down can confuse it the
-  same way (the wrong digit or Ctrl lights).
+  the two you pressed first, so pressed at the very same moment they may be taken for each other (read as Shift). With
+  `H` or `B` already held, Shift + another digit also lights 6 or 7 in its place.
 - Without a mouse the arrows move the pointer (and still light).
 
 The desktop starts with no window open.
@@ -113,13 +113,14 @@ selects.
 - Names are 8.3: up to eight letters, digits, `_` or `-`, a dot, up to three more. There are no folders.
 - Notepad, Write and Paint ask before unsaved changes are lost by New, Open or closing. The menu's "Return to board menu"
   warns of them; the button S1, a reset and power off do not.
-- Write keeps a spare copy of a changed text as `NAME.ASV` when you pause (File > Autosave copy), but only while its
-  window is in front: not while it is behind another or hidden by Return to desktop.
+- Write keeps a spare copy of a changed text as `NAME.ASV` when you pause (File > Autosave copy), also while its window
+  is behind another or hidden by Return to desktop.
 - In **Files**, double click or Enter opens: `.LGP` runs; `.WRI` in Write; `.TXT` in Notepad (or Write, if it is a Write
   document inside); `.PNT` in Paint. `.PS` files are for printing from a computer: copy them off the card.
 - **Delete cannot be undone.** Deleting, renaming and copying have not been tried on the board: use a spare card, or
   copies, first.
-- While the card is being read or written the machine is busy; keys typed then may be lost.
+- While the card is being read or written the machine is busy. What you type then in an editor appears afterwards (up to
+  12 keys); arrows, Ctrl shortcuts and clicks made then may be lost.
 - Do not take the card out or leave the desktop while something is being saved.
 
 ## Printing

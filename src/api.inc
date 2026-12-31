@@ -216,7 +216,7 @@ CARD_READONLY equ 5
 CARD_FAILED   equ 6             ; reading or writing failed
 CARD_STATE    equ 10            ; not allowed now (the part's "wrong state": the file is open)
 CARD_STOPPED  equ 128           ; BREAK/Esc (K_FCOPY)
-CARD_NOANSWER equ 129           ; the card did not answer for 13 s: the outcome is NOT known (it may still be done);
+CARD_NOANSWER equ 129           ; the card did not answer for 13 s (a file being written: 60): the outcome is NOT known (it may still be done);
                                 ; look with K_DIR
 K_RUNDOC   equ $0202            ; HL = program (as K_RUN), DE = document (a name of up to 12 letters): the program is
                                 ; opened, or raised, when your routine has returned (and no dialog is asked for), and is
