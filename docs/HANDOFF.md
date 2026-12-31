@@ -5,6 +5,10 @@ kernel), `LOADING.md`, `POINTER.md`, `MENUS.md`, `PROGRAMS_DESKTOP.md`, `FILES.m
 `src/api.inc` (API 21; Notepad and Write: `API7.md`; Paint: `PAINT.md`; dialogs: `API11.md`; icons: `LAUNCHER.md`).
 
 ## Start here
+**2026-12-31, later: seven small faults fixed; Write draws a picture's own colours as the closest desktop colours (Opus's
+decision); `LICENSE` added (MIT). Opus reviewed, findings fixed, all suites passing, lab only. Pushed and sent to the
+card with this build; board checks W1-W8 and C1-C3 in `RUNBOOK.md`. Send the set and every `.LGP` together.**
+
 Owner, 2026-12-31, after trying the last build sent to the card: "everything seems to work". Which checks of `RUNBOOK.md` were done was not said, so none is marked passed.
 
 **After that build, pushed and sent to the card on 2026-12-31, lab only so far, Opus reviewed (nothing blocking):** the kernel's Edit menu is gone; the card set has no
